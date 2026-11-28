@@ -42550,7 +42550,9 @@
      * ★ENEMY_FAMILY_MSG (:10360) と同じ「平坦なオブジェクト = 行を足すだけで載る」流儀。
      *   run のデータは **kind (意味) しか持たず**、表現はここが唯一の出所
      *   (painting が {theme,key} 参照なのと同じ)。
-     *   ただし `exits[].hint.text` が著者から明示されていれば**それが既定表に勝つ**。
+     *   ただし `exits[].hint.text` が著者から明示されていれば**それが既定表の sure 行に勝つ** (成功/crit 時)。
+     *   さらに `exits[].hint.always` を true にすると「扉の張り紙 = シーンチェンジの情景文」として
+     *   **知覚判定の出し分け (sure/vague/誤情報) を迂回し、どの tier でも常にその文を出す** (buildExitHint 参照)。
      * sure  = 判定に通ったときの具体的な文 / vague = 外したときのぼかした文。 */
     const EXIT_HINTS = {
       combat: { sure: ["荒々しい声が聞こえる", "武具の擦れる音がする"], vague: ["何かの気配がする"] },
@@ -42914,6 +42916,18 @@
       const table = EXIT_HINTS[kind] || EXIT_HINTS.combat;
       const salt = node.id + ">" + ex.to;
       const authored = (ex.hint && ex.hint.text) ? ex.hint.text : null;
+      /* ★[2026-11-29] 著者が always を立てた hint は「扉の張り紙 (シーンチェンジの演出)」=
+       *   知覚判定の出し分け (sure / vague / 誤情報) を迂回し、どの tier でも**そのまま常に出す**。
+       *   近海の難破船 n0→n1 の「破れた甲板の奥、船倉へ続く闇…」は道中→船内の乗り込みを印象づける
+       *   固定の情景文で、知覚ロールの成否で消える intel ではない (従来はここで既定表の vague
+       *   「空気が冷たい」= boss.vague に負けて情景文が出なかった)。盤面/判定は不変・新フィールドの
+       *   追加だけで、always 未指定の既存出口は 1 ビットも挙動が変わらない (perception-gate を温存)。
+       * ⚠ kind:null にするのは「これは行き先の intel ではない」ことを下流 (#119 pickAdviceExit 等) へ
+       *   伝えるため。ボスへの出口でも ☠ は出さない (情景文にネタバレの印は付けない)。
+       *   魔法の眼を唱えた時だけ revealExitHints 側が true の敵報告を " — " で後ろへ足す (従来どおり)。 */
+      if (authored && ex.hint.always) {
+        return { text: authored, icon: "", kind: null, wrong: false, count: 0 };
+      }
       if (tier === "fumble" && kind !== "boss") {
         const wrong = pickWrongKind(kind, salt);
         const wt = EXIT_HINTS[wrong] || EXIT_HINTS.combat;
@@ -45722,9 +45736,12 @@
         nodes: [
           /* ⭐ 出口 at = nodeGateTile(n0 の rect, "right") = (39, 13) = 絵ローカル (23,7) = 船倉への破孔の先。
            *   ★[A 2026-11-28 改] 甲板 (道中) → 船倉 (船内) への「乗り込み」を印象づける hint を添える
-           *   (シーンチェンジの演出・従来は null)。表示文だけの追加 = 盤面/判定は不変。 */
+           *   (シーンチェンジの演出・従来は null)。表示文だけの追加 = 盤面/判定は不変。
+           *   ★[2026-11-29 改] always:true を立て、知覚判定の出し分けを迂回して**常に**この情景文を出す。
+           *   (n1 は boss ノードなので、従来は知覚ロールの失敗/ファンブルで boss.vague「空気が冷たい」に
+           *    負けて情景文が出なかった。これは「どの道を選ぶか」の intel ではなく乗り込みの固定演出。) */
           { id: "n0", kind: "start", mapDef: n0,
-            exits: [{ to: "n1", dir: "right", at: [39, 13], hint: { text: "破れた甲板の奥、船倉へ続く闇が口を開けている" } }] },
+            exits: [{ to: "n1", dir: "right", at: [39, 13], hint: { text: "破れた甲板の奥、船倉へ続く闇が口を開けている", always: true } }] },
           { id: "n1", kind: "boss", mapDef: n1, exits: [] },
         ],
       };
