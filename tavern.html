@@ -4381,8 +4381,9 @@
        海という未踏テーマを足す。潮の満ち引きメカは落とし (新メカ無し)、敵は鱗の魔物 1 種に絞る。
        ⚠ 地図は消えた積荷 (lost-cargo) の卓上マップ 2 枚を themeId で流用 = 新しい codex マップ 0
          (港の倉庫 → 浸水した甲板 / 地下水道の祠 → 海蝕洞の祭壇)。
-       ⚠ 敵は既存の鱗人スプライト流用 (lizardWarrior / lizardChieftain) + Giant Frog。新規スプライト 0・新 enemy 型 0。
-         ⇒ サハギン専用の絵と型 (§7 の全数表言い直し + SRD 照合) は予算と時間の制約で見送り、A2 の伝承で
+       ⚠ 敵は当初 lizardWarrior / lizardChieftain 流用で出したが、6a1d9b9 (2026-11-28) で
+         サハギン専用グラフィックの新しい型 (sahuagin / sahuaginChieftain) へ差し替え済み + Giant Frog。
+         ⇒ 戦闘スポーンも図鑑も海の魚人「サハギン」で統一されている。A2 の伝承でも
            「古い船乗りがサハギンと呼ぶ海の魚人」として海テーマを成立させる。
        ⚠ ワールドマップには札を出さない (SITES 不在) = 受注後は index.html へ直行 (world-map.js / world.html は触らない)。
        ⚠ id は index.html の SCENARIOS と同じ。 */
@@ -4401,10 +4402,14 @@
       dialog:
         "「近海の岩礁に、古い難破船が引っかかっておってな。先日から、鱗に覆われた海の魔物が甲板に這い上がり、港へ入る小舟を襲っておる。" +
         "古い船乗りは奴らを『サハギン』と呼んで恐れた。海蝕洞の奥に巣があり、群れを束ねる大きな一体がいるという。あれを討てば、残りは海へ散る。フランの船路を守ってくれ」",
+      /* ★[修正 2026-11-28] 依頼ダイアログ / 出発準備の「敵情報」の表示を実際の出現内容へ合わせる。
+         ダンジョンの実スポーン (index.html buildSeaWreckRun) は sahuagin / plagueFrog / sahuaginChieftain。
+         サハギン専用グラフィックへの差し替え (6a1d9b9) 後も、ここの表示名だけ旧リザードマン名で残っていた。
+         ⚠ Giant Frog (plagueFrog) は n0・n1 の両方に実際に出現するので表示に残す。 */
       enemies: [
-        { name: "リザードマン戦士", boss: false },
+        { name: "サハギン", boss: false },
         { name: "Giant Frog", boss: false },
-        { name: "リザードマン族長", boss: true },
+        { name: "サハギンの長", boss: true },
       ],
       locked: true,
       unlockAfter: "lizard-swamp",
