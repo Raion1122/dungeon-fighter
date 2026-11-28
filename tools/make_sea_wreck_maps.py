@@ -164,27 +164,66 @@ def make_n0():
         col = (30, 24, 18, int(rng.integers(26, 60)))
         dr.line([(gx, gy), (gx + gl, gy + int(rng.integers(-2, 3)))], fill=col, width=1)
 
-    # ── 西端 (col 0-4): 濡れた砂浜/波打ち際へブレンド (= 道中の入口・乗り込み口) ──
-    sand_lo = (120, 108, 86)
-    sand_hi = (176, 160, 130)
-    sand_n = smooth_noise(H, 5 * TILE, 70, 23, 3)
-    sand = tint(sand_n, sand_lo, sand_hi)
+    # ── 西端 (col 0-5.5): 濡れた砂浜/波打ち際へブレンド (= 道中の入口・乗り込み口) ──
+    #   ★[2026-11-29] 公開ページ確認で「砂浜が最西端の細い帯(≒画像幅 5%)としてしか読めず、
+    #     画面の主たる印象が甲板と水たまり」という指摘を受け、砂浜の面積を広げコントラストを上げた。
+    #     波打ち際(海水の寄せ+泡) → 濡れた暗い砂 → 乾いた明るい砂 → 甲板 の 4 段で、
+    #     「砂浜から甲板へ上がる流れ」が画面で読めるようにする。
+    #   ⚠⚠ 盤面 (blocked マスク / 敵スロット / 入場 / 出口 / tileBounds) は一切不変 = 砂は '.' タイルの
+    #     見た目を替えるだけ。敵の居る北西の板張り (col5-6) までは砂を強く伸ばさない (falloff で薄く)。
+    #   ⚠ 旧実装の弱さの主因: sand_lo(120,108,86) が deck_hi(118,104,86) とほぼ同色で、かつ a**1.3 の
+    #     急な減衰で最西端 ~1 タイルしか砂に見えなかった。→ 乾き砂を甲板よりはっきり明るくし、
+    #     減衰を a**0.8 へ緩め、帯幅を 5.0→5.5 タイルへ広げる。
+    #   ⚠ 後段の海霧 (冷たい灰) + ビネットが砂の暖色を灰へ寄せるので、砂は**甲板よりかなり明るく暖かい**
+    #     色にし、西の col 0-3 は a=1 のベタ塗り (板の目地を完全に隠す) にして「砂地」とはっきり読ませる。
+    SAND_W = int(5.5 * TILE)                              # 砂浜の帯の幅 (旧 5.0 → 5.5 タイル)
+    SOLID_W = int(3.0 * TILE)                             # ベタ塗りの砂地 (西の 3 タイル)
+    wet_lo, wet_hi = (120, 104, 80), (166, 148, 114)     # 波打ち際の濡れた砂 (暗め)
+    dry_lo, dry_hi = (186, 168, 132), (224, 206, 166)    # 乾いた砂 (甲板よりはっきり明るく暖かい)
+    sand_n = smooth_noise(H, SAND_W, 70, 23, 3)
+    sand = np.empty((H, SAND_W, 3), np.float32)
+    for cx in range(SAND_W):
+        t = min(1.0, (cx / float(SAND_W)) * 1.6)         # 西=濡れ(0) → col ~2 で乾き(1)
+        lo = lerp(wet_lo, dry_lo, t)
+        hi = lerp(wet_hi, dry_hi, t)
+        n = sand_n[:, cx]
+        for i in range(3):
+            sand[:, cx, i] = lo[i] + (hi[i] - lo[i]) * n
     arr = np.asarray(img, np.float32)
-    for cx in range(0, 5 * TILE):
-        a = max(0.0, 1.0 - cx / float(5 * TILE))  # 西端 1 → col4 で 0
-        a = a ** 1.3
+    for cx in range(SAND_W):
+        if cx <= SOLID_W:
+            a = 1.0                                       # 西の 3 タイルは完全な砂地 (目地を隠す)
+        else:
+            a = max(0.0, 1.0 - (cx - SOLID_W) / float(SAND_W - SOLID_W))  # col3→5.5 で甲板へ
         arr[:, cx, :] = arr[:, cx, :] * (1 - a) + sand[:, cx, :] * a
     img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
     dr = ImageDraw.Draw(img, "RGBA")
-    # 波打ち際の泡の帯 (最西端)
-    for _ in range(90):
-        fx = int(rng.integers(0, 70))
-        fy = int(rng.integers(0, H))
-        dr.ellipse([fx, fy, fx + int(rng.integers(8, 26)), fy + int(rng.integers(4, 10))],
-                   fill=(226, 232, 230, int(rng.integers(40, 110))))
-    # 潮だまり (小さな水たまり) を砂の上に
+    # 乾き砂と甲板の境に、砂が甲板へ乗り上がる「渚の筋」(わずかに暗い湿り) を数本
     for _ in range(5):
-        px = int(rng.integers(20, 4 * TILE))
+        ly = int(rng.integers(3 * TILE, 13 * TILE))
+        lx = SOLID_W + int(rng.integers(-20, 30))
+        dr.line([(lx, ly), (lx + int(rng.integers(30, 80)), ly + int(rng.integers(-6, 7)))],
+                fill=(120, 108, 86, 90), width=int(rng.integers(2, 5)))
+
+    # 波打ち際: 最西端に海水の寄せ (半透明の潮を縦にぼかす) = 砂と水の境を画面で読ませる
+    surf = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(surf)
+    for _ in range(7):
+        wx = int(rng.integers(0, int(1.6 * TILE)))
+        ww = int(rng.integers(22, 62))
+        sd.ellipse([wx - ww, -40, wx + ww, H + 40], fill=(70, 104, 112, 46))
+    surf = surf.filter(ImageFilter.GaussianBlur(10))
+    img = Image.alpha_composite(img.convert("RGBA"), surf).convert("RGB")
+    dr = ImageDraw.Draw(img, "RGBA")
+    # 泡の帯 (白い点描) を波打ち際に沿って広めに (旧 70px → 1.8 タイルへ)
+    for _ in range(170):
+        fx = int(rng.integers(0, int(1.8 * TILE)))
+        fy = int(rng.integers(0, H))
+        dr.ellipse([fx, fy, fx + int(rng.integers(10, 30)), fy + int(rng.integers(5, 12))],
+                   fill=(230, 236, 234, int(rng.integers(55, 135))))
+    # 潮だまり (小さな水たまり) を砂の上に (帯を広げたぶん東へ 1 タイル広く)
+    for _ in range(6):
+        px = int(rng.integers(20, 5 * TILE))
         py = int(rng.integers(TILE, H - TILE))
         pw, ph = int(rng.integers(40, 90)), int(rng.integers(24, 50))
         dr.ellipse([px, py, px + pw, py + ph], fill=(70, 104, 110, 120))
