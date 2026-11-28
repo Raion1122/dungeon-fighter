@@ -739,6 +739,9 @@ async function runSuite(browser, port, label) {
     'witch-hut': '#106 (2026-11-02) 霧の中の魔女の小屋を新設 (n0big 霧の森の小道 / n1big 魔女の小屋)',
     /* ★[#107 2026-11-04] 同じく新しいテーマ (着手前 cdaaf91 に無いキー)。 */
     'frost-hold': '#107 (2026-11-04) 霜の巨人の砦を新設 (n0big 雪の峠道 / n1big 氷の砦の大広間)',
+    /* ★[A 2026-11-28] 近海の難破船を専用テーマへ昇格 (着手前 cdaaf91 に無いキー)。
+     *   以前は themeId=lost-cargo 流用だったが「幽霊船」専用マップ 2 枚を起こし独自テーマ化。 */
+    'sea-wreck': '#A (2026-11-28) 近海の難破船を専用化 (n0big 乗り上げた甲板 / n1big 海蝕洞の船尾・祭壇)',
   };
   const otherThemes = Object.keys(cat).filter(t => t !== 'lizard-swamp' && !THEME_EXCEPTIONS[t]);
   const themeDiff = baseCat ? otherThemes.filter(t => JSON.stringify(cat[t]) !== JSON.stringify(baseCat[t])) : null;
