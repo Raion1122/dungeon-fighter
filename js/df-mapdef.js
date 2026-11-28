@@ -61,6 +61,12 @@
     /* ★[#107] 霜の巨人の砦 (本筋外の 12 本目)。塔の母と同じ理由でここに要る。
      *   ⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない (峠 n0 の屋外は ROOM_PAINTINGS_DEF の outdoor: true で表す・大広間は屋内)。 */
     { id: "frost-hold",     name: "霜の巨人の砦 (frost-hold)" },
+    /* ★[A 2026-11-28 改] 近海の難破船 (本筋外・独立依頼)。以前は themeId=lost-cargo を流用して
+     *   いたが、専用の「幽霊船」バトルマップ 2 枚 (room_sea-wreck_n0/n1_map.jpg) を起こしたので
+     *   独自テーマへ昇格。塔の母と同じ理由でここに要る (無いと validate が「themeId が既存テーマに
+     *   無い」で落ち、1 枚絵が黙って消える)。⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない
+     *   (甲板も船尾も屋内扱い = 霧を効かせる)。 */
+    { id: "sea-wreck",      name: "近海の難破船 (sea-wreck)" },
     { id: "caravan-road",   name: "屋外・街道 (caravan-road)" },
   ];
   var THEME_IDS = THEMES.map(function (t) { return t.id; });

@@ -522,8 +522,8 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
        * ★[#105] + 本筋の外 (沈黙の墓所 silent-tomb) 1 = 10。
        * ★[#106] + 本筋の外 (霧の中の魔女の小屋 witch-hut) 1 = 11。
        * ★[#107] + 本筋の外 (霜の巨人の砦 frost-hold) 1 = 12。 */
-      check('§1 1a ★paintingEntries() が本編カタログを 1 件も落としていない / 12 テーマ (★[#82][#103][#104][#105][#106][#107] 本筋 6 + 塔の母 1 + 巣穴 1 + 積み荷 1 + 墓所 1 + 魔女の小屋 1 + 霜の巨人の砦 1)',
-        CAT_N > 0 && c1.n === CAT_N && c1.n >= 24 && c1.themes.length === 12 &&
+      check('§1 1a ★paintingEntries() が本編カタログを 1 件も落としていない / 13 テーマ (★[#82][#103][#104][#105][#106][#107][A] 本筋 6 + 塔の母 1 + 巣穴 1 + 積み荷 1 + 墓所 1 + 魔女の小屋 1 + 霜の巨人の砦 1 + 近海の難破船 1)',
+        CAT_N > 0 && c1.n === CAT_N && c1.n >= 24 && c1.themes.length === 13 &&
         c1.themes.filter(t => ['1', '2', 'n4', 'n7'].every(k => (c1.byTheme[t] || []).indexOf(k) >= 0)).length === 6,
         'n=' + c1.n + ' index.html の実数=' + CAT_N + ' themes=' + c1.themes.join(','));
       /* ⚠ 完全一致 (=== ['1','2','n4','n7']) だと**キーを 1 つ増やしただけで赤くなる**。
@@ -535,8 +535,10 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
        * ★[#105] 沈黙の墓所 silent-tomb も同じ型 (n0big 墓所の前室 / n1big 魔法使いの玄室) ⇒ 同じ要求を足す。
        * ★[#106] 霧の中の魔女の小屋 witch-hut も同じ型 (n0big 霧の森の小道 / n1big 魔女の小屋) ⇒ 同じ要求を足す。
        * ★[#107] 霜の巨人の砦 frost-hold も同じ型 (n0big 雪の峠道 / n1big 氷の砦の大広間) ⇒ 同じ要求を足す。 */
-      const SIDE_THEMES = ['tower-mother', 'kobold-warren', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold'];
-      check('§1 1a2 ★本筋 6 テーマが 1 / 2 / n4 / n7 の 4 キーをそろえている (取りこぼしゼロ) / ★[#82][#103][#104][#105][#106][#107] 塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦は n0big / n1big をそろえている',
+      /* ★[A 2026-11-28] 近海の難破船 sea-wreck も本筋外の 2 枚もの (n0big 砂浜に乗り上げた甲板 /
+       *   n1big 海蝕洞の船尾・祭壇) ⇒ SIDE_THEMES へ足す (以前は lost-cargo 流用で専用テーマ無しだった)。 */
+      const SIDE_THEMES = ['tower-mother', 'kobold-warren', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold', 'sea-wreck'];
+      check('§1 1a2 ★本筋 6 テーマが 1 / 2 / n4 / n7 の 4 キーをそろえている (取りこぼしゼロ) / ★[#82][#103][#104][#105][#106][#107][A] 塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・近海の難破船は n0big / n1big をそろえている',
         c1.themes.filter(t => SIDE_THEMES.indexOf(t) < 0).length === 6 &&
         c1.themes.filter(t => SIDE_THEMES.indexOf(t) < 0).every(t => ['1', '2', 'n4', 'n7']
           .every(k => (c1.byTheme[t] || []).indexOf(k) >= 0)) &&
@@ -652,8 +654,8 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
       });
       /* ★P3: 在庫の総数を直書きしない。UI は「カタログ全件 + 『なし』1 件」であるべきなので、
        *   基準は上で index.html から数えた CAT_N (別経路なので両方が同じ誤りを共有しない)。 */
-      check('§3 3e ★paintSel = 「なし」+ カタログ全件 / optgroup 12 (テーマごと。★[#82] 塔の母・★[#103] 巣穴・★[#104] 積み荷・★[#105] 墓所・★[#106] 魔女の小屋・★[#107] 霜の巨人の砦を足した数)',
-        ui.options === CAT_N + 1 && ui.groups.length === 12,
+      check('§3 3e ★paintSel = 「なし」+ カタログ全件 / optgroup 13 (テーマごと。★[#82] 塔の母・★[#103] 巣穴・★[#104] 積み荷・★[#105] 墓所・★[#106] 魔女の小屋・★[#107] 霜の巨人の砦・★[A] 近海の難破船を足した数)',
+        ui.options === CAT_N + 1 && ui.groups.length === 13,
         'options=' + ui.options + ' 期待=' + (CAT_N + 1) + ' groups=' + J(ui.groups));
       check('§3 3f optgroup の label は M.THEMES の name (themeSel と同じ表記)',
         ui.groups.length > 0 && ui.groups.every(g => ui.themeNames.indexOf(g) >= 0), J(ui.groups));
