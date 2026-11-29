@@ -7577,16 +7577,21 @@
     if (!por || !por.sprite || !(por.frameW > 0) || !(por.frameH > 0)) {
       return '<span class="bzPic">🐾</span>';
     }
+    const cols = por.cols > 0 ? por.cols : 1;
+    const rowOffset = por.rowOffset || 0;
     const k = BOX / Math.max(por.frameW, por.frameH);   // 1 コマを枠へフィット
     const w = Math.round(por.frameW * k), h = Math.round(por.frameH * k);
-    const bgW = Math.round((por.sheetW || por.frameW) * k);
+    /* ★[テストプレイ修正 2026-11-30 項目5 再修正] シート幅が欠落 (古い記録で sheetW=0/undefined) していても
+       1 コマ幅へ畳まない。cols×frameW を既定にして横に潰れるのを防ぐ。高さは onload で実寸から焼き直す。 */
+    const bgW = Math.round((por.sheetW || por.frameW * cols) * k);
     const bgH = Math.round((por.sheetH || por.frameH) * k);
-    const posY = -Math.round((por.rowOffset || 0) * por.frameH * k);   // 先頭の行 (多くは 0)
+    const posY = -Math.round(rowOffset * por.frameH * k);   // 先頭の行 (多くは 0)
     const style = 'width:' + w + 'px;height:' + h + 'px;'
       + "background-image:url('" + por.sprite + "');"
       + 'background-size:' + bgW + 'px ' + bgH + 'px;'
       + 'background-position:0px ' + posY + 'px;';
-    return '<span class="bzPic"><span class="bzPortrait" data-sprite="' + chEsc(por.sprite) + '" style="' + style + '"></span></span>';
+    return '<span class="bzPic"><span class="bzPortrait" data-sprite="' + chEsc(por.sprite)
+      + '" data-cols="' + cols + '" data-row="' + rowOffset + '" style="' + style + '"></span></span>';
   }
 
   function renderBestiaryPanel() {
@@ -7628,11 +7633,29 @@
     body.scrollTop = 0;
     /* ★[テストプレイ修正 2026-11-30 項目5] スプライトが読めない記録 (古い/壊れた por) は背景画像が
        透明のまま「空の四角」に見えるので、読み込み失敗を検出して足跡 🐾 へ退避する。
-       背景画像は onerror を持てないため Image() で 1 コマだけ試し読みする (正常な絵は従来どおり描く)。 */
+       背景画像は onerror を持てないため Image() で 1 コマだけ試し読みする。
+       ★[2026-11-30 再修正] さらに、読み込みに成功したら**実寸 (naturalWidth/Height)** から
+         背景サイズ/位置を焼き直す。古い記録が sheetW/sheetH/frameW を欠く・別シートの寸法を持つ
+         (例: 旧 256px シート) と、保存 por だけでは背景が 1 コマ幅へ潰れて「空の四角」に見える。
+         全敵シートは正方コマ (96/192/256) なので、cols と rowOffset だけ保存値を信じ、残りは
+         実寸から再計算する (= por が古くてもアイコンが必ず正しく出る)。 */
     body.querySelectorAll(".bzPortrait[data-sprite]").forEach(function (el) {
       var src = el.getAttribute("data-sprite");
       if (!src) return;
+      var cols = parseInt(el.getAttribute("data-cols"), 10) || 1;
+      var row = parseInt(el.getAttribute("data-row"), 10) || 0;
       var probe = new Image();
+      probe.onload = function () {
+        var nw = probe.naturalWidth, nh = probe.naturalHeight;
+        if (!(nw > 0) || !(nh > 0) || cols < 1) return;
+        var BOX = 56;
+        var bgW = BOX * cols;                               // 横 = コマ数ぶん
+        var bgH = Math.round(BOX * cols * nh / nw);         // 縦 = シートのアスペクト比から
+        el.style.width = BOX + "px";
+        el.style.height = BOX + "px";
+        el.style.backgroundSize = bgW + "px " + bgH + "px";
+        el.style.backgroundPosition = "0px " + (-row * BOX) + "px";
+      };
       probe.onerror = function () {
         var pic = el.closest(".bzPic");
         if (pic) pic.textContent = "🐾";
