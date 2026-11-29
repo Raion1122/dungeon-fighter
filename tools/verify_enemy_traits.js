@@ -102,6 +102,10 @@ const SRD = {
   winterWolf:     { el: { cold: 0 } },                                           // Winter Wolf
   /* ★[#111 2026-11-07] コボルドの巣穴の隠し要素「卵の親」= SRD red-dragon-wyrmling.md の Damage Immunities: fire (眠りの免疫は無い) */
   redDragonWyrmling: { el: { fire: 0 } },                                       // Red Dragon Wyrmling
+  /* ★[候補② 2026-11-29] 霧の湖畔の廃屋敷のボス「湖底館の亡霊」= 5e SRD Wraith/Ghost 系のアンデッド。
+     ⛔ mummy / greenHag と同じ方針 = 耐性はエンジンの体質表 (ENEMY_TRAITS) に書かない (SRD の耐性は伝承 LORE だけに残す)。
+     眠りの免疫だけ undead:true 由来で効く (isUndeadEnemy が拾う) ので sleep: true のみ。el は持たせない。 */
+  manorWraith:    { sleep: true },                                               // 湖底館の亡霊 (Undead・表に書かない)
 };
 const ELEMENTS = ['fire', 'cold', 'lightning'];
 function srdMult(type, el) { const s = SRD[type]; return (s && s.el && Object.prototype.hasOwnProperty.call(s.el, el)) ? s.el[el] : 1; }

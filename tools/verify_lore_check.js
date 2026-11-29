@@ -122,6 +122,8 @@ DRV_SKILL.greenHag = 'arcana';
 DRV_SKILL.frostGiant = 'history';
 /* ★[#111 2026-11-07] コボルドの巣穴の隠し要素「卵の親」: 若い赤竜 = SRD red-dragon-wyrmling.md の creature_type: Dragon ⇒ 魔法学 (#82 のワイバーンと同じ規則)。 */
 DRV_SKILL.redDragonWyrmling = 'arcana';
+/* ★[候補② 2026-11-29] 霧の湖畔の廃屋敷のボス: 湖底館の亡霊 = SRD wraith.md の creature_type: Undead ⇒ 宗教 (既存の wraith / mummy と同じアンデッドの並び)。 */
+DRV_SKILL.manorWraith = 'religion';
 const DRV_NATURE = ['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf'];
 const DRV_ELEMENT = { 'fire-bolt': 'fire', 'fireball': 'fire', 'burning-hands': 'fire', 'lightning-bolt': 'lightning',
   'lightning-arrow': 'lightning', 'cone-of-cold': 'cold', 'ice-storm': 'cold' };
@@ -142,6 +144,7 @@ const DRV_SLUG = {
   greenHag: 'green-hag',                    /* ★[#106 2026-11-02] 規則 ① (green-hag.md cr: 3.0) */
   frostGiant: 'frost-giant', winterWolf: 'winter-wolf',   /* ★[#107 2026-11-05] 規則 ① (frost-giant.md cr: 8.0 / winter-wolf.md cr: 3.0) */
   redDragonWyrmling: 'red-dragon-wyrmling',   /* ★[#111 2026-11-07] 規則 ① (red-dragon-wyrmling.md cr: 4.0) */
+  manorWraith: 'wraith',                    /* ★[候補② 2026-11-29] 規則 ① (wraith.md cr: 5.0・既存の wraith と同じ元 = 湖底館の亡霊はボス補正 HP のみ) */
 };
 /* ★[#82 2026-10-03] 本数の期待値 = 着手時 (#76) の数 + 塔の母のワイバーン 2 キー。⛔ 緩めない (≥ にしない)。
    ★[#103 2026-10-28] + コボルドの族長 koboldChief 1 キー (技能あり = history / 脅威度は出さない = 規則 ③)。
@@ -155,8 +158,11 @@ const DRV_SLUG = {
    ★[#107 2026-11-05] + 霜の巨人 frostGiant (技能あり = history / 脅威度を出す = 規則 ① frost-giant の CR 8)・冬狼 winterWolf (対象外 / 脅威度を出す = 規則 ① winter-wolf の CR 3) の 2 キー。
    数え直し (2026-11-05・HEAD b59766e のページの ENEMY_TYPES) = 61 キー (技能あり 49 / 対象外 12・cr 43 / 出さない 18)。
    ★[#111 2026-11-07] + 若い赤竜 redDragonWyrmling 1 キー (技能あり = arcana / 脅威度を出す = 規則 ① red-dragon-wyrmling の CR 4)。
-   数え直し (2026-11-07・HEAD a277b90 のページの ENEMY_TYPES) = 62 キー (技能あり 50 / 対象外 12・cr 44 / 出さない 18)。 */
-const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1, N_NOCR = 17 + 1 + 2;   /* ★[A 2026-11-28] + サハギン 2 種 (sahuagin / sahuaginChieftain = 技能あり 2・脅威度なし 2) */
+   数え直し (2026-11-07・HEAD a277b90 のページの ENEMY_TYPES) = 62 キー (技能あり 50 / 対象外 12・cr 44 / 出さない 18)。
+   ★[A 2026-11-28] + サハギン 2 種 (技能あり 2・脅威度なし 2) ⇒ 64 キー (技能あり 52 / 対象外 12・cr 44 / 出さない 20)。
+   ★[候補② 2026-11-29] + 湖底館の亡霊 manorWraith 1 キー (技能あり = religion / 脅威度を出す = 規則 ① wraith.md の CR 5)。
+   数え直し (2026-11-29 のページの ENEMY_TYPES) = 65 キー (技能あり 53 / 対象外 12・cr 45 / 出さない 20)。 */
+const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1, N_NOCR = 17 + 1 + 2;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 1 種 (技能あり religion・脅威度 cr 5) */
 /* 規則 ③ = 表に載せない (脅威度を出さない) 18 キー (★[#103] koboldChief = SRD に族長は無い) */
 const DRV_NO_CR = ['goblinShaman', 'goblinBrute', 'goblinKing', 'goblinChariot', 'orcShaman', 'orcBerserker', 'garrock', 'banditMage',
   'lizardPriest', 'swampNovice', 'lizardChieftain', 'stoneLegionary', 'sovereignEye', 'shadowBeast', 'direBear', 'umber_hulk', 'caravanWagon',
