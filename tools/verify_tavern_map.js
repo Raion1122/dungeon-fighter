@@ -553,9 +553,15 @@ const DOM_ROOTS = ['dialog', 'prep', 'shopScreen', 'plazaScreen'];
  *     #plazaScreen の最初の子に、歩ける地図の器 div#plazaViewport を 1 枚足した。
  *     → 増えたタグは div#plazaViewport 1 つだけ。舞台・主人公・暗幕・札・「← 地下街へ」は
  *       js/map-walk.js と tavern.html の JS が実行時に生やすので、ここ (静的な HTML の形) には写らない。
+ *
+ *   2026-11-29 D-1 推奨Lv/推奨人数の明示 (開発会議 2026-11-29_next-scenario-variety.md §D-1):
+ *     #dialog .meta に「推奨」行 (ラベル div.k + 値 div#metaAdvise.v.advise) を 1 組足した。
+ *     → 増えたタグは div#metaAdvise.v.advise と div.k の 2 つ。並びは domDeltaOk の貪欲照合が
+ *       新しい div.k を先に既存の「出現する敵」ラベル (div.k) と噛み合わせるため、値→ラベルの順で宣言する。
+ *     ⚠ #pmRecommend はマッチング画面 (#partyMatchOverlay) の中 = DOM_ROOTS の 4 画面外なので (6c) には写らない。
  */
 const DOM_ADDED = {
-  dialog:      [],
+  dialog:      ['div#metaAdvise.v.advise', 'div.k'],
   prep:        ['span', 'button#btnPartyView.equipToggleBtn'],
   shopScreen:  [],
   plazaScreen: ['div#plazaViewport'],
