@@ -17426,9 +17426,54 @@
       if (window.__inBossRoom) return sceneBgmTrack("boss");
       return "combat";
     }
-    /* ダンジョンの BGM = 合成曲だけ (#88)。探索 explore / 休憩 rest / 戦闘 combat・ボス部屋 boss・隠し中ボス midboss。
-     * ⚠ mp3 導入前 (7275613 より前) の鳴らし分けそのもの。 */
-    function dungeonBgmTrack(kind) { return kind === "combat" ? combatBgmTrack() : sceneBgmTrack(kind); }
+    /* ── ★[mp3 復旧 2026-11-29] シーン別ファイルBGM (mp3) マッピング ─────────────────
+     *   2026-11-29 (依頼者決裁) に #88 で廃止した mp3 層を復旧。シナリオ単位で 1 曲を通しでループ
+     *   (探索/戦闘/ボスを問わず同一 ID を渡す → audio.js playBgm の dedup で途切れず継続。
+     *    Pharaxus の道中→ボス戦「通し」要件もこれで満たす)。
+     *   ★ **mp3 を持つ場面は mp3 を最優先** (dungeonBgmTrack が currentBgmId を先に引く)。mp3 の無い
+     *      場面 (#88 後に足した新シナリオ sea-wreck/desert-tomb など、闇市 plaza) は synth の鳴らし分けへ落ちる。
+     *   ★ 撤退スイッチ ?minebgm=0 — NODE_BGM / SCENARIO_BOSS_BGM を無視し廃坑を旧 (探索 dungeon_normal / ボス boss_battle) へ戻す。 */
+    const MINE_BGM_OFF = (() => {
+      try { return new URLSearchParams(window.location.search).get("minebgm") === "0"; }
+      catch (e) { return false; }
+    })();
+    const SCENE_BGM = {
+      // 廃坑の**既定**は坑内曲。入口 n0 だけを NODE_BGM が上書きする
+      "goblin-mine": MINE_BGM_OFF ? "dungeon_normal" : "mine_depths",
+      "bandits-forest": "dungeon_normal", "lizard-swamp": "dungeon_normal",
+      "orc-fort": "dungeon_climax", "undead-temple": "dungeon_climax",
+      "dragon-lair": "pharaxus_stage",
+      "tower-mother": "dungeon_climax",   // ★[#82] 既存の曲を流用 (砦・神殿と同じ。ボス部屋は boss_battle へ切り替わる)
+    };
+    // ノード別の例外だけ別曲へ (指定の無いノードは SCENE_BGM の既定へ落ちる)
+    const NODE_BGM = { "goblin-mine": { n0: "mine_entrance" } };
+    // シナリオ別のボス曲 (未指定は従来どおり boss_battle = 5 シナリオ共有)
+    const SCENARIO_BOSS_BGM = { "goblin-mine": "mine_boss" };
+    function sceneBgmId() {
+      if (_genScenario) {                                  // 生成クエストは tier で割当 (pharaxus_stage は dragon-lair 専用に予約)
+        const tk = _genScenario.tierKey;
+        if (tk === "tier1" || tk === "tier2") return "dungeon_normal";
+        if (tk === "tier3" || tk === "tier4") return "dungeon_climax";
+        const ql = Number(_genScenario.questLevel) || 0;
+        return (ql > 0 && ql <= 10) ? "dungeon_normal" : "dungeon_climax";
+      }
+      const nb = MINE_BGM_OFF ? null : (NODE_BGM[scenarioId] || {})[currentNodeId];
+      return nb || SCENE_BGM[scenarioId] || null;          // mp3 の無いシナリオは null → synth 側へ
+    }
+    // 今鳴らすべき mp3 (無ければ null)。ボス部屋は専用ボス曲へ切替 (Pharaxus 曲だけは通しで継続)
+    function currentBgmId() {
+      const sb = sceneBgmId();
+      if (window.__inBossRoom && sb && sb !== "pharaxus_stage")
+        return (MINE_BGM_OFF ? null : SCENARIO_BOSS_BGM[scenarioId]) || "boss_battle";
+      return sb;
+    }
+    /* ダンジョンの BGM。★ mp3 を持つ場面は mp3 を最優先 (#88 復旧)、無ければ synth の鳴らし分けへ。
+     *   探索 explore / 休憩 rest / 戦闘 combat・ボス部屋 boss・隠し中ボス midboss。 */
+    function dungeonBgmTrack(kind) {
+      const mp3 = currentBgmId();
+      if (mp3) return mp3;
+      return kind === "combat" ? combatBgmTrack() : sceneBgmTrack(kind);
+    }
     function setPhase(kind) {
       if (!PHASE_LABELS[kind]) return;
       const prev = currentPhase;
@@ -17682,6 +17727,8 @@
       '<div class="erItem">村の長老マリア　VOICEVOX：九州そら</div>',
       '<div class="erItem">司祭マーテル　VOICEVOX：麒ヶ島宗麟</div>',
       '<div class="erHead">音楽</div>',
+      '<div class="erItem">魔王魂</div>',
+      '<div class="erItem">Wingless Seraph（ユーフルカ）</div>',
       '<div class="erItem">オリジナル楽曲(Web Audio 合成)</div>',
       '<div class="erHead">効果音</div>',
       '<div class="erItem">魔王魂 ／ Kenney (CC0)</div>',
@@ -22529,7 +22576,7 @@
             bossRoomNarrationShown = true;
             bossApproachLatched = true;
             window.__inBossRoom = true;
-            bgm(sceneBgmTrack("boss"));   // ボス部屋: 合成ボス曲 (#88)。竜の巣は finalboss (#94)
+            bgm(currentBgmId() || sceneBgmTrack("boss"));   // ボス部屋: mp3 ボス曲を優先 (廃坑=mine_boss / 竜の巣=pharaxus_stage 通し / 他=boss_battle)、無ければ合成
             narrate("boss_room_enter");   // ボス部屋到達: 音声付き DM 語り (置換)
           }
         }
@@ -26013,7 +26060,7 @@
              * ⚠ ラウンド先頭ではなく**手番ごと**に置く。最後の 1 手番で帯へ入って決着すると
              *   ラウンド先頭の点は二度と回らない (ボス撃破後は reached が false へ戻る)。
              * ⚠ setPhase("combat") はもう走り終わっているので、BGM はここで切り替える。 */
-            if (latchBossApproachIfReached()) bgm(sceneBgmTrack("boss"));   // ★[#94] 罠 B: 直呼びも包む
+            if (latchBossApproachIfReached()) bgm(currentBgmId() || sceneBgmTrack("boss"));   // ★[#94] 罠 B: 直呼びも包む (mp3 優先 / #88 復旧)
           }
           /* ★★★[#13 / 2026-08-23] **参加者が全滅した瞬間にも増援を見る**。
            * ⚠⚠ 既存の増援点は上の `if (round > 1)` = **ラウンド先頭のただ 1 点**しかない。
@@ -29013,7 +29060,7 @@
           beast.inactive = false;
           beast.passiveNpc = false;   // 解放したらクリア判定の対象に戻す
           window.__inMidBoss = true;
-          if (encounterActive) bgm(combatBgmTrack());   // 戦闘中の檻破壊なら即座に midboss 曲へ
+          if (encounterActive) bgm(currentBgmId() || combatBgmTrack());   // 戦闘中の檻破壊: mp3 のシーン曲を通しで (無ければ midboss 合成)
           const el = enemyElements[cage.beastIdx];
           if (el) {
             el.classList.remove("beast-caged");
@@ -29199,7 +29246,7 @@
         }
       }
       window.__inMidBoss = true;
-      if (encounterActive) bgm(combatBgmTrack());   // 戦闘中の守護者覚醒なら即座に midboss 曲へ
+      if (encounterActive) bgm(currentBgmId() || combatBgmTrack());   // 戦闘中の守護者覚醒: mp3 のシーン曲を通しで (無ければ midboss 合成)
       await sleepMs(900);
     }
 
@@ -29308,7 +29355,7 @@
       const e = enemies[caelumIdx];
       if (e) { e.passiveNpc = false; e.inactive = false; }
       window.__inMidBoss = true;
-      if (encounterActive) bgm(combatBgmTrack());   // 戦闘中のカエルム敵対化なら即座に midboss 曲へ
+      if (encounterActive) bgm(currentBgmId() || combatBgmTrack());   // 戦闘中のカエルム敵対化: mp3 のシーン曲を通しで (無ければ midboss 合成)
       const el = enemyElements[caelumIdx];
       if (el) {
         el.classList.remove("caelum-spirit");
@@ -29409,7 +29456,7 @@
       }
       if (e) { e.passiveNpc = false; e.inactive = false; e.everSeen = true; }  // 戦闘化 (描画ガードを抜け display:block へ。everSeen でフォグ消失を防止)
       window.__inMidBoss = true;
-      if (encounterActive) bgm(combatBgmTrack());   // 戦闘中のハイドラ覚醒なら即座に midboss 曲へ
+      if (encounterActive) bgm(currentBgmId() || combatBgmTrack());   // 戦闘中のハイドラ覚醒: mp3 のシーン曲を通しで (無ければ midboss 合成)
       const el = enemyElements[hydraIdx];
       if (el) {
         el.style.display = "block";
