@@ -4423,6 +4423,38 @@
       locked: true,
       unlockAfter: "lizard-swamp",
     },
+    /* ★[候補② 2026-11-29] 霧の湖畔の廃屋敷 — 湖底館の亡霊 (本筋外・独立依頼・演出主導)。
+       会議 dev-meetings/2026-11-29_next-scenario-variety.md 候補② (演出主導・亡霊との対話)。
+       ⚠ MAP (room_misty-manor_*_map.jpg) と主役の亡霊 (manorWraith_anim.png) は codex1 へ発注 (納品待ち)。
+       ⚠ ワールドマップには札を出さない (SITES 不在) = 受注後は index.html へ直行 (world-map.js / world.html は触らない)。
+       ⚠ id は index.html の SCENARIOS と同じ。
+       ⭐ D-1: recommendedLevel を置けば「推奨 Lv4 ・ 4人」が卓札/依頼ダイアログ/出発準備に自動表示される
+         (questLevelNumOf / questPartyNumOf が内部値を読む)。人数は既定 4 人 (hero + 3)。 */
+    {
+      id: "misty-manor",
+      place: "霧の湖畔の廃屋敷",       /* ⚠ id の直後に置く (検証ドライバが id → place の並びで配信バイトを読む) */
+      side: true,
+      /* ★place と同語だと依頼ダイアログが地名重複する (openDialog の #dialogPlace = `依頼: ${place} — ${title}`)。
+         place=場所 / title=依頼名 に分ける。文面は index.html の SCENARIOS["misty-manor"].title の副題に合わせる。 */
+      title: "湖底館の亡霊",
+      difficulty: "★★★",
+      recommendedLevel: 4,         /* 森の後、沼地へ向かう前の湖畔の寄り道。⚠ 強さの実測で直してよい */
+      reward: "廃屋敷に残された形見の銀細工",
+      client: { name: "湖畔の村の古老メレディ", role: "霧の湖の村の古老", type: "cleric" },
+      dialog:
+        "「湖の水位が上がってから、霧が晴れん。沈んだ古い館から、夜ごとすすり泣きが聞こえるのじゃ。" +
+        "近づいた若者は皆、骨まで凍えて帰ってくる。館に縛られた娘の霊が、霧を呼んでおるのじゃろう。" +
+        "どうか——あの子を鎮めてやってくれ。亡霊の名を知り、清めの光を向ければ、きっと霧も晴れる」",
+      /* ★依頼ダイアログ / 出発準備の「敵情報」を実スポーン (index.html buildMistyManorRun) に合わせる。
+         骸骨・ゾンビ (既存流用の脇役) + 湖底館の亡霊 (manorWraith・C-1 新規ボス)。 */
+      enemies: [
+        { name: "骸骨", boss: false },
+        { name: "ゾンビ", boss: false },
+        { name: "湖底館の亡霊", boss: true },
+      ],
+      locked: true,
+      unlockAfter: "bandits-forest",
+    },
   ];
   /* ══ 撤退スイッチ ?tower=0 (実装依頼書 #82 §7) ═════════════════════════════
      ⭐ このページだけで読む (world.html も自分で読む = ?heromark=0 と同じ「ページ単位で独立」)。
@@ -4520,6 +4552,16 @@
     try { off = new URLSearchParams(location.search).get("wreck") === "0"; } catch (e) { off = false; }
     if (!off) return;
     for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "sea-wreck") scenarios.splice(i, 1);
+  })();
+  /* ══ 撤退スイッチ ?manor=0 (候補② 霧の湖畔の廃屋敷・2026-11-29) ═════════════════════════════
+     ⭐ ?tower=0 〜 ?wreck=0 と同じ「ページ単位で独立」。⛔ sessionStorage へ写さない。
+     配列から misty-manor を外すだけ。⚠ ワールドマップには札を出していない (SITES 不在) ので
+     retire の呼び出しは無い (world.html / js/world-map.js は一切触らない)。 */
+  (function () {
+    var off = false;
+    try { off = new URLSearchParams(location.search).get("manor") === "0"; } catch (e) { off = false; }
+    if (!off) return;
+    for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "misty-manor") scenarios.splice(i, 1);
   })();
   /* ★[#82] 本筋 6 本 (side を除いた scenarios)。1 枚絵 (renderTables の既定) と奥の間が使う。
      ⭐ 毎回 scenarios から引く (別表を作らない = side を足し引きしても写しがズレない)。 */

@@ -67,6 +67,10 @@
      *   無い」で落ち、1 枚絵が黙って消える)。⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない
      *   (甲板も船尾も屋内扱い = 霧を効かせる)。 */
     { id: "sea-wreck",      name: "近海の難破船 (sea-wreck)" },
+    /* ★[候補② 2026-11-29] 霧の湖畔の廃屋敷 (本筋外・独立依頼・演出主導)。塔の母と同じ理由でここに要る
+     *   (無いと validate が「themeId が既存テーマに無い」で落ち、1 枚絵が黙って消える)。
+     *   ⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない (玄関広間も舞踏の間も屋内扱い = 霧を効かせる)。 */
+    { id: "misty-manor",    name: "霧の湖畔の廃屋敷 (misty-manor)" },
     { id: "caravan-road",   name: "屋外・街道 (caravan-road)" },
   ];
   var THEME_IDS = THEMES.map(function (t) { return t.id; });
@@ -1913,6 +1917,7 @@
     "silent-tomb":    { mob: ["skeleton", "tombArmor", "tombGargoyle"],          boss: "mummy" },        // ★[#105] 2026-10-30 index.html の ENEMY_TYPES に mummy / tombArmor / tombGargoyle を足した (⛔ 砦の animatedArmor / gargoyle ではない)
     "witch-hut":      { mob: ["zombie", "rat"],                                  boss: "greenHag" },     // ★[#106] 2026-11-02 index.html の ENEMY_TYPES に greenHag を足した (手下は既存の絵のまま)
     "frost-hold":     { mob: ["orcGrunt", "orcArcher", "winterWolf"],            boss: "frostGiant" },   // ★[#107] 2026-11-04 index.html の ENEMY_TYPES に frostGiant / winterWolf を足した (オークは既存の絵のまま)
+    "misty-manor":    { mob: ["skeleton", "zombie"],                             boss: "manorWraith" },  // ★[候補② 2026-11-29] 手下は既存流用・ボス manorWraith は C-1 新規 (⛔ 既存の wraith/レイスとは別型)
     // 屋外は resolve() でカスタム幾何を排他にしているのでこの経路には来ないが、
     // テーマ表の穴を作らないために置く (穴があると || の既定へ落ちて廃坑の敵が出る)。
     "caravan-road":   { mob: ["goblin", "goblinArcher", "hobgoblin"],            boss: "goblinRider" },
