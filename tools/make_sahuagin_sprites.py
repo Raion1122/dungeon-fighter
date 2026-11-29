@@ -1,6 +1,13 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
+⛔⛔ 非推奨 (2026-11-29) — このスクリプトは走らせないこと。⛔⛔
+  サハギン / サハギンの長は codex1 (dnd-monster-sprites) に **シルエットから新規に** 描き起こした
+  本物の海の魚人スプライトへ差し替え済み (切り出し tools/extract_sahuagin_frames.py → 台帳
+  tools/codex1_sprites.json の sahuagin / sahuaginChieftain → py tools/pack_codex1_sprites.py --all)。
+  このスクリプトを走らせると assets/sahuagin*_anim.png が **青いリザードマンの色変換へ逆戻り** する。
+  うっかり実行を防ぐため main() は --force 無しでは何もせず終了する。記録として残すだけ。
+
 make_sahuagin_sprites.py — 近海の難破船 (sea-wreck) 専用のサハギン・スプライトを
 既存のリザードマン・スプライトから「海の魚人」調に色変換して生成する。
 
@@ -64,6 +71,16 @@ def recolor(src_path, dst_path):
 
 
 def main():
+    # ⛔ 2026-11-29 非推奨: codex1 描き下ろしの魚人スプライトを色変換で上書きしないためのガード。
+    if "--force" not in sys.argv:
+        msg = ("[DEPRECATED] make_sahuagin_sprites.py は非推奨です (codex1 描き下ろしへ差替済み)。\n"
+               "  走らせると assets/sahuagin*_anim.png が青いリザードマンの色変換へ逆戻りします。\n"
+               "  本当に旧挙動が要るときだけ --force を付けてください。何もせず終了します。")
+        try:
+            print(msg)
+        except Exception:
+            sys.stderr.buffer.write(msg.encode("utf-8", "replace") + b"\n")
+        return
     for src, dst in SRC_DST:
         sp = os.path.join(ROOT, src)
         dp = os.path.join(ROOT, dst)

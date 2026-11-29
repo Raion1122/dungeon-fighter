@@ -11965,13 +11965,14 @@
       /* ★[A 2026-11-28] サハギン — 近海の難破船 (sea-wreck) 専用の海の魚人。
        * ⭐ 依頼者決定: 鱗の魔物を lizardWarrior 流用で済ませていたのを、サハギン専用グラフィックへ差し替える。
        *   戦闘値・間合い・シート幾何は lizardWarrior と同値 (バランス・当たり判定・描画を変えない)。
-       *   スプライトだけ sahuagin_anim.png (tools/make_sahuagin_sprites.py が lizardWarrior を海色へ変換) へ差し替える。
-       * ⚠ lizardWarrior は沼地 (lizard-swamp) と共有なので、型を分けないと沼のリザードマンまで海色になる ⇒ 新しい型にする。 */
+       *   スプライトは sahuagin_anim.png (2026-11-29 更新: codex1 描き下ろしの海の魚人。背ビレ・エラ・水かき・魚の尾ビレを持つ。
+       *   旧 lizardWarrior 色変換から差替。台帳 tools/codex1_sprites.json の sahuagin / 切り出し tools/extract_sahuagin_frames.py)。
+       * ⚠ lizardWarrior は沼地 (lizard-swamp) と共有なので、型を分けないと沼のリザードマンまで変わる ⇒ 新しい型にする。 */
       sahuagin: {
         name: "サハギン",
         flavor: "沈んだ船に巣喰い、三叉の銛で獲物を貫く海の魚人",
         badge: "🔱",
-        sprite: "assets/sahuagin_anim.png?v=1",
+        sprite: "assets/sahuagin_anim.png?v=2",
         sheetW: 576, sheetH: 480,
         frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
         displaySize: 88,
@@ -11991,11 +11992,14 @@
         name: "サハギンの長",
         flavor: "海蝕洞の祭壇を守る、鱗に覆われた魚人の長",
         badge: "🦈",
-        sprite: "assets/sahuaginChieftain_anim.png?v=1",
+        sprite: "assets/sahuaginChieftain_anim.png?v=2",
         sheetW: 576, sheetH: 480,
         frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
         displaySize: 248,
-        bodyRatioX: 0.625, bodyRatioY: 0.646, bodyOffX: 0.240, bodyOffY: 0.302,
+        // ★[2026-11-29] 壁の当たり箱の体比は新スプライト (codex1 の魚人) の row2 alpha bbox から再測定した
+        //   (旧 lizardChieftain の値 0.625/0.646/0.240/0.302 は横長の尾で体中心が右へズレていた)。
+        //   driver_wallbox (2a) = 箱中心が内容 bbox 中心 (±28px) に乗ること。L23 R65 T30 B91 / 96px。
+        bodyRatioX: 0.4375, bodyRatioY: 0.6354, bodyOffX: 0.2396, bodyOffY: 0.3125,
         hp: 80, speed: 0.7,
         hasAttackAnim: true,
         meleeRange: 200, hitRange: 280,
@@ -12749,7 +12753,7 @@
        * ⭐ 敵 = サハギン (sahuagin・海の魚人) + plagueFrog (Giant Frog = 両生の魔物)。頭目 = サハギンの長 (sahuaginChieftain)。
        *   ⇒ ★[A 2026-11-28 更新] 当初は lizardWarrior / lizardChieftain を流用していたが、依頼者決定で**サハギン専用グラフィック**へ差し替えた。
        *     sahuagin / sahuaginChieftain は lizardWarrior / lizardChieftain の戦闘値を**そのまま写した新しい型**で、
-       *     スプライトだけ sahuagin_anim.png / sahuaginChieftain_anim.png (tools/make_sahuagin_sprites.py が海色へ変換) に差し替える。
+       *     スプライトは sahuagin_anim.png / sahuaginChieftain_anim.png (2026-11-29: codex1 描き下ろしの海の魚人へ差替。台帳 codex1_sprites.json)。
        *     型を分けたのは lizardWarrior / lizardChieftain が沼地 (lizard-swamp) と共有だから (沼のリザードマンまで海色になるのを防ぐ)。
        *     A2 判定の lore では船乗りが「サハギン」と呼ぶ海の魚人の設定を残す。
        * ⭐ trapCount:1 × NODE_EXTRA_SPAWN_KINDS の n0/n1 両方の search = 罠は部屋ごとに 1 つ。

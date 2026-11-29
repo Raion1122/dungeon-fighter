@@ -63,12 +63,16 @@
   function entryOf(map, type) {
     return map[type] || (map[type] = { seen: 0, slain: 0, lore: false });
   }
-  /* 基本情報 (姿と名前・説明) を補完する。name は最新で上書き、por/flavor は無ければ入れる。 */
+  /* 基本情報 (姿と名前・説明) を補完する。name/por は最新で上書き、flavor は無ければ入れる。
+     ⭐ por を毎回最新で上書きするのは、スプライトを描き直した (例: サハギンの魚人化・?v 更新) とき、
+     既に図鑑へ記録済みの敵でも再遭遇で姿が差し替わるようにするため (旧 `!e.por` ガードだと初回に
+     焼き込んだ古いスプライト幾何が永久に残った)。info.por は index 側 bestiaryPortraitOf が def から
+     組むので常に最新・欠落時は null (= この if を通らず従来値を温存)。 */
   function fillBasic(e, info) {
     if (!info) return;
     if (info.name) e.name = info.name;
     if (info.flavor != null && e.flavor == null) e.flavor = info.flavor;
-    if (info.por && !e.por) e.por = info.por;
+    if (info.por) e.por = info.por;
   }
 
   /* 初遭遇/再遭遇 (戦闘開始・増援合流で 1 戦 1 回 / 種)。seen を 1 増やし基本情報を入れる。 */
