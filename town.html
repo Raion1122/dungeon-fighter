@@ -387,6 +387,7 @@
       width: min(280px, 60vw);
       max-height: calc(100vh - 95px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
       overflow-y: auto;
+      overflow-x: hidden;        /* ★[テストプレイ修正 2026-11-30 項目7] 横あふれで行末が切れないように (tavern.html と揃える) */
       padding: 12px 14px;
       background: var(--parchment-bg);
       border: 2px double var(--parchment-border);
@@ -415,6 +416,7 @@
     #changelogBox .changelogList li {
       font-size: 11.5px; line-height: 1.5;
       color: var(--parchment-ink-soft); margin-bottom: 5px;
+      overflow-wrap: anywhere; word-break: break-word;   /* ★[項目7] 長い語でも行末で切れず折り返す */
     }
     #changelogBox .changelogList li b { color: var(--parchment-ink); }
     #changelogBox.collapsed .changelogHeader::after { content: " ▸"; }

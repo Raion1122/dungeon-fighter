@@ -2700,11 +2700,14 @@
       top: 8px;
       left: 50%;
       transform: translateX(-50%);
-      max-width: min(74vw, 460px);
+      /* ★[テストプレイ修正 2026-11-30 項目7] 1020px 前後で目標文の末尾 1 文字だけが折り返す件。
+         広い画面では帯に余裕を持たせ (min の cap を上げ)、折り返すときも 1 文字残りにならないよう均す。 */
+      max-width: min(92vw, 560px);
       box-sizing: border-box;
       text-align: center;
       white-space: normal;
       overflow-wrap: anywhere;
+      text-wrap: balance;
       line-height: 1.35;
       z-index: 10;
       background: rgba(241,226,187,0.94);
@@ -18585,7 +18588,7 @@
           : `${getLeaderName()} <span class="sbClass">（${headClassName}）</span>`;
         // XP・金貨は主人公(あなた)の枠だけに表示
         const xpLine = heroIsHead
-          ? `<div class="sbStat">XP <b>${currentTotalXp}</b>/${nextXp} ・ 金貨 ${coins}</div>`
+          ? `<div class="sbStat">XP <b>${currentTotalXp}</b>/${nextXp} ・ 獲得金貨 ${coins}</div>`
           : "";
         box.innerHTML =
           `<div class="sbName">${headTitle} <span style="font-size:12px;color:#c8a046">Lv${headLv}</span></div>` +
@@ -18643,7 +18646,7 @@
             : `${a.npcName || allyClassName} <span class="sbClass">（${allyClassName}）</span>`;
           // XP・金貨は主人公(あなた)が ally のときその枠に表示
           const allyXpLine = a.isHero
-            ? `<div class="sbStat">XP <b>${currentTotalXp}</b>/${(typeof getNextLevelXP === "function") ? getNextLevelXP(currentTotalXp) : 1000} ・ 金貨 ${coins}</div>`
+            ? `<div class="sbStat">XP <b>${currentTotalXp}</b>/${(typeof getNextLevelXP === "function") ? getNextLevelXP(currentTotalXp) : 1000} ・ 獲得金貨 ${coins}</div>`
             : "";
           box.innerHTML =
             `<div class="sbName">${allyTitle} <span style="font-size:12px;color:#c8a046">Lv${allyLv}</span></div>` +
