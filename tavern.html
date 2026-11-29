@@ -4455,6 +4455,38 @@
       locked: true,
       unlockAfter: "bandits-forest",
     },
+    /* ★[候補① 2026-11-29] 砂漠の忘れられた墳墓 — 砂塗れの墓守 (本筋外・独立依頼・謎解き型・3 ノード・新バイオーム)。
+       会議 dev-meetings/2026-11-29_next-scenario-variety.md 候補① (本命・謎解き 3 ノード)。
+       ⚠ MAP (room_desert-tomb_*_map.jpg) と主役の墓守 (tombWarden_anim.png) は codex1 へ発注。
+       ⚠ ワールドマップには札を出さない (SITES 不在) = 受注後は index.html へ直行 (world-map.js / world.html は触らない)。
+       ⚠ id は index.html の SCENARIOS と同じ。
+       ⭐ D-1: recommendedLevel を置けば「推奨 Lv6 ・ 4人」が卓札/依頼ダイアログ/出発準備に自動表示される
+         (questLevelNumOf / questPartyNumOf が内部値を読む)。人数は既定 4 人 (hero + 3)。 */
+    {
+      id: "desert-tomb",
+      place: "砂漠の忘れられた墳墓",   /* ⚠ id の直後に置く (検証ドライバが id → place の並びで配信バイトを読む) */
+      side: true,
+      /* ★place と同語だと依頼ダイアログが地名重複する (openDialog の #dialogPlace = `依頼: ${place} — ${title}`)。
+         place=場所 / title=依頼名 に分ける。文面は index.html の SCENARIOS["desert-tomb"].title の副題に合わせる。 */
+      title: "砂塗れの墓守",
+      difficulty: "★★★★",
+      recommendedLevel: 6,         /* 砦 6 の後の砂漠の寄り道・3 ノードで重め。⚠ 強さの実測で直してよい */
+      reward: "墳墓に眠る副葬の品",
+      client: { name: "隊商宿の碑文学者カシム", role: "砂漠の古代碑文を追う学者", type: "mage" },
+      dialog:
+        "「砂の下に、忘れられた王の墳墓があるのです。盗掘者が次々と消え、戻った者は皆、乾いた砂塵に骨まで削られていた。" +
+        "墳墓を守る『砂塗れの墓守』——古の守護者が、いまも王の眠りを守り続けているのでしょう。" +
+        "どうか地下へ下り、封印の碑文を読み解いて、あの守護者を鎮めてほしい。碑文には、墓守を倒す鍵が刻まれているはずです」",
+      /* ★依頼ダイアログ / 出発準備の「敵情報」を実スポーン (index.html buildDesertTombRun) に合わせる。
+         骸骨・ゾンビ (既存流用の脇役) + 砂塗れの墓守 (tombWarden・C-1 新規ボス)。 */
+      enemies: [
+        { name: "骸骨", boss: false },
+        { name: "ゾンビ", boss: false },
+        { name: "砂塗れの墓守", boss: true },
+      ],
+      locked: true,
+      unlockAfter: "orc-fort",
+    },
   ];
   /* ══ 撤退スイッチ ?tower=0 (実装依頼書 #82 §7) ═════════════════════════════
      ⭐ このページだけで読む (world.html も自分で読む = ?heromark=0 と同じ「ページ単位で独立」)。
@@ -4562,6 +4594,16 @@
     try { off = new URLSearchParams(location.search).get("manor") === "0"; } catch (e) { off = false; }
     if (!off) return;
     for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "misty-manor") scenarios.splice(i, 1);
+  })();
+  /* ══ 撤退スイッチ ?deserttomb=0 (候補① 砂漠の忘れられた墳墓・2026-11-29) ═════════════════════════════
+     ⭐ ?tower=0 〜 ?manor=0 と同じ「ページ単位で独立」。⛔ sessionStorage へ写さない。
+     配列から desert-tomb を外すだけ。⚠ ワールドマップには札を出していない (SITES 不在) ので
+     retire の呼び出しは無い (world.html / js/world-map.js は一切触らない)。 */
+  (function () {
+    var off = false;
+    try { off = new URLSearchParams(location.search).get("deserttomb") === "0"; } catch (e) { off = false; }
+    if (!off) return;
+    for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "desert-tomb") scenarios.splice(i, 1);
   })();
   /* ★[#82] 本筋 6 本 (side を除いた scenarios)。1 枚絵 (renderTables の既定) と奥の間が使う。
      ⭐ 毎回 scenarios から引く (別表を作らない = side を足し引きしても写しがズレない)。 */
@@ -7693,6 +7735,11 @@
           から受け取り側で風景帯 assets/scene_misty-manor.png を切り出して作った (真俯瞰の館内を帯に焼いた)。
        値 true = 自分の scene_misty-manor.png を読む。⚠ 立ち絵 (CLIENT_ART) は未用意 = 肖像は出さず帯だけで成立。 */
     "misty-manor":    true,
+    /* ★[候補① 2026-11-29] 砂漠の忘れられた墳墓。背景も Codex 由来で作る方針に沿い、流用ではなく
+       **codex1 納品の n0 MAP (崩れた地上神殿)** から受け取り側で風景帯 assets/scene_desert-tomb.png を
+       切り出して作った (真俯瞰の神殿内を 1140x330 の帯に焼いた)。値 true = 自分の scene_desert-tomb.png を読む。
+       ⚠ 立ち絵 (CLIENT_ART) は未用意 = 肖像は出さず帯だけで成立。 */
+    "desert-tomb":    true,
   };
   /* CLIENT_ART / SCENE_ART の値から読む立ち絵/風景の id を解決する。
      true → 自分の id / 文字列 → その流用元 id / 偽値 → null (立ち絵・風景を出さない)。 */
