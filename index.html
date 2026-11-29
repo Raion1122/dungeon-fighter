@@ -9094,14 +9094,20 @@
      *   「色味 + 濃淡」をデータで差す。ここに 1 行足すだけで以後のシナリオへ演出テーマを回せる。
      *   ⭐ 既定 = エントリ無し = 一切ティントしない = 既存の全シナリオは 1 画素も変わらない(非退行)。
      *   ⚠ iOS 配慮(ノエル指摘): 全画面パーティクルは却下。塗るのは**探索済みタイルだけ**(未探索の
-     *      暗黒契約を保つ)で、半透明の面積は視界内に限る。alpha は控えめ(≤ 0.14)に抑える。
+     *      暗黒契約を保つ)で、半透明の面積は視界内に限る。
+     *   ⭐ 2026-11-29 実機テストプレイで「青白い情景ティントが視認できない」との指摘(公開ページ検証)。
+     *      旧 alpha 0.12 は暗い床の上で埋もれて見えなかったため、**目で分かる強さ**へ引き上げた
+     *      (base 0.24 + pulse 0.10 で呼吸する青白い霧)。上限の目安は 0.30(これ以上は床の絵を潰す)。
+     *      ⛔ 塗るのは今までどおり**探索済みタイルだけ** = 3 状態フォグの暗黒契約は 1 画素も変えない。
      *   フィールド: { rgb:"R,G,B", alpha:数, pulse:数(省略可・0=呼吸しない) }
      *     - rgb/alpha  = 探索済みタイルへ source-over で乗せる色と基準の濃さ
      *     - pulse      = Date.now() 基準の明滅幅(霧/燐光の「生きている」揺らぎ・renderLighting の
      *                    ちらつきと同流儀。省略で定常) */
     const SCENARIO_AMBIENT = {
-      /* 霧の湖畔の廃屋敷(misty-manor): 青白い燐光 + 霧の濃淡。亡霊の館の温度の低い画面。 */
-      "misty-manor": { rgb: "150,180,214", alpha: 0.12, pulse: 0.045 },
+      /* 霧の湖畔の廃屋敷(misty-manor): 青白い燐光 + 霧の濃淡。亡霊の館の温度の低い画面。
+         ⭐ MAP の床自体が冷たい青灰なので、ただの青だと情景ティントが埋もれる(実機スクショで確認)。
+            そこで**明度の高い青白(燐光)**へ寄せ、探索済みタイルを「光らせて」浮かせる(base 0.27・pulse 0.10 で 0.243〜0.297)。 */
+      "misty-manor": { rgb: "178,205,238", alpha: 0.27, pulse: 0.10 },
     };
 
     function renderLighting() {
@@ -32536,6 +32542,7 @@
       skeleton: "religion", zombie: "religion", skeletonArcher: "religion", wraith: "religion",
       lich: "religion", caelum: "religion", ghostFlame: "religion",
       mummy: "religion",   // ★[#105] 墓所の主 (SRD の Mummy・LORE_CR にも載せる)
+      manorWraith: "religion",   // ★[候補② 2026-11-29] 湖底館の亡霊 (SRD の Wraith/Ghost 系アンデッド・LORE_CR にも載せる = wraith と同じ CR 5)
       // 魔法学 (竜・構造体・元素・異形。hydra は会議決定 = 依頼書 §2-8)
       pharaxus: "arcana", stoneGolem: "arcana", animatedArmor: "arcana", stoneLegionary: "arcana",
       gargoyle: "arcana", sovereignEye: "arcana", hydra: "arcana",
@@ -32579,6 +32586,7 @@
       greenHag: 3,       // ★[#106] SRD raw/srd/monsters/green-hag.md の CR 3 (ボス補正は HP だけ)
       frostGiant: 8, winterWolf: 3,   // ★[#107] SRD raw/srd/monsters/frost-giant.md の CR 8 / winter-wolf.md の CR 3 (ボス補正なし)
       redDragonWyrmling: 4,   // ★[#111] SRD raw/srd/monsters/red-dragon-wyrmling.md の CR 4 (ボス補正なし)
+      manorWraith: 5,    // ★[候補② 2026-11-29] SRD raw/srd/monsters/wraith.md の CR 5 (湖底館の亡霊・ボス補正は HP だけ)
     };
     function loreCrText(type) {   // 0.125 → "1/8"。表に無ければ "" (= 出さない)
       const cr = LORE_CR[type];
@@ -46441,8 +46449,19 @@
       }
       return asGold(CLEAR_CHEST_FALLBACK_GOLD, true);
     }
+    /* ★[候補② 修正(あわせて) 2026-11-29] 開けた宝箱の絵 chest_open.png は .rcBox.open の CSS 背景で
+       **開けた瞬間に初めて**読み込まれる。1.8MB あるので、公開ページ (回線しだい) では decode が間に合わず
+       選んだ箱が一瞬「空の四角」に見えることがある (テストプレイ指摘)。宝箱 UI を組む時点で先読み
+       (decode) しておき、クリック時にはキャッシュから即描画されるようにする。閉じた箱 chest.png も保険で先読み。 */
+    let _clearChestPreloaded = false;
+    function preloadClearChestArt() {
+      if (_clearChestPreloaded) return;
+      _clearChestPreloaded = true;
+      try { ["assets/chest.png", "assets/chest_open.png"].forEach((s) => { const im = new Image(); im.src = s; }); } catch (e) { /* 演出の先読みのみ = 失敗しても本編は止めない */ }
+    }
     function setupClearChests() {
       clearChestOpened = false;
+      preloadClearChestArt();   // ★[候補②] 開封画像 chest_open.png を先読み (空の四角の一瞬を防ぐ)
       clearChestBoxes = rollClearChests();
       let wrap = document.getElementById("resultChests");
       if (!wrap) {
