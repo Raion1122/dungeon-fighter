@@ -198,13 +198,23 @@ A(Claude 手順)+ B(チェックフック)の二重化(方式 D)。
 必ず Codex1(別リポジトリのアセット工房)へ生成を依頼する。** これは依頼者の指定(2026-11-29)で、
 以後の全作業で効く既定方針とする。
 
-- **地図(見下ろしバトル MAP)** … `codex-map-request` スキルで codex1 の `dnd-map-maker` へ発注し、
+- **地図(見下ろしバトル MAP)** … `codex-map-request` スキルで codex1 の **`dnd-map-maker` スキル**へ発注し、
   納品 PNG を DF のタイル格子へ焼き直す(発注 → 受入 → 焼付 → MASK の 4 段)。
 - **キャラ / モンスター / NPC スプライト** … 下の「Codex 自動依頼フロー」に従い、
   `codex1/requests/` に依頼文を起草 → 承認 → `py tools/codex_request.py` で自動投下 → 納品物を取り込む。
-  作法は `codex1/requests/README.md` が唯一の正。
+  codex1 側は **`dnd-monster-sprites` スキル**で描く。作法は `codex1/requests/README.md` が唯一の正。
 - **部屋画・装飾アセット** … 原則 Codex1 へ依頼する。従来の ChatGPT 自動生成フロー(次節)は
   レート制限時・緊急時のフォールバックとして残すが、**既定の第一選択は Codex1**。
+
+⭐⭐ **Codex1 の生成スキルを必ず活用する(2026-11-29 依頼者指定・追加)**: codex1 には
+**用途別の生成スキル**が格納されている(**地図 = `dnd-map-maker` / キャラ・モンスター・NPC
+スプライト = `dnd-monster-sprites`**。スキル実体は `C:\Users\PC_User\.codex\skills\<skill>\`)。
+地図・キャラ素材を Codex1 へ依頼するときは、**用途に合うこのスキルを使って作ってもらう**こと
+(これも依頼フローの一部)。具体的には —
+  - 地図 … `codex-map-request` スキルが発注文で `dnd-map-maker` を名指しで通す。
+  - スプライト … `tools/codex_request.py` の自動投下ヘッダ(§0)が「依頼内容に合うスキル
+    (地図=`dnd-map-maker` / スプライト=`dnd-monster-sprites`)を使って作業する」と codex へ指示する。
+  - ⛔ Codex 側のスキル実体(`~/.codex/skills/`)は本リポジトリの管轄外 = **編集しない**(参照のみ)。
 
 **起草 → 依頼者承認 → 自動投下** の 2 段階は従来どおり守る(承認なしに投下しない)。
 納品物は必ず「本番の背景の上」で目視 + 分身チェック(`py tools/check_sprite_doubling.py`)+
@@ -291,6 +301,9 @@ ChatGPT に貼り付けて生成 → 手動で `assets/` に配置するフロ�
 キャラ/モンスターのスプライトは、ChatGPT ではなく **codex1**(別リポジトリの
 アセット工房)へ依頼文を出して作ってもらう。その依頼文を `tools/codex_request.py` 経由で
 **Codex CLI (`codex exec`) へ自動投下**する。詳細は `tools/README.md`。
+codex1 側はこのスプライトを **`dnd-monster-sprites` スキル**で描く(地図なら `dnd-map-maker`)。
+`tools/codex_request.py` の自動投下ヘッダ **§0** が「依頼内容に合う codex1 スキルを使う」ことを
+毎回 codex へ指示するので、**用途別スキルの活用は発注フローに組み込み済み**(2026-11-29 依頼者指定)。
 
 ⚠️ **「依頼文を書いてユーザーが codex1 へ手渡しする」旧運用は、この自動投下に置き換わった。**
 起草→承認 の 2 段階は変わらないが、投下は Claude が自分で実行する
