@@ -10890,7 +10890,20 @@
     const skHead = document.createElement("div");
     skHead.className = "pmDrawerSecHead";
     skHead.id = "pmDrawerSkillHead";
-    skHead.textContent = "スキル (" + equippedSet.size + "/" + limit + ")";
+    /* ★ 呪文職 (魔法使い / 僧侶 / エルフ) は技スロット (skillSlotsForLevel) ではなく
+       呪文スロット (getMaxSpellSlotsForClassTV) で縛られる。この 3 職は技の一覧 (plain) が
+       空で、並ぶのは全部 ±UI の呪文なので、見出しも実際に効いている呪文スロットの数で描く。
+       ⚠ 従来は技スロット上限と比べて「スキル (4/1)」のような実態と合わない数が出ていた
+         (魔法使いの Lv1 呪文スロットは 3・初期配備は成長を見越した固定セット = 上限超過は仕様)。 */
+    if (isCasterClassTV(classKey)) {
+      const clv = isDrawerLvOn() ? lowestLevelOfClass(classKey) : getLevelFromXP(inventory.xp);
+      const sMax = getMaxSpellSlotsForClassTV(classKey, clv);
+      skHead.textContent = isAutoSlotClassTV(classKey)
+        ? "呪文 (自動配分 " + sMax + " スロット)"
+        : "呪文 (" + (selection.partySkills[classKey] || []).length + "/" + sMax + " スロット)";
+    } else {
+      skHead.textContent = "スキル (" + equippedSet.size + "/" + limit + ")";
+    }
     const listEl = document.createElement("div");
     listEl.className = "skillList";
     listEl.id = "pmDrawerSkillList";
