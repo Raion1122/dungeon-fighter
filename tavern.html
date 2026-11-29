@@ -3882,6 +3882,8 @@
       <div id="questBoardBody" style="display:none;"></div>
       <div id="questBoardActions" style="display:none;">
         <button type="button" id="btnQuestRedraw" class="questBoardBtn small">🎲 引き直す</button>
+        <!-- ★[テストプレイ修正 2026-11-30 項目1] 掲示板を閉じる手段 (閉じるボタン + Esc)。再読み込み不要にする。 -->
+        <button type="button" id="btnQuestClose" class="questBoardBtn small">✕ 閉じる</button>
         <button type="button" id="btnQuestDepart" class="questBoardBtn accept">この依頼で出発</button>
       </div>
     </div>
@@ -6106,6 +6108,13 @@
   const DF_DEV_MAGIC_SHOP = !!window.__dfDevMode;
   function dfShopBuyPrice(item)  { return (DF_DEV_MAGIC_SHOP && item && item.gated) ? 1 : dfBuyPrice(item); }
   function dfShopSellPrice(item) { return (DF_DEV_MAGIC_SHOP && item && item.gated) ? 1 : dfSellPrice(item); }  // 1G買い→高額売りの金策事故を防止
+  /* ★[テストプレイ修正 2026-11-30 項目3] 開発陳列の 1G を廃し、gated マジックアイテムも rarity 準拠の正価で並べる。
+     ⚠ 凍結ブロック (DF_PRICE_BY_RARITY 〜 dfShopSellPrice・verify_scroll_shelf (4b) がバイト一致を測る) は
+        1 文字も触らず、売買の **実額** はこちらを使う (dev でも 1G にしない = 「商用前に削除」の片付け)。
+     ⭐ gated は通常ドロップ限定で素の配布物では棚に出ない (dev 陳列のときだけ見える) ため、
+        正価化はバランスを動かさない (買える品を増やすわけではない)。 */
+  function dfShopBuyPriceFinal(item)  { return dfBuyPrice(item); }
+  function dfShopSellPriceFinal(item) { return dfSellPrice(item); }
   // 両手武器判定 (グリップ概念)。明示 twoHanded 優先 → 弓(range==="long") → flavor「両手」。
   function dfIsTwoHanded(item) {
     if (!item) return false;
@@ -7577,7 +7586,7 @@
       + "background-image:url('" + por.sprite + "');"
       + 'background-size:' + bgW + 'px ' + bgH + 'px;'
       + 'background-position:0px ' + posY + 'px;';
-    return '<span class="bzPic"><span class="bzPortrait" style="' + style + '"></span></span>';
+    return '<span class="bzPic"><span class="bzPortrait" data-sprite="' + chEsc(por.sprite) + '" style="' + style + '"></span></span>';
   }
 
   function renderBestiaryPanel() {
@@ -7617,6 +7626,19 @@
     html += "</ul>";
     body.innerHTML = html;
     body.scrollTop = 0;
+    /* ★[テストプレイ修正 2026-11-30 項目5] スプライトが読めない記録 (古い/壊れた por) は背景画像が
+       透明のまま「空の四角」に見えるので、読み込み失敗を検出して足跡 🐾 へ退避する。
+       背景画像は onerror を持てないため Image() で 1 コマだけ試し読みする (正常な絵は従来どおり描く)。 */
+    body.querySelectorAll(".bzPortrait[data-sprite]").forEach(function (el) {
+      var src = el.getAttribute("data-sprite");
+      if (!src) return;
+      var probe = new Image();
+      probe.onerror = function () {
+        var pic = el.closest(".bzPic");
+        if (pic) pic.textContent = "🐾";
+      };
+      probe.src = src;
+    });
     return list.length;
   }
 
@@ -7846,6 +7868,13 @@
   document.getElementById("btnDecline").addEventListener("click", closeDialog);
   dialogEl.addEventListener("click", (e) => {
     if (e.target === dialogEl) closeDialog();
+  });
+  /* ★[テストプレイ修正 2026-11-30 項目1] 依頼ダイアログも Esc で閉じられるようにする (背景タップ/断る と同じ経路)。 */
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "Escape" || e.key === "Esc") && dialogEl.style.display === "flex") {
+      closeDialog();
+      e.stopPropagation();
+    }
   });
   /* ★[#54] 単身出発の確認。ユーザーが **実装中に直接決定**した (2026-09-05)。
    * ⚠ 依頼書 §11 の「⛔ 誰も連れずに出発できないゲートは作らない」と食い違って見えるが、
@@ -8351,7 +8380,7 @@
     const item = shopPool(kind)[tier];                          // gated 判定に item が要るので先に解決
     if (!item) return { ok: false, reason: "noitem" };
     if (dfIsOwnedTier(kind, tier, item)) return { ok: false, reason: "already" };
-    const price = dfShopBuyPrice(item);
+    const price = dfShopBuyPriceFinal(item);   // ★[項目3] dev でも 1G にしない (正価で売買する)
     if (dfGold() < price) return { ok: false, reason: "gold" };
     dfSetGold(dfGold() - price);
     dfAddOwnedTier(kind, tier, item);
@@ -8363,7 +8392,7 @@
     if (!item) return { ok: false, reason: "noitem" };
     if (!dfIsOwnedTier(kind, tier, item)) return { ok: false, reason: "notowned" };
     if (shopEquippedTiers(kind).has(tier)) return { ok: false, reason: "equipped" };
-    const price = dfShopSellPrice(item);
+    const price = dfShopSellPriceFinal(item);   // ★[項目3] 実額を正価に揃える (買い=正価なので売りも)
     dfRemoveOwnedTier(kind, tier, item);
     dfSetGold(dfGold() + price);
     return { ok: true, price, name: item.name, gold: dfGold() };
@@ -8434,8 +8463,15 @@
     }
     return out;
   }
+  /* ★[テストプレイ修正 2026-11-30 項目3] 開発陳列の巻物も 1G をやめ rarity 準拠の正価にする。
+     common は従来どおり SCROLL_SHELF_PRICE (80G)。uncommon / rare は装備の価格比
+     (DF_PRICE_BY_RARITY = 40 / 120 / 320 ≈ 1 / 3 / 8) をこの棚の common 基準へ当てた値。
+     ⚠ uncommon / rare は dev 陳列のときだけ棚に出る (素の配布物は common のみ) ので、
+        正価化はプレイヤーのバランスを動かさない。common の 80G は verify_scroll_shelf (3a) が測る。 */
+  const SCROLL_RARITY_PRICE_TV = { common: SCROLL_SHELF_PRICE, uncommon: 240, rare: 640 };
   function scrollShelfPrice(id) {
-    return (DF_DEV_MAGIC_SHOP && SCROLL_DEV_SHELF_TV.indexOf(id) >= 0) ? 1 : SCROLL_SHELF_PRICE;
+    const c = SCROLL_CATALOG_TV[id];
+    return SCROLL_RARITY_PRICE_TV[(c && c.rarity)] || SCROLL_SHELF_PRICE;
   }
   function scrollShelfIds() {
     if (!isScrollShopOnTV()) return [];
@@ -8491,7 +8527,7 @@
       head.textContent = SHOP_KIND_LABEL[kind];
       listEl.appendChild(head);
       for (const r of rows) {
-        const price = shopTab === "buy" ? dfShopBuyPrice(r.item) : dfShopSellPrice(r.item);
+        const price = shopTab === "buy" ? dfShopBuyPriceFinal(r.item) : dfShopSellPriceFinal(r.item);   // ★[項目3] 表示も実額(正価)に合わせる
         const colorCls = getItemColorClass(r.item.name, r.item.rarity);
         const row = document.createElement("div");
         row.className = "shopItem";
@@ -12692,6 +12728,22 @@
       quests.sort((a, b) => a.level - b.level);     // 低ティア(低Lv)を上に
       render(quests);
     }
+
+    /* ★[テストプレイ修正 2026-11-30 項目1] 掲示板を畳む (body / actions を隠し「依頼を引く」だけに戻す)。
+       閉じるボタンと Esc の両方から呼ぶ。開いていないときは何もしない。 */
+    function closeBoard() {
+      if (actionsEl.style.display === "none") return;
+      bodyEl.style.display = "none";
+      actionsEl.style.display = "none";
+    }
+    const closeBtn = document.getElementById("btnQuestClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeBoard);
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Escape" || e.key === "Esc") && actionsEl.style.display !== "none") {
+        closeBoard();
+        e.stopPropagation();
+      }
+    });
 
     drawBtn.addEventListener("click", draw);
     redrawBtn.addEventListener("click", draw);

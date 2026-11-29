@@ -239,11 +239,22 @@
     if (!o || typeof o !== "object" || !Array.isArray(o.list)) return emptyRoster();
     var list = [];
     var seen = {};
+    var byName = {};   // ★ classKey+name の二重登録 (別 id の同一人物) を潰す索引 (値 = list 内の位置)
     for (var i = 0; i < o.list.length && list.length < CAP; i++) {
       var m = normMember(o.list[i]);
       if (!m) continue;
       if (seen[m.id]) continue;      // id は一意鍵。重複していたら先に出たほうを残す
+      /* ★[テストプレイ修正 2026-11-30] 同職・同名が別 id で二重登録されていたら 1 人に畳む
+         (「ヨナが 2 人」「オズが Lv 違いで 2 人」という枠の食い潰しを読み込み時に解消する)。
+         残すのは育ちの進んだ側 (better = Lv → runs → id の順)。名前は #72 の除外で一意に保たれる想定の後始末。 */
+      var nk = m.classKey + " " + m.name;
+      if (byName[nk] != null) {
+        var pos = byName[nk];
+        if (better(m, list[pos])) { seen[m.id] = 1; list[pos] = m; }
+        continue;
+      }
       seen[m.id] = 1;
+      byName[nk] = list.length;
       list.push(m);
     }
     var next = Math.floor(Number(o.next));
@@ -292,6 +303,12 @@
     if (typeof member.classKey !== "string" || !member.classKey) return null;
     if (typeof member.name !== "string" || !member.name) return null;
     var r = load();
+    /* ★[テストプレイ修正 2026-11-30] 同職・同名が既に在籍していれば **新しい id を発行しない** —
+       既存の id を返して二重登録を根元で防ぐ (mercId を付け直す呼び出し側はそのまま成立する)。
+       cast 席 / 誘い / 約束 のどの経路から来ても、同じ人を二度名簿に積まない。 */
+    for (var k = 0; k < r.list.length; k++) {
+      if (r.list[k].classKey === member.classKey && r.list[k].name === member.name) return r.list[k].id;
+    }
     if (r.list.length >= CAP) return null;      // 満杯。⛔ 誰かを押し出さない (見送るのは人が決める)
     var id = r.next;
     var m = normMember({
