@@ -11615,11 +11615,11 @@
   // ─────────────────────────────────────────────────────────────
   // 初期化
   // ─────────────────────────────────────────────────────────────
-  // ── オーディオ: 初回ジェスチャで unlock + 酒場BGM (合成トラック TRACKS.tavern = メタルバラード / #88)、UIクリックで効果音、⚙で設定 ──
-  // ★[① 闇市ダークアンビエント / 2026-11-26 会議] 闇市 (#plazaScreen) を開いている間だけ TRACKS.plaza (不気味系) を鳴らす。
-  //   撤退 ?plazabgm=0 → 闇市でも酒場のメタルバラード (従来どおり) に戻す。⚠ 時刻の ?plazaclock とは別の口。
+  // ── オーディオ: 初回ジェスチャで unlock + 酒場BGM (tavern_room = assets/bgm/酒場.mp3 / 2026-11-29 mp3 復旧)、UIクリックで効果音、⚙で設定 ──
+  // ★[① 闇市ダークアンビエント / 2026-11-26 会議] 闇市 (#plazaScreen) を開いている間だけ TRACKS.plaza (合成・不気味系) を鳴らす。
+  //   闇市には mp3 が無いので合成のまま (依頼者指定)。撤退 ?plazabgm=0 → 闇市でも酒場の mp3 に戻す。⚠ 時刻の ?plazaclock とは別の口。
   var PLAZA_BGM_ID = (function () {
-    try { return new URLSearchParams(location.search).get("plazabgm") === "0" ? "tavern" : "plaza"; } catch (e) { return "plaza"; }
+    try { return new URLSearchParams(location.search).get("plazabgm") === "0" ? "tavern_room" : "plaza"; } catch (e) { return "plaza"; }
   })();
   function plazaScreenOpen() {
     var s = document.getElementById("plazaScreen");
@@ -11629,7 +11629,7 @@
     if (!window.GameAudio) return;
     GameAudio.unlock();
     // ★港町の石段から来ると闇市がロード時に開く (initEnterVia)。その時は酒場曲でなく闇市曲で始める。
-    GameAudio.playBgm(plazaScreenOpen() ? PLAZA_BGM_ID : "tavern");
+    GameAudio.playBgm(plazaScreenOpen() ? PLAZA_BGM_ID : "tavern_room");
   }, { once: true });
   document.addEventListener("click", function (e) {
     if (!window.GameAudio) return;
@@ -12097,8 +12097,8 @@
     if (plazaWalkTV && plazaWalkTV.crowdPause) { try { plazaWalkTV.crowdPause(); } catch (e) {} }   // ★[#100] 隠れている間に住人の rAF を回さない
     if (plazaUndercityOnTV) plazaCloseBoardTV();
     if (s) s.style.display = "none";
-    // ★[① 闇市ダークアンビエント] 酒場へ戻るのでメタルバラードへ戻す (閉じ口は常に tavern。撤退時も同じ)。
-    try { if (window.GameAudio) GameAudio.playBgm("tavern"); } catch (e) {}
+    // ★[① 闇市ダークアンビエント] 酒場へ戻るので酒場 mp3 へ戻す (閉じ口は常に tavern_room。撤退時も同じ)。
+    try { if (window.GameAudio) GameAudio.playBgm("tavern_room"); } catch (e) {}
   }
   async function enterPlaza(opts) {
     try { refreshPlazaStock(); } catch (e) {}      // 来訪ごとに在庫を再抽選
