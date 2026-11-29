@@ -389,6 +389,8 @@
     .meta .k { color: var(--parchment-ink-soft); font-weight: 700; letter-spacing: 1px; }
     .meta .v { color: var(--parchment-ink); }
     .meta .v.reward { color: var(--parchment-gold); font-weight: 700; }
+    /* ★[D-1 / 2026-11-29] 推奨 Lv / 推奨人数の値 (開発会議 §D-1)。星とは別色の落ち着いた金で目安と分かるように。 */
+    .meta .v.advise { color: var(--parchment-gold); font-weight: 700; letter-spacing: 0.5px; }
 
     .enemyList { margin-top: 4px; }
     .enemyList .tag {
@@ -2817,6 +2819,8 @@
     .pmBriefHead { font-size: 12.5px; letter-spacing: 2px; color: #cbb98a; margin-bottom: 4px; }
     .pmBriefHead span { letter-spacing: 0; opacity: 0.65; font-size: 11px; }
     #pmEnemyInfo { font-size: 13px; line-height: 1.5; color: #e6d9b4; word-break: break-word; }
+    /* ★[D-1 / 2026-11-29] 出発準備の推奨 Lv / 推奨人数 (開発会議 §D-1)。敵情報の上に金の小見出しで。 */
+    #pmRecommend { font-size: 13.5px; font-weight: 700; color: #e0b43c; letter-spacing: 1px; margin-bottom: 8px; }
     #pmIntelPanel[hidden] { display: none !important; }
     /* ⚠ 指で押すのでタップ領域 44px。⛔ .intelBtn 本体は書き換えない (準備画面の見た目を動かさない)。 */
     #pmIntelPanel .intelBtn { min-height: 44px; }
@@ -3519,6 +3523,9 @@
              ここは **2 つ目の描き先**にすぎない (⛔ 判定ロジックの写しを作らない)。
            ⛔ ?pmsetup=0 のときは JS が hidden にする (あの姿では背景タップ=出発なので押せない)。 -->
       <div id="pmBrief" hidden>
+        <!-- ★[D-1 / 2026-11-29] 出発準備(マッチング画面)にも推奨 Lv / 推奨人数を出す (開発会議 §D-1)。
+             文言は questRecommendText() が唯一の正。敵情報の上に小さく置く。 -->
+        <div id="pmRecommend"></div>
         <div>
           <div class="pmBriefHead">敵情報</div>
           <div id="pmEnemyInfo"></div>
@@ -3619,6 +3626,8 @@
         <div class="meta">
           <div class="k">報酬</div>        <div class="v reward" id="metaReward"></div>
           <div class="k">難易度</div>      <div class="v" id="metaDiff"></div>
+          <!-- ★[D-1 / 2026-11-29] 推奨 Lv / 推奨人数 (開発会議 §D-1)。難易度の★の下に数値の目安を併置する。 -->
+          <div class="k">推奨</div>        <div class="v advise" id="metaAdvise"></div>
           <div class="k">出現する敵</div>  <div class="v"><div class="enemyList" id="metaEnemies"></div></div>
         </div>
         <div class="choices">
@@ -7680,7 +7689,8 @@
       table.innerHTML = `
         <div class="sign">
           <div class="place">${unlocked ? sc.place : "???"}</div>
-          <div class="diff">${unlocked ? sc.difficulty : "— 未解放 —"}</div>
+          <!-- ★[D-1 / 2026-11-29] 星の後ろに推奨 Lv を併置 (開発会議 §D-1)。未解放は従来どおり「— 未解放 —」。 -->
+          <div class="diff">${unlocked ? (sc.difficulty + " ・ Lv" + questLevelNumOf(sc)) : "— 未解放 —"}</div>
         </div>
         ${portrait}
         <div class="tableTop"></div>
@@ -7711,6 +7721,8 @@
                : "（先のシナリオをクリアすれば、この者が酒場に姿を現すだろう…）";
     document.getElementById("metaReward").textContent = unlocked ? sc.reward : "???";
     document.getElementById("metaDiff").textContent   = unlocked ? sc.difficulty : "???";
+    /* ★[D-1 / 2026-11-29] 推奨 Lv / 推奨人数 (開発会議 §D-1)。内部値から文言を引くだけ (数値は不変)。 */
+    document.getElementById("metaAdvise").textContent = unlocked ? questRecommendText(sc) : "???";
 
     const enemyBox = document.getElementById("metaEnemies");
     enemyBox.innerHTML = "";
@@ -9740,6 +9752,21 @@
     return heroLevel;
   }
 
+  /* ★[D-1 / 2026-11-29] 依頼票の「推奨 Lv / 推奨人数」表示の唯一の正 (開発会議 2026-11-29 §D-1)。
+     ⛔ 新しい数字を焼かない —— 既に在る内部値を読み出して文言へ整えるだけ:
+       Lv   = questLevelOf(sc, 主人公Lv)   (生成=__generated.questLevel / 固定=recommendedLevel)
+       人数 = 1 (主人公) + recruitCountOf(sc)   (既定 4 人。recruit: の個別上書き・?recruit=0 に追随)
+     ★ 難易度の星 (sc.difficulty) は別表示として残す —— D-1 は「★はあるが数値の目安が無い」を埋める追加。 */
+  function questLevelNumOf(sc) {
+    let heroLv = 1;
+    try { heroLv = getLevelFromXP(inventory.xp) | 0; } catch (e) {}
+    return questLevelOf(sc, heroLv);
+  }
+  function questPartyNumOf(sc) { return 1 + recruitCountOf(sc); }
+  function questRecommendText(sc) {
+    return "推奨 Lv" + questLevelNumOf(sc) + " ・ " + questPartyNumOf(sc) + "人";
+  }
+
   /* ★[#72 §5-2 (β)] 新顔の Lv を **マッチング画面を開いた時点** で決める (2026-09-21 ユーザー決定)。
      ⚠⚠ これまで新顔の Lv は出発の瞬間 (下の departToScenario) まで存在せず、画面の判定も表示も
        主人公 Lv へ落ちていた (依頼書 §12-0 (8))。
@@ -11266,6 +11293,9 @@
       briefEl.hidden = !setupOn;
       const enemyEl = document.getElementById("pmEnemyInfo");
       if (enemyEl) enemyEl.textContent = scenarioEnemyInfoText(sc);
+      /* ★[D-1 / 2026-11-29] 出発準備にも推奨 Lv / 推奨人数を出す (開発会議 §D-1)。内部値から文言を引くだけ。 */
+      const recEl = document.getElementById("pmRecommend");
+      if (recEl) recEl.textContent = questRecommendText(sc);
       const ip = document.getElementById("pmIntelPanel");
       if (ip) ip.hidden = !(sc && SCENARIO_INTEL[sc.id]);
       renderRetreatLinePanel();   // ★[A4] 開くたびに今の撤退ラインの選択を点け直す
@@ -13008,7 +13038,9 @@
           id: "questTable_" + t.scenarioId,
           cls: "tavernSign questTableSign" + (unlocked ? "" : " locked"),
           name: unlocked ? sc.place : "???",
-          desc: unlocked ? sc.difficulty : "— 未解放 —",
+          /* ★[D-1 / 2026-11-29] 札の難易度(★)の後ろに推奨 Lv を数値で併置 (開発会議 §D-1)。
+             ⚠ 未解放は従来どおり「— 未解放 —」のまま (verify_tavern_map 2d/2dq が locked の札を測る)。 */
+          desc: unlocked ? (sc.difficulty + " ・ Lv" + questLevelNumOf(sc)) : "— 未解放 —",
           title: unlocked ? (sc.place + " — " + sc.title) : "まだ解放されていない依頼",
           tile: t.sign,
           onClick: function () { goToTable(t); }
