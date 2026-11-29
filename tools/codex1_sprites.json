@@ -150,6 +150,22 @@
       "note": "v8.7。ボス displaySize 248 (= 2.58倍拡大)。-6-matched は空だったので v2 を採用 → v8.7.1 で attack を v3-tightmatch へ。char_ratio 0.86→0.90236 は 0.86×533/508 (attack 素材の H_max が 508→533 に伸びた分の打ち消し) で、walk 行が v2 時代とバイト完全一致するように校正した値。displaySize 248 を据え置くための不変条件なので、attack 素材を差し替える時は必ず再計算すること。2026-07-29 attack_scale=auto 化 (+6.42% → 0.00%)。10 キー中ただ 1 つの『攻撃で膨らむ』側で、auto 倍率も 0.9418 と縮小方向。クリップ余裕も増えた (fit right=96→93)"
     },
     {
+      "key": "sahuagin", "out": "assets/sahuagin_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.84375, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": 0.9,
+      "walk_dir": "sahuagin/sahuagin-walk-right-6/frames",
+      "attack_dir": "sahuagin/sahuagin-attack-right-6/frames",
+      "note": "近海の難破船 (sea-wreck) の海の魚人サハギン (2026-11-29 差替)。⭐ 旧シートは tools/make_sahuagin_sprites.py が lizardWarrior を青へ色変換しただけで、魔物図鑑の小さいサムネイルでは『青いリザードマン』にしか見えなかった (魚類の特徴ゼロ) → codex1 (dnd-monster-sprites) に **シルエットから新規に** 描き起こしてもらった (依頼文 codex1/requests/2026-11-29_sahuagin.md)。高い背ビレ・魚の出目・首のエラ・水かきのヒレ・短い扇の尾ビレを輪郭に持つ。⚠ codex1 は -source.png (2172x724・6 コマ横並び・背景 #ff00ff) まで納品したがスキル既定の chroma-key 抜き + コマ分割が走り切る前に前回ランが途切れた。生成は完了していたので二重発注せず、受け取り側で tools/extract_sahuagin_frames.py を書いて切り出した (walk_dir/attack_dir = その frames サブフォルダ)。char_ratio 0.84375 = 現行シート (lizardWarrior 由来) の walk 行 bbox H_max 実測 81/96 = --match-current 相当 → displaySize 88 据置 = 当たり判定不変。背ビレが bbox を上へ伸ばすぶん、この比で体 (頭頂〜足) は依頼の狙い約 66% になる。⚠ 銛を前へ突き出す attack 3〜4 コマ目がセル幅 96 を越える (W 107px) → center=feet-fit で足元基準のまま一律オフセット (anchor_x 43.2) + attack_scale 0.9 で attack 行だけ 10% 詰めてクリップ 1px (= 実質ゼロ) に収めた。check_sprite_doubling=clean / check_alpha_bg_residue=疑い 0 件。sea-wreck の暗い海蝕洞 #2a3340 と濡れ砂 #cbbfa0 の上で目視して縁の残りなし・48/72px サムネイルで魚人と読める。summonType も新しい雑魚 sahuagin。"
+    },
+    {
+      "key": "sahuaginChieftain", "out": "assets/sahuaginChieftain_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.635417, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": 0.9,
+      "walk_dir": "sahuagin-chief/sahuagin-chief-walk-right-6/frames",
+      "attack_dir": "sahuagin-chief/sahuagin-chief-attack-right-6/frames",
+      "note": "近海の難破船 (sea-wreck) のボス、サハギンの長 (2026-11-29 差替)。sahuagin と同じ魚人の種族だが、ひとまわり大きく・さらに高く棘立った背ビレ・サンゴ/貝殻/骨の装飾・海藻のマント・儀式用の大きな三叉の銛を持つ別個体。旧シートは lizardChieftain を色変換しただけだった。codex1 描き下ろし (依頼文同上) を tools/extract_sahuagin_frames.py で切り出し。char_ratio 0.635417 = 現行シート (lizardChieftain 由来) の walk 行 bbox H_max 実測 61/96 = --match-current 相当 → displaySize 248 据置 = 当たり判定不変。char_ratio が小さく横余白があるので center=feet-fit + attack_scale 0.9 でもクリップ無し (fit left=23 right=73 top=30 / cell=96)。⚠ 壁の当たり箱の体比 bodyRatioX/Y・bodyOffX/Y (index.html) は **新スプライトの row2 alpha bbox から再測定** した (0.4375/0.6354/0.2396/0.3125)。旧 lizardChieftain の値 (0.625…) は横長の尾で体中心が右へ 23px ズレており driver_wallbox (2a) が落ちた。check_sprite_doubling=clean / check_alpha_bg_residue=疑い 0 件 / driver_wallbox=28/28。"
+    },
+    {
       "key": "lizardHunter", "out": "assets/lizardHunter_anim.png", "format": "enemy",
       "cell": 96, "cols": 6, "char_ratio": 0.86, "scale_from": "both", "center": "feet",
       "walk_dir": "lizardman-archer/lizardman-archer-walk-right-6",

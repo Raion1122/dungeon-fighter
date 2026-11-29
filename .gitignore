@@ -24,6 +24,10 @@ __pycache__/
 out/
 *.pyo
 
+# サハギン差替の作業用スクラッチ (抽出 QA montage・旧シート backup・probe の screenshot)。
+# codex1 の source + tools/extract_sahuagin_frames.py + pack で再生成できるのでコミットしない。
+build_sah/
+
 # VOICEVOX 中間生成物の wav はコミットしない (mp3 のみ配信。assets/voice/*.mp3 と manifest.json はコミット対象)
 *.wav
 
