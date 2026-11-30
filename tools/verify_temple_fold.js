@@ -108,10 +108,12 @@ const MUTATIONS = {
   /* M3 兼務宣言から神殿の行を消す = 罠も玄室の宝箱も無言でゼロになる罠の再現 (森 #16)。 */
   noextraspawn: [['      if (TEMPLE_FOLDED) t["undead-temple"] = { n4: ["search", "loot"] };',
                   '      /* ★変異noextraspawn — 神殿の兼務宣言を落とす */']],
-  /* M4 移設 7 体のうち 1 体 (旧 n2 の skeletonArcher) を落とす = 体数と種類の内訳が
-   *   ?templefold=0 の合計と合わなくなる。⇒ §1 (1a) が赤くなるべき。 */
-  slotdrop: [['           [21, 16, "zombie"], [20, 17, "skeletonArcher"],',
-              '           [21, 16, "zombie"],   /* ★変異slotdrop = 旧 n2 の射手を落とす */']],
+  /* M4 移設 7 体のうち 1 体 (西群の skeleton) を落とす = 体数と種類の内訳が
+   *   ?templefold=0 の合計と合わなくなる。⇒ §1 (1a) が赤くなるべき。
+   *   ⚠ 2026-12-01: 旧 n2 の射手は入場 latch を避けるため東群へ回した (type-swap) ので、
+   *     西群の (20,17) は melee の skeleton になった。アンカーもそれに合わせて言い直す。 */
+  slotdrop: [['           [21, 16, "zombie"], [20, 17, "skeleton"],',
+              '           [21, 16, "zombie"],   /* ★変異slotdrop = 西群の 1 体を落とす */']],
   /* M5 n4 の rect を 1 列狭める = ROOM_PAINTINGS_DEF の tileBounds と食い違う
    *   (paintingAspectFits は縦横比の完全一致を要求する)。⇒ §1 (1b) が赤くなるべき。 */
   rectmismatch: [['              rect: [5, 12, 22, 39], paint: "n4big", density: 0,',

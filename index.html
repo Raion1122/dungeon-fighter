@@ -45679,14 +45679,27 @@
        *   以外は視線も通らない。⛔ 3 群目は置けない — 帯の西は col 13-21 の 9 タイルしか
        *   無く、入場の 7 タイル空けを引くと 12.5 タイル間隔の 3 群には全く足りない。
        * ⚠ 畳んでいないとき (?templefold=0) は 1 体も足さない。旧構成では
-       *   この 7 体は n1/n2/n3 に居るので、足すと二重に湧く。 */
+       *   この 7 体は n1/n2/n3 に居るので、足すと二重に湧く。
+       * ⚠⚠ **西群 (入場に最も近い col 20-21) は必ず全員 melee にすること** (2026-12-01 修正)。
+       *     上の「入場からの最短 679px ≧ melee 交戦距離 400px」という検算は **melee しか見ていない**。
+       *     ところが旧 n2 の射手を (20,17) = 入場から ~687px に置いていたため、skeletonArcher は
+       *     range:"bow"・engagePx=1152 で **入場した瞬間に交戦距離 (687<1152) + フォグ視界内**に入り
+       *     戦闘が latch し、tryInteractNodeEvent の `encounterActive||encounterRunning` 早期 return で
+       *     **A2 の運動判定イベント (a2_temple_gap) が永久に開かなくなっていた**
+       *     (砦の orcArcher は入場から 789px = フォグ視界の外 vis=false で latch しないので A2 が出ていた)。
+       *     raider-camp (2026-11-27) / sea-wreck と同根。⇒ **射手は東群へ回す**
+       *     (下の type-swap。体数も種類の内訳も**全体では 1 ビットも変えていない**: 西群 5 / 東群 6 のまま、
+       *      skeleton x2 / zombie x3 / skeletonArcher x2 の合計も不変。西の (20,17) と東の (34,16) の
+       *      **種別だけ入れ替えた** = 西は全 melee・東が射手 3 体に)。 */
       const FOLD_MOVED_TEMPLE = TEMPLE_FOLDED
         ? [/* ── 西群「納骨堂」へ +3 = 旧 n1 の 3 体 ── */
            [21, 10, "skeleton"], [21, 12, "zombie"], [20, 9, "zombie"],
-           /* ── 西群へ +2 = 旧 n2「崩れた書庫」の 2 体 ── */
-           [21, 16, "zombie"], [20, 17, "skeletonArcher"],
-           /* ── 東群「儀式の広間」へ +2 = 旧 n3「副葬品の間」の 2 体 ── */
-           [34, 16, "skeleton"], [38, 11, "skeletonArcher"]]
+           /* ── 西群へ +2 = 旧 n2「崩れた書庫」の 2 体。⚠ 射手は入場に近すぎるので東群へ回し、
+            *   ここは melee の skeleton に差し替えた (全体の内訳は不変 = 下の東群が射手を 1 体受け取る)。 */
+           [21, 16, "zombie"], [20, 17, "skeleton"],
+           /* ── 東群「儀式の広間」へ +2 = 旧 n3「副葬品の間」の 2 体。⚠ 西群から回した射手をここで受ける
+            *   ((34,16) を skeleton → skeletonArcher)。入場から 20 タイル以上離れており latch しない。 */
+           [34, 16, "skeletonArcher"], [38, 11, "skeletonArcher"]]
         : [];
       const run = buildP6Run("undead-temple", "undead-temple", {
         n0: { name: "神殿の前庭" },
