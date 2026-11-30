@@ -3929,6 +3929,13 @@
     /* ★[#108] クリア時の宝箱 3 つ (依頼書 2026-11-04_clear-chests.md §5)。ここで 1 回だけ読む。
      *   撤退 ?clearchest=0 = 宝箱を出さない / クリア時 1% のマジックアイテム (clearMagicItem) を今どおり付与 / 伝承の品は出ない。 */
     const CLEAR_CHEST_ON = new URLSearchParams(window.location.search).get("clearchest") !== "0";
+    /* ★ クリア時の DM 締めナレーション (開発会議 2026-11-30_clear-dm-narration.md・候補A Phase1)。ここで 1 回だけ読む。
+     *   クリア確定の瞬間 (checkDungeonClear) に、ミッション固有の締めの語りを既存の非ブロッキング羊皮紙バナー
+     *   (showDMMessage) で 1 本出す。固有文が無いシナリオは眠っていた汎用行 quest_complete で受ける。
+     *   ⚠ Math.random を 1 度も引かない (= #108 の宝箱の乱数列を 1 ビットも動かさない / 罠 B)。
+     *   ⛔ 竜の巣 (dragon-lair) はフル・エピローグ EPILOGUE_PARAGRAPHS が担うので出さない (最終回の別格を温存)。
+     *   撤退 ?clearnarr=0 = この締めナレーションを一切出さない (ボス撃破の断末魔・汎用クリア演出は従来どおり)。 */
+    const CLEAR_NARR_ON = new URLSearchParams(window.location.search).get("clearnarr") !== "0";
     /* ★[#90] 罠の数は宣言どおり (隊商護衛の宣言 0 を 3 へ化けさせない。街道の襲撃の実物は 1 部屋で元から 0)。依頼書 2026-10-12_declared-traps.md。
      *   化けていたのは 2 段 = 生成クエストの組み立て (_genScenario.trapCount || 3) と spawnTraps (trapCount || 3)。
      *   撤退 ?trapdecl=0 = 従来どおり 0 を 3 として扱う。 */
@@ -12710,6 +12717,8 @@
         trapCount: 3,
         hiddenChestCount: 2,
         clearXp: 300,
+        // ★ クリア時の DM 締めナレ (候補A Phase1)。ボス撃破の断末魔の後に出す地の文 = 余韻 + ひとさじの含み。
+        clearNarration: "暴君グリクスは倒れ、廃坑に巣食った緑の影は散った。坑道の奥から流れ込む風が、久しく絶えていた坑夫たちの声を運んでくるようだ。——だが、烏合の群れであったはずのゴブリンどもを、誰が束ねていたのか。その問いだけが、暗がりに置き去りにされた。",
         spawns: [
           // [部屋短縮] 導入部屋の前哨(col<24, kobold/rat/goblin 10体)は削除。山場=部屋0/ボス=部屋1。
           // 山場・本隊: 中央(33,13)に密集(10体・射手2/呪文1に抑制)。前衛=西(低col) / 射手・呪文=東
@@ -12728,6 +12737,7 @@
         hiddenChestCount: 3,
         clearXp: 500,
         clearReward: "謎の紋章入り指令書 (ファラクサスの伏線)",
+        clearNarration: "盗賊頭スカーは斃れ、森の根城を縛っていた恐怖は解けた。梢のあいだを抜ける風だけが、散り散りになった者たちの足音を消してゆく。——だが、奪い取った指令書に捺された紋章。この烏合の盗賊どもに、炎の封蝋で命を下していた者がいる。",
         spawns: [
           // [部屋短縮] 導入部屋の前哨(col<24, bandit系 10体)は削除。山場=部屋0/ボス=部屋1。
           // 山場・本隊: 中央(col 30-39)に集約。旧版は col 27-28 / col 39-42 の2クラスタに
@@ -12756,6 +12766,7 @@
         hiddenChestCount: 3,
         clearXp: 700,
         clearReward: "蛇神の鱗 (ファラクサスの伏線)",
+        clearNarration: "リザードマンの族長は沼に沈み、祭壇に捧げられた血の儀は断たれた。濁った水面は、ゆるやかに元の静けさを取り戻してゆく。——されど族長が末期に呼んだ『炎の御方』。その名の主は、まだどこか遠くで、眠りについたままだ。",
         spawns: [
           // [部屋短縮] 導入部屋の前哨(col<24, lizardWarrior3+Raider+Hunter 5体)は削除。山場=部屋0/ボス=部屋1。
           // 山場・祭壇広場: 近接壁 col30-33 + 後衛狩人3 + 司祭1 (祭壇35,13は空ける)
@@ -12777,6 +12788,7 @@
         trapCount: 5,
         hiddenChestCount: 4,
         clearXp: 1000,
+        clearNarration: "将軍ガロックは膝を折り、砦に掲げられていた炎の軍旗は焼け落ちた。古き王国の石壁は、ようやく侵略者の影から解き放たれる。——されど奴が最期に呼んだ『炎の御方』。その名の主は、まだ山の向こうで眠りについてはいない。",
         spawns: [
           // [部屋短縮] 導入部屋の前哨(col<24, orcGrunt+orcArcher 2体)は削除。山場=部屋0/ボス=部屋1。
           // 山場・中庭(狂戦士2 + 兵 + 呪術師2)
@@ -12802,6 +12814,7 @@
         trapCount: 5,
         hiddenChestCount: 4,
         clearXp: 1200,
+        clearNarration: "召喚の儀は断たれ、リッチの骸は塵へと還った。神殿を満たしていた死の気配は、ひとまず鎮まったかに見える。——だが、不死者の王が、真に滅びることはない。砕けた杖の下で、冷たい燐光がひとつ、まだ静かに揺れていた。遠からぬ日、それはまた蠢き出すのだろう。",
         spawns: [
           // [部屋短縮] 導入部屋の前哨(col<24, skeleton 2体)は削除。山場=部屋0/ボス=部屋1。
           // 山場・納骨堂(近接3 + 射手2 + 幽鬼)
@@ -17399,6 +17412,36 @@
     }
     // ヘッドレス検証用: 解決ロジック/台本をクロージャ外へ公開 (driver_narration_triggers)
     window.__narr = { lines: NARRATION_LINES, resolve: resolveNarrationLine, apply: applyPlaceholders, fire: narrate };
+
+    /* ★ クリア時の DM 締めナレーション (開発会議 2026-11-30・候補A Phase1) ─────────────────
+     *   クリア確定の瞬間 (checkDungeonClear) に、ミッション固有の締めの語りを 1 本出す。
+     *   ⚠ ここは Math.random を 1 度も引かない。narrate()/resolveNarrationLine は汎用行の抽選で
+     *     Math.random を引く (NARRATION_LINES の generic 抽選) ので使わず、固有文 or quest_complete の
+     *     固定行を直に解決して showDMMessage に渡す。これで #108 の宝箱の乱数列を 1 ビットも動かさない (罠 B)。 */
+    function resolveClearNarrationText(sid, scen) {
+      if (sid === "dragon-lair") return null;   // 最終回はフル・エピローグ EPILOGUE_PARAGRAPHS が担う (別格を温存)
+      if (sid === "road-ambush") return null;   // 街道の襲撃は「ダンジョン制覇」ではない (汎用の締めが不似合い)
+      if (scen && Array.isArray(scen.waves) && scen.waves.length) return null;   // 隊商護衛 (防衛戦) も同様
+      let text = scen && scen.clearNarration;   // 本筋 5 シナリオの固有文
+      if (!text) {
+        // 固有文の無いシナリオ (本筋外の行き先・生成クエスト) は眠っていた汎用行で受ける (⛔ 抽選しない = Math.random なし)
+        const g = NARRATION_LINES.find(l => l.triggerId === "quest_complete");
+        text = (g && g.subtitle) || null;
+      }
+      return text || null;
+    }
+    function fireClearNarration() {
+      if (!CLEAR_NARR_ON) return;                        // 撤退 ?clearnarr=0
+      if (typeof showDMMessage !== "function") return;
+      const text = resolveClearNarrationText(scenarioId, currentScenario);
+      if (!text) return;
+      // 読めるテンポの滞在時間 (文字数ベース・4.2〜7.0 秒)。⛔ Math.random は引かない。
+      const ms = Math.max(4200, Math.min(7000, String(text).length * 60 + 1500));
+      showDMMessage(text, ms);
+    }
+    // ヘッドレス検証用: 締めナレの解決ロジックをクロージャ外へ公開 (verify_clear_narration)
+    window.__clearNarr = { on: CLEAR_NARR_ON, resolve: resolveClearNarrationText, fire: fireClearNarration,
+      byId: (sid) => resolveClearNarrationText(sid, (typeof SCENARIOS !== "undefined" ? SCENARIOS[sid] : null)) };
 
     let currentPhase = "explore";
     // 中ボス (隠し要素ミニボス) 判定: faction="beast"(残影の獣/石ゴーレム/動く鎧) + isHydra + isNpcSpirit(敵対カエルム)
@@ -22789,6 +22832,12 @@
         }
         updateInfo("ダンジョン制覇！\n全ての敵を倒した");
         sayLine("quest.clear");   // ★ speech: showResult(z=200 のオーバーレイ)ではなく、世界がまだ映っている制覇の瞬間に出す
+        /* ★ クリア時の DM 締めナレーション (候補A Phase1)。世界がまだ映っている制覇の瞬間に、戦場の絵の上で語る。
+         *   ⭐ ボス撃破の断末魔バナーは narrationHold がゲーム時間を止めるので、ここに来た時点で既に出し終わっている
+         *     (= 断末魔 → DM の地の文 の順になる)。この後 500ms で showResult の宝箱 3 択へ。
+         *   ⚠ Math.random を引かない / showResult・setupClearChests の前に走るが乱数列は不変 (罠 B)。
+         *   ⛔ kobold-warren は固有文を持たないので汎用で一旦受けるが、直後の赤い卵ナレが上書きする (より固有な演出を優先)。 */
+        fireClearNarration();
         /* ★[#103] 祭壇の赤い卵。⭐ 印は酒場 (tavern.html の markRedEgg) が帰還で立てる。⛔ 卵の効果は作らない */
         if (scenarioId === "kobold-warren" && typeof showDMMessage === "function") {
           showDMMessage("祭壇の上に、赤い卵が 1 つ残されていた。君たちはそれを布に包んだ。", 3600);
