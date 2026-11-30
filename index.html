@@ -11578,6 +11578,45 @@
         undead: true,
         xp: 1200,
       },
+      /* ── ★[固有ボス 2026-11-30] 崩れた魔術師の塔 (arcane-tower) 専用ボス: 秘術の守護者 ──
+       *   開発会議 (dev-meetings/2026-11-30_board-removal-unique-bosses.md) 提案2 = 神殿のリッチ流用を解消し、
+       *   塔に固有のボスを 1 体新設する。正体 = 塔の主が禁術で造り、崩れた塔を護らせた術式の構造体
+       *   (5e SRD の Construct / Shield Guardian 系をベースにしたオリジナル。Product Identity 除外を厳守 =
+       *    Beholder / Mind Flayer 等は使わない)。silhouette をリッチ (ローブの骸骨術士) とも
+       *   ストーンゴーレム (無地の灰石) とも変える = 青い封印のルーンが走る石の巨体 + 胸の術核。
+       *   ⚠⚠ スプライトは Codex1 (dnd-monster-sprites) へ新規発注し assets/arcaneGuardian_anim.png として
+       *     納品される。本コミット時点では **未納品 = 発注の承認待ち**。納品まで CSS 背景 url は 404 になるが
+       *     これは無害 (JS は throw しない・HPバー/名札/戦闘は成立する)。
+       *   ⛔ 既存スプライトの色替え・流用はしない (lich_anim / stoneGolem_anim を指さない)。
+       *   強さ = 推奨 Lv7・4 人・★★★★ に整合。リッチが「重すぎた」要因 (全体 Fireball / 恐怖オーラ /
+       *     骸骨 3 体召喚で戦闘が長引く) を外し、純近接 + 控えめな召喚 1 体 + 激怒の、素直で当てやすいボスにした。 */
+      arcaneGuardian: {
+        name: "秘術の守護者",
+        flavor: "塔の主が禁術で造り、崩れた塔を護らせた術式の巨体。砕けた石肌を青い封印のルーンが走り、胸の術核が脈打つ",
+        badge: "🔷",
+        sprite: "assets/arcaneGuardian_anim.png?v=1",   // ⚠ Codex1 発注分・未納品 (承認待ち)。404 でも無害 = 戦闘は成立
+        // ⚠ シート寸法は現行 codex パイプライン (pack_codex1_player.py で 576x480 / 96px セルへ畳む) に合わせる
+        //   = tombWarden / sahuaginChieftain / manorWraith と同形式。旧 192px 形式 (リッチ/ゴーレム) ではない。
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 140,                    // 大型の構造体 (砂塗れの墓守 120 より一回り大きく、ストーンゴーレム相当の威容)
+        // ⚠ bodyRatio* (壁箱の実寸比) は未設定。納品スプライトの row2 の alpha bbox から再測定して足すこと
+        //   (driver_wallbox の言い直しと同時)。未設定でも既定の導出で壁に収まる (tombWarden / garrock も未設定)。
+        hp: 130, speed: 0.55,
+        hasAttackAnim: true,
+        meleeRange: 200, hitRange: 300,
+        attackDuration: 44, attackHitFrame: 20, attackCooldown: 64,
+        str: 5, dex: 0, atkBonus: 8, ac: 16,
+        dmgDice: "2d8", dmgBonus: 6, critRange: 20, critMult: 2,   // 石の拳の叩きつけ
+        range: "melee",
+        isBoss: true,
+        ragePhaseHpRatio: 0.5,    // HP50%以下 = 術核が過負荷 (+2atk +2dmg + 速度UP)
+        maxSummons: 1,            // 控えめ: 眠っていた塔の「動く鎧」を 1 体だけ呼び覚ます (リッチの 3 体召喚より軽い)
+        summonType: "tombArmor",
+        deathLine: "……主の、術式が……解けて、ゆく……",
+        clearReward: "塔の守護核",
+        xp: 1100,
+      },
       // ── Sce5 隠し要素: 神殿の高位神官の霊カエルム (temple-ghost.md) ──
       // 接近で対話ポップアップ (弔い=友好で永続「神官の祝福」/無視=中立/攻撃=霊戦)。
       // 友好・無視ルートでは戦わず passiveNpc のまま (勝利判定から除外)。
@@ -12997,26 +13036,27 @@
        * ⭐ 実際の盤面は buildArcaneTowerRun (卓上マップ 2 枚・themeId は silent-tomb を流用)。spawns は ?graph=0 の単一マップ用の退避先。
        * ⭐ trapCount:1 × NODE_EXTRA_SPAWN_KINDS の n0/n1 両方の search = 罠は部屋ごとに 1 つ。
        *   trapTypeByNode は罠の**語り**だけを変える (乱数を 1 つも足さない) = glyph (銀の紋) / manaRune (魔力の紋)。
-       * ⭐ 敵は構造物系 (tombArmor / tombGargoyle = 休眠しない既存型) + ボスはリッチ (不死の大魔道士)。
+       * ⭐ 敵は構造物系 (tombArmor / tombGargoyle = 休眠しない既存型) + ボスは秘術の守護者 (arcaneGuardian =
+       *   塔の主が禁術で遺した術式の構造体)。★[固有ボス 2026-11-30] 旧・神殿リッチ流用を解消。
        * ⚠ 値は出発点。強さの実測 (別途のプレイテスト) と合わせて直してよい。 */
       "arcane-tower": {
         title: "崩れた魔術師の塔 — フラン郊外の魔法研究所跡",
-        flavor: "崩れた塔に棲みついた構造物の番人を抜け、禁じられた術で不死を得た塔の主を再び鎮めよ",
+        flavor: "崩れた塔に棲みついた構造物の番人を抜け、塔の主が禁術で遺した守護者——術式で動く秘術の巨体を打ち砕け",
         perceptionDC: 15,
         trapCount: 1,
         trapTypeByNode: { n0: "glyph", n1: "manaRune" },
         hiddenChestCount: 3,
         clearXp: 900,
         clearGold: 300,
-        clearNarration: "禁じられた術で永らえていた塔の主は、積み上げた魔道書もろとも塵へと還った。永く澱んでいた塔の魔力が散り、崩れた石壁の隙間から、久しぶりの外の光が差し込んでいる。——不死を求めて道を踏み外す者は、この塔の主が最初でも、最後でもあるまい。",
+        clearNarration: "塔の主が禁術で遺した守護者は、胸の術核を砕かれ、積み上げた魔道書もろとも瓦礫へと崩れ落ちた。永く澱んでいた塔の魔力が散り、崩れた石壁の隙間から、久しぶりの外の光が差し込んでいる。——不死を求めて道を踏み外した塔の主は、とうに塵へ還り、後に遺ったのは、主なき番人だけだった。",
         spawns: [
           /* ?graph=0 用。buildArcaneTowerRun の slots と同じ顔ぶれを並べる (⛔ animatedArmor / gargoyle / stoneGolem を置かない) */
           // 崩れた広間: ガーゴイル 2 + 動く鎧 2
           ["tombGargoyle", 27, 13], ["tombGargoyle", 28, 14],
           ["tombArmor", 39, 12], ["tombArmor", 39, 14],
-          // 塔主の書斎: 動く鎧 1 + ガーゴイル 1 + リッチ
+          // 塔主の書斎: 動く鎧 1 + ガーゴイル 1 + 秘術の守護者 (★[固有ボス 2026-11-30] 旧リッチ流用)
           ["tombArmor", 55, 14], ["tombGargoyle", 55, 11],
-          ["lich", 57, 13],
+          ["arcaneGuardian", 57, 13],
         ],
       },
       /* ★[D 2026-11-27] 街道の襲撃者の野営地 (本筋外・独立依頼・森の後・推奨 Lv4)。
@@ -14823,6 +14863,7 @@
       "enemy.cry.zombie":         ["ウゥゥ…アァァ…", "ゥゥ…肉…ィ…"],
       "enemy.cry.wraith":         ["ヒュゥゥゥ…", "…冷たかろう…"],
       "enemy.cry.lich":           ["カカカ…笑わせる。", "塵に還れ。"],
+      "enemy.cry.arcaneGuardian": ["識別……侵入者。排除する。", "ゴォン…(術核が唸る)", "塔を……護る……"],
       "enemy.cry.caelum":         ["…去れ…ここは墓所だ…", "…安らぎを…乱すな…"],
       "enemy.cry.orc":            ["ウォラァッ!", "グォォッ!"],
       "enemy.cry.minotaur":       ["ブモー! ブモー!", "ブモオオオッ!", "フンガアッ!"],
@@ -17367,6 +17408,11 @@
       { triggerId: "boss_defeat", eventKey: "lich", speaker: "dungeon_master", voiceId: "nar_boss_defeat_lich",
         subtitle: "「馬鹿な…我が不死の…儀式が…ファラクサスよ、あとは…頼ん…だ…」 — リッチ",
         voiceText: "馬鹿な…我が不死の…儀式が…ファラクサスよ、あとは…頼ん…だ…" },
+      // ★[固有ボス 2026-11-30] 崩れた魔術師の塔の固有ボス。voiceId の mp3 は未生成 = 字幕のみ no-op (sahuagin / pharaxus と同じ扱い)。
+      //   構造体なので「言葉」ではなく崩落を語る (showDMMessage の 「」ではなく narrate の地の文)。
+      { triggerId: "boss_defeat", eventKey: "arcaneGuardian", speaker: "dungeon_master", voiceId: "nar_boss_defeat_arcaneGuardian",
+        subtitle: "秘術の守護者は、胸の術核の輝きを失い、石の継ぎ目から崩れ落ちた。塔に縛られた番人は、ようやく永い務めから解き放たれた。",
+        voiceText: "秘術の守護者は、胸の術核の輝きを失い、石の継ぎ目から崩れ落ちた。塔に縛られた番人は、ようやく永い務めから解き放たれた。" },
       // 最終ボス: レッドドラゴン・ファラクサス (音声 mp3 は次セッションで生成。未生成のうちは字幕のみ no-op)
       { triggerId: "boss_defeat", eventKey: "pharaxus", speaker: "dungeon_master", voiceId: "nar_boss_defeat_pharaxus",
         subtitle: "「おのれ…定命の者ども…が……フランは……再び……」 — レッドドラゴン「ファラクサス」",
@@ -32730,6 +32776,7 @@
       ghostFlame:     { resist: ["fire", "cold"], immune: ["lightning"] },      // Will-o'-Wisp
       pharaxus:       { immune: ["fire"] },                                      // Adult Red Dragon
       stoneGolem:     { sleepImmune: true },                                     // 構造体 = 魅了に免疫
+      arcaneGuardian: { sleepImmune: true },                                     // ★[固有ボス 2026-11-30] 塔の術式の構造体 = 眠り/魅了に免疫 (ストーンゴーレムと同じ)
       animatedArmor:  { sleepImmune: true },
       stoneLegionary: { sleepImmune: true },                                     // 独自。ゴーレムと揃える (依頼書 §2-7)
       tombArmor:      { sleepImmune: true },                                     // ★[#105] 墓所の動く鎧 = animatedArmor と同じ構造体
@@ -32823,6 +32870,7 @@
       tombWarden: "religion",   // ★[候補① 2026-11-29] 砂塗れの墓守 (SRD の Mummy 系アンデッド・LORE_CR にも載せる = mummy と同じ CR 3)
       // 魔法学 (竜・構造体・元素・異形。hydra は会議決定 = 依頼書 §2-8)
       pharaxus: "arcana", stoneGolem: "arcana", animatedArmor: "arcana", stoneLegionary: "arcana",
+      arcaneGuardian: "arcana",   // ★[固有ボス 2026-11-30] 秘術の守護者 (術式の構造体 = 魔法学。ただし LORE_CR には載せない = 独自ボスゆえ脅威度は非表示・koboldChief と同じ扱い)
       gargoyle: "arcana", sovereignEye: "arcana", hydra: "arcana",
       wyvern: "arcana", wyvernBoss: "arcana",   // ★[#82] 5e SRD の Wyvern は竜 (creature_type: Dragon) ⇒ 魔法学
       tombArmor: "arcana", tombGargoyle: "arcana",   // ★[#105] 墓所専用の動く鎧 / ガーゴイル (元の 2 種と同じ)
@@ -32866,6 +32914,8 @@
       frostGiant: 8, winterWolf: 3,   // ★[#107] SRD raw/srd/monsters/frost-giant.md の CR 8 / winter-wolf.md の CR 3 (ボス補正なし)
       redDragonWyrmling: 4,   // ★[#111] SRD raw/srd/monsters/red-dragon-wyrmling.md の CR 4 (ボス補正なし)
       manorWraith: 5,    // ★[候補② 2026-11-29] SRD raw/srd/monsters/wraith.md の CR 5 (湖底館の亡霊・ボス補正は HP だけ)
+      // ★[固有ボス 2026-11-30] arcaneGuardian (秘術の守護者) は LORE_CR に載せない = 脅威度は非表示。
+      //   SRD に 1:1 の元が無い独自の術式構造体ゆえ (koboldChief / sahuaginChieftain と同じ扱い。伝承は分類/弱点のみ開示)。
     };
     function loreCrText(type) {   // 0.125 → "1/8"。表に無ければ "" (= 出さない)
       const cr = LORE_CR[type];
@@ -44424,8 +44474,8 @@
         title: "魔法学判定",
         flavor: "宙に浮かぶ術式の文様を一つずつ辿り、塔の主が編んだ封印の意味を手繰り寄せる…",
         proceed: "君たちは脈動する術式に触れず、崩れた広間の奥へと進んだ。",
-        success: "術式は『生者を阻み、死者を繋ぎ止める』ための封印だった。塔の主は死してなお、自らをこの塔に縛りつけている——奥で待つのは、もはや生きた人間ではない。",
-        crit:    "術式は完全に読み解けた。これはファラクサスの術の系譜に連なる不死の封印——塔の主はリッチと化し、竜の主がもたらした術でこの塔に留まり続けている。綻びを突けば、その守りは緩むだろう。",
+        success: "術式は『塔の主の遺産を護り、侵す者を阻む』ための封印だった。主はとうに逝き、奥で待つのは——術式に縛られた、主なき石の番人だ。",
+        crit:    "術式は完全に読み解けた。これはファラクサスの術の系譜に連なる封印——塔の主は不死を求めて道を踏み外した末に逝き、後には主の術式で動く守護者だけが遺された。胸の核に走る封印の綻びを突けば、その守りは緩むだろう。",
         fail:    "文様は半ば崩れ、意味を結ばなかった。ただ、奥から漏れる魔力の脈動だけが、確かに強くなっている。",
         damageOnFumble: false,
       },
@@ -46121,8 +46171,9 @@
      *   (1 枚絵・テクスチャ・マスクを墓所から借りる = 新しい素材 0・新しい codex マップ 0。
      *    「魔法使いの玄室」の絵は塔の主の書斎としてそのまま成立する)。
      *   scenId は arcane-tower (A2 判定・ボスの語り・NODE_EXTRA_SPAWN_KINDS・SCENARIO_TEX は scenId で引く)。
-     * ⚠ 敵は構造物系 (tombArmor / tombGargoyle = 休眠しない非・第三勢力の既存型) + ボスはリッチ
-     *   (不死の大魔道士・ファラクサスの術の系譜)。⛔ animatedArmor / gargoyle / stoneGolem は置かない
+     * ⚠ 敵は構造物系 (tombArmor / tombGargoyle = 休眠しない非・第三勢力の既存型) + ボスは秘術の守護者
+     *   (arcaneGuardian = 塔の主が禁術で遺した術式の構造体・ファラクサスの術の系譜)。★[固有ボス 2026-11-30]
+     *   旧・神殿リッチ流用を解消。⛔ animatedArmor / gargoyle / stoneGolem は置かない
      *   (砦の守護者の休眠・第三勢力の仕掛けが起きる = #105 §2-12 の教訓)。
      * ⚠ rect / paint / start / 敵タイルは buildSilentTombRun と同値 (検証済みの間合いをそのまま借りる)。
      *   座標はすべて global = 絵ローカル + (16, 6)。 */
@@ -46138,14 +46189,14 @@
                 [37, 12, "tombArmor"], [37, 14, "tombArmor"]],
       });
       /* n1 塔主の書斎 (ボス)。入場 = 西辺の中点 (16,13) + 2 = (18,13) = 絵ローカル (2,7)。
-       *   リッチ = 墓所のマミーと同じ床 (絵ローカル (15,7) = 入場から 13.0 タイル ≥ 13 = 入場の語りの最中に戦闘が始まらない)。
-       *   手下 = 動く鎧 1 / ガーゴイル 1 (リッチは召喚・恐怖オーラを持つので墓所より手下を 1 体減らした)。
-       *   ⚠ リッチは displaySize 240 = 墓所のマミーより大きい。(31,13) は石棺の西の開けた床で '.'。
+       *   秘術の守護者 = 墓所のマミーと同じ床 (絵ローカル (15,7) = 入場から 13.0 タイル ≥ 13 = 入場の語りの最中に戦闘が始まらない)。
+       *   手下 = 動く鎧 1 / ガーゴイル 1 (守護者は召喚・激怒を持つので墓所より手下を 1 体減らした)。
+       *   ⚠ 秘術の守護者は displaySize 150 = 墓所のマミーより大きい。(31,13) は石棺の西の開けた床で '.'。
        *   ⚠ 石棺の台座 (絵ローカル col 16-20 / row 5-9) は n1big のマスクで塞いである。 */
       const n1 = p6Node("arcane-tower", "silent-tomb", "n1", "塔主の書斎", [6, 16, 21, 39], {
         paint: "n1big", density: 0, start: { tx: 18, ty: 13 },
         slots: [[31, 15, "tombArmor"], [31, 10, "tombGargoyle"]],
-        boss: [31, 13, "lich"],
+        boss: [31, 13, "arcaneGuardian"],   // ★[固有ボス 2026-11-30] 神殿のリッチ流用 → 塔専用の「秘術の守護者」へ
       });
       return {
         entry: "n0",

@@ -258,7 +258,7 @@ const TICK = () => {
         });
         check('(E1) index 着地 & scenarioId = arcane-tower', /\/index\.html/.test(String(landed)) && gE.scen === 'arcane-tower', 'landed=' + landed + ' scen=' + gE.scen);
         check('(E2) RUN.entry = n0', gE.entry === 'n0', 'entry=' + gE.entry);
-        check('(E3) ボスノードのボスキーが lich', gE.bossKind === 'lich', 'bossKind=' + gE.bossKind + ' bossNode=' + gE.bossNodeId);
+        check('(E3) ボスノードのボスキーが arcaneGuardian', gE.bossKind === 'arcaneGuardian', 'bossKind=' + gE.bossKind + ' bossNode=' + gE.bossNodeId);
         check('(E4) A2 判定が arcana / DC13 / mage,elf', gE.a2 && gE.a2.check === 'arcana' && gE.a2.dc === 13 && String(gE.a2.classes) === 'mage,elf', 'a2=' + JSON.stringify(gE.a2));
         check('(E5) A2 イベントが n0 に登録されている', gE.a2On ? gE.a2RegisteredOnEntry === true : true, 'a2On=' + gE.a2On + ' reg=' + gE.a2RegisteredOnEntry);
         check('(E6) 罠 n1 = manaRune / n0 = glyph', gE.trapN1 === 'manaRune' && gE.trapN0 === 'glyph', 'n0=' + gE.trapN0 + ' n1=' + gE.trapN1);
@@ -268,7 +268,7 @@ const TICK = () => {
       // §F: autoplay を観測
       const t0 = Date.now();
       const visited = new Set();
-      let last = null, surgePeak = 0, bossSeen = false, lichSeen = false;
+      let last = null, surgePeak = 0, bossSeen = false, bossNameSeen = false;
       while ((Date.now() - t0) / 1000 < MAXS) {
         await sleep(1000);
         const t = await pf.evaluate(TICK);
@@ -276,7 +276,7 @@ const TICK = () => {
         if (t.node) visited.add(t.node);
         if (t.surge > surgePeak) surgePeak = t.surge;
         if (t.bossTotal > 0) bossSeen = true;
-        if ((t.encNames || []).some(n => /リッチ|lich/i.test(n))) lichSeen = true;
+        if ((t.encNames || []).some(n => /秘術の守護者|arcaneGuardian/i.test(n))) bossNameSeen = true;
         if (t.over || t.cleared) break;
       }
       const elapsed = Math.round((Date.now() - t0) / 1000);
@@ -284,17 +284,17 @@ const TICK = () => {
       visited.forEach(v => agg.visited.add(v));
       agg.surgePeak = Math.max(agg.surgePeak, surgePeak);
       agg.bossSeen = agg.bossSeen || bossSeen;
-      agg.lichSeen = agg.lichSeen || lichSeen;
+      agg.lichSeen = agg.lichSeen || bossNameSeen;
       if (outcome === 'clear') agg.clears++;
       agg.outcomes.push(outcome + '(HP' + (last ? last.hp : '?') + ',' + elapsed + 's)');
       console.log('  [play ' + attempt + '/' + PLAY_TRIES + '] 決着=' + outcome + '  到達ノード=' + Array.from(visited).join('→')
-        + '  surgeナレ発火=' + surgePeak + '  ボス出現=' + bossSeen + '  リッチ交戦=' + lichSeen
+        + '  surgeナレ発火=' + surgePeak + '  ボス出現=' + bossSeen + '  守護者交戦=' + bossNameSeen
         + '  経過=' + elapsed + 's  最終HP=' + (last ? last.hp : '?'));
       if (outcome === 'clear') break;   // クリアできたら十分 (塔が最後まで遊べることは示せた)
     }
 
     check('(F1) n0 と n1 の両方を巡った', agg.visited.has('n0') && agg.visited.has('n1'), 'visited=' + Array.from(agg.visited).join(','));
-    check('(F2) ボス (リッチ) と対峙した', agg.bossSeen === true && (agg.lichSeen || agg.surgePeak >= 1), 'bossSeen=' + agg.bossSeen + ' lichSeen=' + agg.lichSeen);
+    check('(F2) ボス (秘術の守護者) と対峙した', agg.bossSeen === true && (agg.lichSeen || agg.surgePeak >= 1), 'bossSeen=' + agg.bossSeen + ' bossNameSeen=' + agg.lichSeen);
     check('(F3) 「魔力の暴発」ナレが発火した (probe >= 1)', agg.surgePeak >= 1, 'surgePeak=' + agg.surgePeak);
     check('(F4) 塔を最後までクリアできる (最大 ' + PLAY_TRIES + ' 回のうち 1 回以上)', agg.clears >= 1, 'clears=' + agg.clears + '/' + agg.outcomes.length + ' outcomes=' + agg.outcomes.join(','));
     check('(F5) §E/§F で pageerror 0', !(pf.__pageerr && pf.__pageerr.length), 'pageerr=' + JSON.stringify(pf.__pageerr || []));
