@@ -182,6 +182,22 @@
       "note": "砂漠の忘れられた墳墓 (desert-tomb・候補①) のボス、砂塗れの墓守 (2026-11-29 新設・C-1 の作法 = 主役 1 体だけシルエットから新規)。codex1 (dnd-monster-sprites) 描き下ろし (依頼文 codex1/requests/2026-11-29_tomb-warden.md)。砂に塗れた巨躯で、片手に曲刀・頭に崩れた王家の頭巾・眼窩に橙の光。既存の mummy(白い直立のミイラ)/skeleton/armor とシルエットが被らないことを QA シート (tomb-warden-comparison-qa.png) で確認。第3陣テンプレ (walk と attack が同一の -aligned ディレクトリ) なので mummy / green-hag と同じく glob で分離する。セル 96 は手下 (skeleton / zombie) と同じ物差し。新設なので --match-current の対象は無い。codex 検算 (.NET 代替) = walk/attack frame-01 体高差 -0.24% / 体高中央値差 +0.48% / attack 最小体高 97.84% / 連結成分 全コマ 1 / edge_touch 0 / 背景残り 0 / 12 コマ MD5 全相違。index.html ENEMY_TYPES.tombWarden は sheetW/H 576/480・frameW/H 96・cols 6・displaySize 120 (mummy より一回り大きい巨躯の帯)。"
     },
     {
+      "key": "arcaneGuardian", "out": "assets/arcaneGuardian_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.80, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "arcane-guardian/arcane-guardian-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "arcane-guardian/arcane-guardian-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "崩れた魔術師の塔 (arcane-tower) の固有ボス、秘術の守護者 (2026-11-30 新設・会議 dev-meetings/2026-11-30_board-removal-unique-bosses.md 提案2)。神殿のリッチ流用を解消し塔専用に描き下ろし = 青い封印のルーンが走る石の構造体 + 胸の術核。codex1 (dnd-monster-sprites) 描き下ろし (依頼文 codex1/requests/2026-11-30_arcane-guardian.md)。既存の stoneGolem(無地の灰石)/animatedArmor(空の板金)/lich(法衣の骸骨) とシルエットが被らないことを QA シート (arcane-guardian-qa.png) で確認。第3陣テンプレ (walk と attack が同一の -aligned ディレクトリ) なので glob で分離。セル 96 は手下 (tombArmor / tombGargoyle) と同じ物差し。新設なので --match-current の対象は無い。codex 検算 = 全数値条件 + 12/12 ハッシュ相違 通過・背景残り 0・暗/明背景とも白膜なし。index.html ENEMY_TYPES.arcaneGuardian は sheetW/H 576/480・frameW/H 96・cols 6・displaySize 140。"
+    },
+    {
+      "key": "raiderCaptain", "out": "assets/raiderCaptain_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.80, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "raider-captain/raider-captain-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "raider-captain/raider-captain-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "街道の野営地 (raider-camp) の固有ボス、盗賊団の頭目「鉄面のガルド」(2026-11-30 新設・会議 dev-meetings/2026-11-30_board-removal-unique-bosses.md 提案2)。汎用 banditHeavy 流用を解消し野営地専用に描き下ろし = 鉄仮面 + 寄せ集めの重鎧 + 両手戦鎚の生身の大男。codex1 (dnd-monster-sprites) 描き下ろし (依頼文 codex1/requests/2026-11-30_raider-captain.md)。既存の banditHeavy(普通体格の雑兵)/scar(二刀流の軽装)/garrock(緑肌オーク) とシルエットが被らないことを QA シート (raider-captain-qa.png) で確認。第3陣テンプレ (walk と attack が同一の -aligned ディレクトリ) なので glob で分離。セル 96。新設なので --match-current の対象は無い。index.html ENEMY_TYPES.raiderCaptain は sheetW/H 576/480・frameW/H 96・cols 6・displaySize 110。"
+    },
+    {
       "key": "lizardHunter", "out": "assets/lizardHunter_anim.png", "format": "enemy",
       "cell": 96, "cols": 6, "char_ratio": 0.86, "scale_from": "both", "center": "feet",
       "walk_dir": "lizardman-archer/lizardman-archer-walk-right-6",
