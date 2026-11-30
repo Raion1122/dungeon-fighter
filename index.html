@@ -2782,6 +2782,13 @@
       font-weight: 700;
       font-size: 18px;
     }
+    /* I キーのインベントリの種別アイコン (武器=⚔🏹… / 防具=🦺🧥 / コイン=🪙 / 巻物=📜)。
+       ⚠ 酒場の装備画面 (tavern.html getEquipIcon) と同じ絵柄。名前テキストとは別要素に描く。 */
+    #inventory .invIcon {
+      margin-right: 8px;
+      font-size: 17px;
+      filter: none;
+    }
     #inventory .invHint {
       margin-top: 16px;
       padding-top: 10px;
@@ -3649,6 +3656,8 @@
     <div class="invRow"><span class="invLabel">武器</span><span class="invValue" id="invWeapon">―</span></div>
     <div class="invRow"><span class="invLabel">防具</span><span class="invValue" id="invArmor">―</span></div>
     <div class="invRow"><span class="invLabel">コイン</span><span class="invValue" id="invCoins">0</span></div>
+    <!-- 巻物は道具袋には入らず酒場の📜スクロール書庫で「読む」= 別の場所。ここでは所持数だけ知らせる (#②) -->
+    <div class="invRow"><span class="invLabel">巻物</span><span class="invValue" id="invScrolls">―</span></div>
     <div class="invHint">[ I ] を押して閉じる</div>
   </div>
   <div id="player"></div>
@@ -21366,18 +21375,48 @@
     const invWeaponEl = document.getElementById("invWeapon");
     const invArmorEl  = document.getElementById("invArmor");
     const invCoinsEl  = document.getElementById("invCoins");
+    const invScrollsEl = document.getElementById("invScrolls");
+    /* I キーのインベントリの種別アイコン。⚠ 絵柄は酒場の装備画面 (tavern.html getEquipIcon) と同じ規則に揃える
+       (武器は名前のキーワードで種別を引き最後は剣・range==="bow" も弓)。アイコンは必ず名前テキストとは別の span に描く。 */
+    function invEquipIcon(kind, item) {
+      item = item || {};
+      const k = (kind || "").replace(/s$/, "");
+      const n = item.name || "";
+      if (k === "shield") return "🛡️";
+      if (k === "armor") {
+        if (/ローブ|法衣|聖装|粗布|服/.test(n)) return "🧥";
+        return "🦺";
+      }
+      if (/ボウ|弓/.test(n) || item.range === "bow") return "🏹";
+      if (/スリング/.test(n)) return "🪨";
+      if (/アックス|斧/.test(n)) return "🪓";
+      if (/メイス|モーニングスター|ハンマー|鎚|スロウワー/.test(n)) return "🔨";
+      if (/スタッフ|杖|ワンド|ロッド/.test(n)) return "🪄";
+      if (/短剣|ダガー|デイガー|ナイフ/.test(n)) return "🗡️";
+      return "⚔️";
+    }
     function renderInventory() {
       const w = getCurrentWeapon();
       const a = getCurrentArmor();
       invWeaponEl.className = "invValue rarity-" + (w.rarity || "common");
-      invWeaponEl.innerHTML = `${w.name} <span style="font-size:13px;opacity:0.75;">攻${w.power}</span>`;
+      invWeaponEl.innerHTML = `<span class="invIcon">${invEquipIcon("weapon", w)}</span>${w.name} <span style="font-size:13px;opacity:0.75;">攻${w.power}</span>`;
       invWeaponEl.title = w.flavor || "";
       invArmorEl.className = "invValue rarity-" + (a.rarity || "common");
-      invArmorEl.innerHTML = (a.blockChance > 0)
+      invArmorEl.innerHTML = `<span class="invIcon">${invEquipIcon("armor", a)}</span>` + ((a.blockChance > 0)
         ? `${a.name} <span style="font-size:13px;opacity:0.75;">受${Math.round(a.blockChance * 100)}%</span>`
-        : a.name;
+        : a.name);
       invArmorEl.title = a.flavor || "";
-      invCoinsEl.textContent = coins;
+      invCoinsEl.innerHTML = `<span class="invIcon">🪙</span>${coins}`;
+      /* 巻物: 道具袋 (このパネル) には入らず、酒場の📜スクロール書庫で「読む」と永続習得できる別口の所持品。
+         ここでは所持数だけを知らせ、ボスドロップ等で得た巻物が「どこへ行ったか」の手掛かりにする (#②)。 */
+      if (invScrollsEl) {
+        let scrollCount = 0;
+        try { for (const id in scrollStock) scrollCount += (scrollStock[id] | 0); } catch (e) {}
+        invScrollsEl.className = "invValue";
+        invScrollsEl.innerHTML = (scrollCount > 0)
+          ? `<span class="invIcon">📜</span>${scrollCount} 冊 <span style="font-size:12px;opacity:0.7;">(酒場で読む)</span>`
+          : `<span class="invIcon">📜</span><span style="opacity:0.55;">なし</span>`;
+      }
     }
     function toggleInventory() {
       const open = inventoryEl.style.display !== "block";
