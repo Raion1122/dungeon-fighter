@@ -12053,6 +12053,45 @@
         clearReward: "謎の紋章入り指令書",
         xp: 700,
       },
+      /* ── ★[固有ボス 2026-11-30] 街道の野営地 (raider-camp) 専用ボス: 盗賊団の頭目「鉄面のガルド」──
+       *   開発会議 (dev-meetings/2026-11-30_board-removal-unique-bosses.md) 提案2 の 2 体目 (最後)。
+       *   これまで raider-camp の n1 ボスは汎用の盗賊重装兵 (banditHeavy・hp22・isBoss なし) を流用していた =
+       *   固有ボス不在だった。それを解消し、野営地専用の固有ボスを 1 体新設する。
+       *   正体 = 各地の戦列から剥ぎ取った上等な重鎧を継ぎ接ぎに纏う、街道荒らしの大男。重い戦鎚で正面から
+       *     叩き潰す前衛の頭目 (= 5e SRD の Bandit Captain / Thug を下敷きにしたオリジナル。固有の名前を持つ)。
+       *   ⚠⚠ スプライトは Codex1 (dnd-monster-sprites) へ新規発注し assets/raiderCaptain_anim.png として納品される。
+       *     本コミット時点では **未納品 = 発注の承認待ち** (非対話のブリッジ実行では承認・自動投下ができない)。
+       *     納品まで CSS 背景 url は 404 になるが無害 (JS は throw しない・HPバー/名札/戦闘は成立する)。
+       *   ⛔ 既存スプライトの色替え・流用はしない (banditHeavy_anim / scar_anim を指さない = 会議/CLAUDE.md の本決まり)。
+       *   強さ = 推奨 Lv4・4 人・★★ に整合。森のボス「スカー」(hp60/ac17/2d6+4・2体召喚) と同格に収め、
+       *     重装ゆえ一撃を重く (2d8+4) / 動きは鈍く (speed 0.65) し、半分で激怒 (reckless) する素直な前衛に。 */
+      raiderCaptain: {
+        name: "盗賊団の頭目「鉄面のガルド」",
+        flavor: "各地の戦列から剥ぎ取った上等な重鎧を継ぎ接ぎに纏う、街道荒らしの大男。重い戦鎚で正面から叩き潰す",
+        badge: "🔨",
+        sprite: "assets/raiderCaptain_anim.png?v=1",   // ⚠ Codex1 発注分・未納品 (承認待ち)。404 でも無害 = 戦闘は成立
+        // ⚠ シート寸法は現行 codex パイプライン (pack_codex1_player.py で 576x480 / 96px セルへ畳む) に合わせる
+        //   = tombWarden / sahuaginChieftain / arcaneGuardian と同形式。旧 ChatGPT chibi 形式ではない。
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 110,                    // 大男 = 盗賊重装兵 88 / スカー 100 より一回り大きい威容
+        // ⚠ bodyRatio* (壁箱の実寸比) は未設定。納品スプライトの row2 の alpha bbox から再測定して足すこと
+        //   (driver_wallbox の言い直しと同時)。未設定でも既定の導出で壁に収まる (scar / garrock も未設定)。
+        hp: 60, speed: 0.65,                  // 重鎧ぶん森のスカー (0.85) / 盗賊重装兵 (0.7) より鈍い
+        hasAttackAnim: true,
+        meleeRange: 180, hitRange: 260,       // 大きな戦鎚のリーチ (スカーと同値)
+        attackDuration: 30, attackHitFrame: 18, attackCooldown: 60,   // スカー (24/12/55) より重く遅い一振り
+        str: 3, atkBonus: 6, ac: 17,
+        dmgDice: "2d8", dmgBonus: 4, critRange: 20, critMult: 2,   // 戦鎚の叩きつけ (平均 13・一撃は重い)
+        range: "melee",
+        isBoss: true,
+        ragePhaseHpRatio: 0.5,    // HP50%以下 = 手負いの頭目が死に物狂いに (+2atk +2dmg + 速度UP)
+        maxSummons: 2,            // 野営地の残党を 2 体呼び集める (= 森のスカーと同じ召喚数)
+        summonType: "bandit",
+        deathLine: "…この…鎧も…ここ…までか……どこの…戦で…剥いだ…ものか……",
+        clearReward: "略奪者の継ぎ接ぎの重鎧",
+        xp: 600,
+      },
       // 残影の獣 (Sce2 隠し要素ミニボス、第三勢力)
       // 黒紫の六本足の豹 + 背中に 2 本の触手。盗賊が捕獲して檻に閉じ込めている。
       // 鍵で檻を開けるか戦闘音で確率脱走 → PT も盗賊も区別なく襲う第三勢力として行動。
@@ -13064,7 +13103,8 @@
        * ⭐ trapCount:1 × NODE_EXTRA_SPAWN_KINDS の n0/n1 両方の search = 罠は部屋ごとに 1 つ。
        *   trapTypeByNode は罠の**語り**だけを既存の種類へ割り当てる (乱数を 1 つも足さない・TRAP_TYPES は触らない)
        *   = thorn (落ち葉の下の罠縄・丘の外れ) / dart (櫓の射かけ罠)。
-       * ⭐ 敵は既存の盗賊 (bandit / banditArcher = 休眠しない既存型) + 頭目は盗賊重装兵 (banditHeavy)。新 enemy 型 0。
+       * ⭐ 敵は既存の盗賊 (bandit / banditArcher / banditHeavy = 休眠しない既存型) + 頭目は ★[固有ボス 2026-11-30]
+       *   野営地専用の固有ボス raiderCaptain (盗賊団の頭目「鉄面のガルド」)。旧・汎用 banditHeavy 流用を解消。
        * ⚠ 値は出発点。強さの実測 (別途のプレイテスト) と合わせて直してよい。 */
       "raider-camp": {
         title: "街道の襲撃者の野営地 — 丘の崩れた物見櫓",
@@ -13083,7 +13123,7 @@
           ["banditHeavy", 39, 12], ["banditArcher", 39, 14], ["bandit", 38, 13],
           // 崩れた物見櫓: 盗賊アーチャー 1 + 頭目 (盗賊重装兵)
           ["banditArcher", 55, 14],
-          ["banditHeavy", 57, 13],
+          ["raiderCaptain", 57, 13],   // ★[固有ボス 2026-11-30] 頭目 = 汎用 banditHeavy → 固有ボス「鉄面のガルド」へ
         ],
       },
       /* ★[A 2026-11-28] 近海の難破船 — 海蝕洞の鱗の群れ (本筋外・独立依頼・沼地の後・推奨 Lv5)。
@@ -14839,6 +14879,7 @@
       "enemy.cry.banditArcher":   ["動くんじゃねえ!", "射抜いてやらァ!"],
       "enemy.cry.banditMage":     ["燃えちまいな!", "小癪な…!"],
       "enemy.cry.banditHeavy":    ["ドケェッ!", "潰してやらァ!"],
+      "enemy.cry.raiderCaptain":  ["この街道は俺のものだ!", "鎧の値打ちを教えてやらァ!", "叩き潰せェ!"],   // ★[固有ボス 2026-11-30] 野営地の頭目「鉄面のガルド」
       "enemy.cry.scar":           ["フン、いい面構えだ。", "ここは俺の縄張りだぜ?"],
       "enemy.cry.shadowBeast":    ["シャアアアッ…!", "…グルルルル", "…ズ…ズズ…"],
       "enemy.cry.lizardWarrior":  ["シャアッ!", "シャーッ!"],
@@ -17395,6 +17436,10 @@
       { triggerId: "boss_defeat", eventKey: "scar", speaker: "dungeon_master", voiceId: "nar_boss_defeat_scar",
         subtitle: "「…ファラクサスの…手下には…なりたく…なかった…」 — 盗賊頭「スカー」",
         voiceText: "…ファラクサスの…手下には…なりたく…なかった…" },
+      // ★[固有ボス 2026-11-30] 街道の野営地の固有ボス。voiceId の mp3 は未生成 = 字幕のみ no-op (sahuagin / pharaxus と同じ扱い)。
+      { triggerId: "boss_defeat", eventKey: "raiderCaptain", speaker: "dungeon_master", voiceId: "nar_boss_defeat_raiderCaptain",
+        subtitle: "「…この…鎧も…ここ…までか……どこの…戦で…剥いだ…ものか……」 — 盗賊団の頭目「鉄面のガルド」",
+        voiceText: "…この…鎧も…ここ…までか……どこの…戦で…剥いだ…ものか……" },
       { triggerId: "boss_defeat", eventKey: "lizardChieftain", speaker: "dungeon_master", voiceId: "nar_boss_defeat_lizardChieftain",
         subtitle: "「…炎の…御方よ…我が血を…捧げ…ます…」 — リザードマン族長",
         voiceText: "…炎の…御方よ…我が血を…捧げ…ます…" },
@@ -32856,7 +32901,9 @@
       goblinRider: "history", goblinKing: "history", goblinChariot: "history", hobgoblin: "history",
       kobold: "history", orc: "history", orcGrunt: "history", orcArcher: "history", orcShaman: "history",
       orcBerserker: "history", garrock: "history", bandit: "history", banditArcher: "history",
-      banditMage: "history", banditHeavy: "history", scar: "history", lizardWarrior: "history",
+      banditMage: "history", banditHeavy: "history", scar: "history",
+      raiderCaptain: "history",   // ★[固有ボス 2026-11-30] 盗賊団の頭目「鉄面のガルド」(SRD の Bandit Captain 系の humanoid = 歴史。LORE_CR には載せない = 独自ボスで脅威度非表示・arcaneGuardian / koboldChief と同じ)
+      lizardWarrior: "history",
       lizardHunter: "history", lizardRaider: "history", lizardPriest: "history", swampNovice: "history",
       lizardChieftain: "history",
       sahuagin: "history", sahuaginChieftain: "history",   // ★[A 2026-11-28] サハギン (SRD: humanoid) = 歴史。CR は LORE_CR に載せない = 脅威度は非表示 (lizardChieftain と同じ扱い)
@@ -46217,8 +46264,10 @@
      *   (1 枚絵・テクスチャ・マスクを塔の母から借りる = 新しい素材 0・新しい codex マップ 0。
      *    「塔へ至る丘の道」の絵は街道脇の荒れた野営地として、「崩れた最上階」は盗賊が塒にした物見櫓として成立する)。
      *   scenId は raider-camp (A2 判定・罠/宝箱の宣言・NODE_EXTRA_SPAWN_KINDS・SCENARIO_TEX は scenId で引く)。
-     * ⚠ 敵は既存の盗賊 (bandit / banditArcher = 休眠しない非・第三勢力の既存型) + 頭目は盗賊重装兵 (banditHeavy)。
-     *   ⛔ scar は名前付き固有 (森のボス) なので使わない = 新 enemy 型 0・§7 の全数表の言い直しも回避。
+     * ⚠ 敵は既存の盗賊 (bandit / banditArcher / banditHeavy = 休眠しない非・第三勢力の既存型) を手下に、
+     *   頭目は ★[固有ボス 2026-11-30] 野営地専用の固有ボス raiderCaptain (盗賊団の頭目「鉄面のガルド」) へ差し替えた
+     *   (旧・汎用 banditHeavy 流用 = 固有ボス不在を解消。会議 dev-meetings/2026-11-30_board-removal-unique-bosses.md 提案2)。
+     *   ⛔ scar は森のボスなので頭目には使わない。n0 の手下の banditHeavy はそのまま (ボスではなく野営地の重装兵)。
      * ⚠ rect / paint / start / 敵タイルは buildTowerMotherRun と同値 (検証済みの間合い・マスクの '.' をそのまま借りる)。
      *   enemy の型だけ盗賊へ差し替える (座標は 1 つも動かさない)。 */
     function buildRaiderCampRun() {
@@ -46242,14 +46291,15 @@
                 [33, 11, "banditHeavy"], [35, 10, "banditArcher"], [34, 16, "banditArcher"]],
       });
       /* n1 崩れた物見櫓 (ボス)。入場 = 西辺の中点 (14,13) + NODE_ENTRY_INSET(2) = (16,13) = 絵ローカル (2,8) = 螺旋階段の上。
-       * 頭目 = 盗賊重装兵 (絵ローカル (17,10) = 塔の母の wyvernBoss と同じ床)。手下 = 盗賊アーチャー 1 (巣の前 (17,6))。
+       * 頭目 = 盗賊団の頭目「鉄面のガルド」(raiderCaptain・絵ローカル (17,10) = 塔の母の wyvernBoss と同じ床)。手下 = 盗賊アーチャー 1 (巣の前 (17,6))。
+       *   ★[固有ボス 2026-11-30] 旧・汎用 banditHeavy 流用 (固有ボス不在) を解消し、野営地専用の固有ボスへ差し替え。
        *   ⭐ 入場からは 15 タイル以上 = 入場ナレの最中に戦闘が始まらない (塔の母と同値)。
-       *   ⚠ banditHeavy は displaySize 88 = ワイバーンより小さいので (31,15) の開けた床に収まる。
+       *   ⚠ raiderCaptain は displaySize 110 = ワイバーンより小さいので (31,15) の開けた床に収まる。
        *   ⚠ 母の小部屋・巣 (tower-mother n1big のマスクで塞いである所) には敵を置かない。 */
       const n1 = p6Node("raider-camp", "tower-mother", "n1", "崩れた物見櫓", [5, 14, 21, 39], {
         paint: "n1big", density: 0, start: { tx: 16, ty: 13 },
         slots: [[31, 11, "banditArcher"]],
-        boss: [31, 15, "banditHeavy"],
+        boss: [31, 15, "raiderCaptain"],   // ★[固有ボス 2026-11-30] 汎用 banditHeavy → 野営地専用の「鉄面のガルド」へ
       });
       return {
         entry: "n0",
