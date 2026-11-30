@@ -124,7 +124,10 @@ DRV_SKILL.frostGiant = 'history';
 DRV_SKILL.redDragonWyrmling = 'arcana';
 /* ★[候補② 2026-11-29] 霧の湖畔の廃屋敷のボス: 湖底館の亡霊 = SRD wraith.md の creature_type: Undead ⇒ 宗教 (既存の wraith / mummy と同じアンデッドの並び)。 */
 DRV_SKILL.manorWraith = 'religion';
-const DRV_NATURE = ['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf'];
+/* ★[固有ボス 2026-11-30] 崩れた魔術師の塔の固有ボス: 秘術の守護者 = 術式の構造体 ⇒ 魔法学 (stoneGolem / animatedArmor と同じ)。
+   ⛔ LORE_CR には載せない (SRD に 1:1 の元が無い独自ボス = koboldChief / sahuaginChieftain と同じ扱い) ⇒ 下の DRV_NO_CR に入れる。 */
+DRV_SKILL.arcaneGuardian = 'arcana';
+const DRV_NATURE =['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf'];
 const DRV_ELEMENT = { 'fire-bolt': 'fire', 'fireball': 'fire', 'burning-hands': 'fire', 'lightning-bolt': 'lightning',
   'lightning-arrow': 'lightning', 'cone-of-cold': 'cold', 'ice-storm': 'cold' };
 /* 習熟 (js/skill-check.js CLASS_PROFICIENCIES の書き写し。(1b) で「渡された全員が宗教を持つ」を独立に見る) */
@@ -161,13 +164,16 @@ const DRV_SLUG = {
    数え直し (2026-11-07・HEAD a277b90 のページの ENEMY_TYPES) = 62 キー (技能あり 50 / 対象外 12・cr 44 / 出さない 18)。
    ★[A 2026-11-28] + サハギン 2 種 (技能あり 2・脅威度なし 2) ⇒ 64 キー (技能あり 52 / 対象外 12・cr 44 / 出さない 20)。
    ★[候補② 2026-11-29] + 湖底館の亡霊 manorWraith 1 キー (技能あり = religion / 脅威度を出す = 規則 ① wraith.md の CR 5)。
-   数え直し (2026-11-29 のページの ENEMY_TYPES) = 65 キー (技能あり 53 / 対象外 12・cr 45 / 出さない 20)。 */
-const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1, N_NOCR = 17 + 1 + 2;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 1 種 (技能あり religion・脅威度 cr 5) */
+   数え直し (2026-11-29 のページの ENEMY_TYPES) = 65 キー (技能あり 53 / 対象外 12・cr 45 / 出さない 20)。
+   ★[固有ボス 2026-11-30] + 秘術の守護者 arcaneGuardian 1 キー (技能あり = arcana / 脅威度を出さない = 独自ボスで LORE_CR 不掲載 = koboldChief と同じ)。
+   数え直し (2026-11-30 のページの ENEMY_TYPES) = 66 キー (技能あり 54 / 対象外 12・cr 45 / 出さない 21)。 */
+const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1, N_NOCR = 17 + 1 + 2 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) */
 /* 規則 ③ = 表に載せない (脅威度を出さない) 18 キー (★[#103] koboldChief = SRD に族長は無い) */
 const DRV_NO_CR = ['goblinShaman', 'goblinBrute', 'goblinKing', 'goblinChariot', 'orcShaman', 'orcBerserker', 'garrock', 'banditMage',
   'lizardPriest', 'swampNovice', 'lizardChieftain', 'stoneLegionary', 'sovereignEye', 'shadowBeast', 'direBear', 'umber_hulk', 'caravanWagon',
   'koboldChief',
-  'sahuagin', 'sahuaginChieftain'];   /* ★[A 2026-11-28] サハギンは脅威度を出さない (LORE_CR に載せていない = SRD の CR を引かない) */
+  'sahuagin', 'sahuaginChieftain',   /* ★[A 2026-11-28] サハギンは脅威度を出さない (LORE_CR に載せていない = SRD の CR を引かない) */
+  'arcaneGuardian'];   /* ★[固有ボス 2026-11-30] 秘術の守護者 = 独自ボス ⇒ 脅威度を出さない (LORE_CR に載せていない) */
 const FRAC = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
 const crText = (cr) => (cr == null ? '' : (FRAC[cr] || String(cr)));
 const DRV_BOSS_DC = (f) => ((f.isBoss || f.eyeStalks || (f.maxSummons || 0) > 0) ? 15 : 10);   // ⛔ isBossLikeDef を使わない

@@ -91,6 +91,7 @@ const SRD = {
   ghostFlame:     { sleep: true, el: { fire: 0.5, cold: 0.5, lightning: 0 } },   // Will-o'-Wisp
   pharaxus:       { el: { fire: 0 } },                                           // Adult Red Dragon
   stoneGolem:     { sleep: true, construct: true },                              // Stone Golem (魅了に免疫)
+  arcaneGuardian: { sleep: true, construct: true },                              // ★[固有ボス 2026-11-30] 秘術の守護者 (構造体 = Shield Guardian 系・眠り免疫)
   animatedArmor:  { sleep: true, construct: true },                              // Animated Armor
   stoneLegionary: { sleep: true, construct: true },                              // 独自 (ゴーレムと揃える §2-7)
   /* ★[#105 2026-10-30] 沈黙の墓所の 2 種。⚠ マミーの SRD の体質 (火に弱い・非魔法の武器に抵抗・死霊/毒に免疫) は
@@ -526,8 +527,8 @@ function judge(ctx, D, R) {
   /* ── (0b) 窓と表 ── */
   {
     const t = ON.traits, to = OFF.traits;
-    const ok = !!t && t.on === true && t.keys.length === 12 && t.missing.length === 0 && t.fns === 'function,function,function' && !!to && to.on === false;
-    R.check('(0b)', '__dfEnemyTraits が在り on === true・表のキー 12 個 (★[#105] tombArmor の 1 行・★[#107] frostGiant / winterWolf の 2 行・★[#111] redDragonWyrmling の 1 行を足した)・全キーが ENEMY_TYPES に実在 (?enemytraits=0 の腕で on === false)', ok,
+    const ok = !!t && t.on === true && t.keys.length === 13 && t.missing.length === 0 && t.fns === 'function,function,function' && !!to && to.on === false;
+    R.check('(0b)', '__dfEnemyTraits が在り on === true・表のキー 13 個 (★[#105] tombArmor の 1 行・★[#107] frostGiant / winterWolf の 2 行・★[#111] redDragonWyrmling の 1 行・★[固有ボス 2026-11-30] arcaneGuardian の 1 行を足した)・全キーが ENEMY_TYPES に実在 (?enemytraits=0 の腕で on === false)', ok,
       t ? 'on=' + t.on + ' keys(' + t.keys.length + ')=' + t.keys.join(',') + ' 実在しない=' + J(t.missing) + ' fns=' + t.fns + ' / OFF on=' + (to && to.on) : '⛔ 窓が無い');
   }
   /* ── (0c) SRD の表 (ドライバ) とページの表の中身 ── */
