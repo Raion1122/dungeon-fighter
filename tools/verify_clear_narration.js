@@ -53,6 +53,11 @@ const ONLY     = (arg('only', '') || '').split(',').map((s) => s.trim()).filter(
 const PORT     = parseInt(arg('port', '10733'), 10);
 
 const MAINLINE = ['goblin-mine', 'bandits-forest', 'lizard-swamp', 'orc-fort', 'undead-temple'];
+// ★ Phase2 (2026-11-30): 本筋外の行き先に固有の締めナレを追加。byId がそれぞれ非空の固有文を返すべき。
+const SIDEQUESTS = ['tower-mother', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold',
+                    'arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb'];
+// kobold-warren は意図的に clearNarration を持たない (クリアの瞬間に「赤い卵」の固有バナーが上書きするため・
+//   Phase1 の設計判断)。resolve は汎用行で受けるべき = 下の (1f) で汎用に落ちることを確かめる。
 const GEN_ID   = 'generated-quest-xyz';   // 固有文を持たない id (汎用行で受けるべき)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = (x) => { try { return JSON.stringify(x); } catch (e) { return String(x); } };
@@ -204,7 +209,7 @@ async function runUnits(browser, label) {
     const CN = window.__clearNarr;
     const out = { on: CN.on, byId: {}, scenNarr: {} };
     for (const sid of args.all) out.byId[sid] = CN.byId(sid);
-    try { for (const sid of args.mainline) out.scenNarr[sid] = (SCENARIOS[sid] || {}).clearNarration || null; } catch (e) { out.scenNarr.__err = String(e); }
+    try { for (const sid of args.mainline.concat(args.side)) out.scenNarr[sid] = (SCENARIOS[sid] || {}).clearNarration || null; } catch (e) { out.scenNarr.__err = String(e); }
     try { const g = window.__narr.lines.find(l => l.triggerId === 'quest_complete'); out.generic = g && g.subtitle; } catch (e) { out.generic = null; }
     // (2a) 解決の間 Math.random 0 回
     window.__rngSpy.n = 0; window.__rngSpy.on = true;
@@ -221,7 +226,7 @@ async function runUnits(browser, label) {
     out.fireText = el ? el.textContent : null;
     out.fireShown = el ? el.classList.contains('show') : false;
     return out;
-  }, { all: MAINLINE.concat(['dragon-lair', 'road-ambush', GEN_ID]), mainline: MAINLINE });
+  }, { all: MAINLINE.concat(SIDEQUESTS, ['kobold-warren', 'dragon-lair', 'road-ambush', GEN_ID]), mainline: MAINLINE, side: SIDEQUESTS });
   await page.close().catch(() => {});
 
   // --- 撤退ページ (?clearnarr=0) ---
@@ -245,7 +250,7 @@ function judge(src, run) {
 
   check('(0a) CLEAR_NARR_ON 定数が 1 箇所', sf.constCount === 1, 'count=' + sf.constCount);
   check('(0a) checkDungeonClear が fireClearNarration() を 1 回呼ぶ', sf.fireCall === 1, 'count=' + sf.fireCall);
-  check('(0a) SCENARIOS の clearNarration が 5 件 (本筋5)', sf.clearNarrCount === 5, 'count=' + sf.clearNarrCount);
+  check('(0a) SCENARIOS の clearNarration が 15 件 (本筋5 + 本筋外10)', sf.clearNarrCount === (MAINLINE.length + SIDEQUESTS.length), 'count=' + sf.clearNarrCount);
   check('(0a) dragon-lair の定義に clearNarration が無い', sf.dragonFound && !sf.dragonHasNarr, 'found=' + sf.dragonFound + ' hasNarr=' + sf.dragonHasNarr);
 
   for (const sid of MAINLINE) {
@@ -255,6 +260,18 @@ function judge(src, run) {
   check('(1b) byId(dragon-lair) === null', data.byId['dragon-lair'] === null, J(data.byId['dragon-lair']));
   check('(1c) byId(road-ambush) === null', data.byId['road-ambush'] === null, J(data.byId['road-ambush']));
   check('(1d) byId(生成id) が汎用 quest_complete の字幕', !!data.generic && data.byId[GEN_ID] === data.generic, 'generic=' + J((data.generic || '').slice(0, 24)));
+
+  // ★ Phase2: 本筋外 10 か所がそれぞれ固有文 (データ表と一致・汎用とは別物)
+  for (const sid of SIDEQUESTS) {
+    const t = data.byId[sid]; const scen = data.scenNarr[sid];
+    check('(1e) byId(' + sid + ') が固有文 (データ表と一致・汎用でない)',
+      !!t && t.length > 10 && t === scen && t !== data.generic,
+      'len=' + (t ? t.length : 0) + ' match=' + (t === scen) + ' notGeneric=' + (t !== data.generic));
+  }
+  // kobold-warren は固有文を持たず汎用で受ける (クリア時に「赤い卵」バナーが上書きする設計)
+  check('(1f) byId(kobold-warren) が汎用 quest_complete (固有文は持たない)',
+    !!data.generic && data.byId['kobold-warren'] === data.generic && !data.scenNarr['kobold-warren'],
+    'resolved=' + J((data.byId['kobold-warren'] || '').slice(0, 16)));
 
   check('(2a) 解決の間 Math.random 0 回 (宝箱の乱数列を動かさない)', data.rngDuringResolve === 0, 'n=' + data.rngDuringResolve);
 
