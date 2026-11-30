@@ -7698,12 +7698,43 @@
      ⚠ 記録が 0 種でも最初から出す (新規プレイヤーが図鑑の存在に気づけるように)。空で開いても
         renderBestiaryPanel() が「まだ魔物と戦っていない」と案内する。#rosterEntry / #promisesBadge と
         同じく常設 = 上の #chronicleShelf の有無だけで 186px/242px に段が決まる (記録数では動かさない)。 */
+  /* ★[テストプレイ修正 2026-11-30 項目5 第3報] 図鑑を**初めて**開いた直後、各行の姿が数秒
+       「空の四角」に見える件の正体 = 姿スプライト (敵シート PNG) が未キャッシュで、パネルを
+       開いてから初めてダウンロードされるため。姿は CSS の background-image:url(...) で描くので、
+       読み込みが終わるまで背景が透明 = 空の四角のまま → 全シート揃うのに体感 ~5 秒。2 回目以降は
+       ブラウザキャッシュに乗っていて即描ける。⇒ **開くより前に**、記録済みの por.sprite を裏で
+       先読みしてキャッシュを温めておく (= 初回でも開いた瞬間に描ける)。
+       ⚠ idle 時に走らせ、ページ初期描画のクリティカルパスを食わない。重複 url は 1 回だけ。
+       ⚠ net 量は増えない (パネルを開けば結局同じシートを落とす = ダウンロード時刻を前倒しするだけ)。
+       ⛔ 当たり判定・戦闘には一切関与しない (見た目の先読みだけ)。?bestiary=0 では initBestiaryEntry
+          が DOM ごと remove して return するので、ここへは来ない = 先読みも走らない。 */
+  let bestiarySpritesPreloaded = false;
+  function preloadBestiarySprites() {
+    if (bestiarySpritesPreloaded) return;
+    bestiarySpritesPreloaded = true;
+    const run = function () {
+      try {
+        const list = window.DFBestiary ? DFBestiary.all() : [];
+        const seen = Object.create(null);
+        list.forEach(function (m) {
+          const src = m && m.por && m.por.sprite;
+          if (!src || seen[src]) return;
+          seen[src] = 1;
+          const im = new Image();   // 読み込み完了を待つ必要はない (キャッシュに乗ればよい)
+          im.src = src;             // パネルと同じ url 文字列 = 背景画像が同じキャッシュを引く
+        });
+      } catch (e) { /* 先読みは最善努力 — 失敗してもパネル自身が従来どおり落とす */ }
+    };
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 2500 });
+    else setTimeout(run, 450);
+  }
   (function initBestiaryEntry() {
     const btn = document.getElementById("bestiaryShelf");
     if (!btn) return;
     if (!bestiaryOnTv()) { btn.remove(); return; }
     btn.classList.add("show");
     chronicleBindTap(btn, () => openBestiary());
+    preloadBestiarySprites();   // ★項目5 第3報: 初回オープンのラグ対策 (姿スプライトを裏で先読み)
   })();
   /* 読み取り窓 (検証ドライバ用)。⛔ 第二の実装を置かない (全部上の本番関数を呼ぶ)。 */
   window.__bestiary = {
