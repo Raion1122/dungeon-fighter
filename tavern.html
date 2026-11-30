@@ -3381,6 +3381,20 @@
     })();
     document.body.classList.toggle("tavernMapOn", window.__tavernMapOn);
 
+    /* ══ 酒場の掲示板の撤退スイッチ ?questboard=1 (開発会議 2026-11-30 掲示板撤去) ═══════
+       銀の鹿亭の掲示板 (#questBoard =「✨ 依頼を引く」ランダム自動生成パネル) は撤去した。
+       依頼の受注は卓の札 (#81 盤面の席) + ワールドマップへ一本化する。
+       ⭐ QuestGen 生成エンジンは**撤去しない** — 闇市ポドルプラザ (rollPlazaQuests) が
+         使い続けるので、index.html の generatedScenario 読み取りも温存する。
+       ⚠ 既定 = 撤去 (フラグ無し)。?questboard=1 のときだけ旧掲示板を復活させる
+         (dev / 実機の様子見・切り戻し用)。クエリはページ遷移をまたがない
+         (?tavernmap=0 と同型 = 酒場 1 画面だけの dev 用途)。
+       ⛔ DOM は remove する (display:none で残さない) = elementFromPoint / insets() の帯が濁らない。
+         撤去の実行は setupQuestBoard() 冒頭の 1 か所 (#questBoard がまだ無いここでは判定だけ)。 */
+    window.__questBoardOn = (function () {
+      try { return new URLSearchParams(location.search).get("questboard") === "1"; } catch (e) { return false; }
+    })();
+
     /* ══ 撤退スイッチ ?npc=0 (実装依頼書 #41 §7) ═══════════════════════════════
        ⚠⚠ **判定はここ 1 か所だけ。** ?tavernmap=0 と同じ位置 (描画より前) で姿を決める。
        ⛔ #npcLayer を display:none で残さない = **DOM に 1 枚も作らない**。残すと
@@ -3875,7 +3889,9 @@
       })();
     </script>
 
-    <!-- 酒場の掲示板: クエスト自動生成 (左下) -->
+    <!-- 酒場の掲示板: クエスト自動生成 (左下)
+         ★[開発会議 2026-11-30 掲示板撤去] 既定では setupQuestBoard() が DOM ごと remove する。
+            受注は卓の札 (#81 盤面) + ワールドマップへ一本化。?questboard=1 で復活 (dev/切り戻し用)。 -->
     <div id="questBoard">
       <div class="questBoardHeader">📋 酒場の掲示板</div>
       <button type="button" id="btnDrawQuest" class="questBoardBtn">✨ 依頼を引く</button>
@@ -12701,7 +12717,17 @@
   })();
 
   // ── 酒場の掲示板: クエスト自動生成 (ティアの幅つき 3 件提示 → 選択 → 出発) ──
+  //   ★[開発会議 2026-11-30 掲示板撤去] 既定ではこの掲示板ごと DOM から撤去する。
+  //     受注は卓の札 (#81 盤面) + ワールドマップへ一本化。撤退 ?questboard=1 でだけ復活して従来どおり配線する。
+  //     ⛔ QuestGen / FAMILIES / rollPlazaQuests は消さない — 闇市ポドルプラザの依頼が使い続ける。
   (function setupQuestBoard() {
+    if (!window.__questBoardOn) {
+      /* 撤去: #questBoard を DOM ごと remove (insets() は qb=null 側で帯 0・elementFromPoint も濁らない)。
+         配線 (draw / depart / Esc) もここで打ち切る = 導線ごと外す。 */
+      const removed = document.getElementById("questBoard");
+      if (removed) removed.remove();
+      return;
+    }
     const drawBtn   = document.getElementById("btnDrawQuest");
     const redrawBtn = document.getElementById("btnQuestRedraw");
     const departBtn = document.getElementById("btnQuestDepart");
