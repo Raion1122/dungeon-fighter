@@ -3945,6 +3945,10 @@
      *   ⛔ 竜の巣 (dragon-lair) はフル・エピローグ EPILOGUE_PARAGRAPHS が担うので出さない (最終回の別格を温存)。
      *   撤退 ?clearnarr=0 = この締めナレーションを一切出さない (ボス撃破の断末魔・汎用クリア演出は従来どおり)。 */
     const CLEAR_NARR_ON = new URLSearchParams(window.location.search).get("clearnarr") !== "0";
+    /* ★[Phase3 2026-12-01] クリア締めナレの「音声だけ」を止める撤退口。字幕 (羊皮紙バナー) は従来どおり出し、
+     *   VOICEVOX の朗読だけ鳴らさない。既存の ?clearnarr=0 (字幕ごと撤退)・⚙ のミュート/ボイス音量=0 とは別口の、
+     *   声単体のスイッチ。音声は GameAudio の buses.voice を通り、BGM (buses.bgm / mp3 優先層) とは別系統なので競合しない。 */
+    const CLEAR_VOICE_ON = new URLSearchParams(window.location.search).get("clearvoice") !== "0";
     /* ★[#90] 罠の数は宣言どおり (隊商護衛の宣言 0 を 3 へ化けさせない。街道の襲撃の実物は 1 部屋で元から 0)。依頼書 2026-10-12_declared-traps.md。
      *   化けていたのは 2 段 = 生成クエストの組み立て (_genScenario.trapCount || 3) と spawnTraps (trapCount || 3)。
      *   撤退 ?trapdecl=0 = 従来どおり 0 を 3 として扱う。 */
@@ -17555,18 +17559,40 @@
       }
       return text || null;
     }
+    /* ★[Phase3 2026-12-01] クリア締めナレの音声 (voiceId) を解決する。会議 §Phase3 の定義どおり:
+     *   - 固有文を持つ舞台 → 固有 voiceId "nar_clear_<sid>" (台本は voicevox-pipeline/data/script.json に同 id で mirror)
+     *   - 固有文の無い舞台 (kobold-warren・生成クエスト) → 眠っている汎用の既存 mp3 "nar_quest_complete" で受ける
+     *   - 締めナレを出さない舞台 (dragon-lair / road-ambush / 防衛戦) → 声も無し (= テキスト解決が null を返すことに門を委ねる)
+     *   ⛔ Math.random は引かない (resolveClearNarrationText も .find で引かない)。#108 宝箱の乱数列を 1 ビットも動かさない。
+     *   ⭐ mp3 と manifest 索引が未生成のうちは GameAudio.playVoice が no-op = 字幕のみ (pharaxus/sahuagin と同じ先例)。 */
+    function resolveClearNarrationVoiceId(sid, scen) {
+      if (!resolveClearNarrationText(sid, scen)) return null;       // 締めナレを出さない舞台は声も無い
+      if (scen && scen.clearNarration) return "nar_clear_" + sid;   // 固有文は固有 voiceId
+      return "nar_quest_complete";                                  // 汎用フォールバックの既存 mp3
+    }
     function fireClearNarration() {
       if (!CLEAR_NARR_ON) return;                        // 撤退 ?clearnarr=0
       if (typeof showDMMessage !== "function") return;
       const text = resolveClearNarrationText(scenarioId, currentScenario);
       if (!text) return;
       // 読めるテンポの滞在時間 (文字数ベース・4.2〜7.0 秒)。⛔ Math.random は引かない。
-      const ms = Math.max(4200, Math.min(7000, String(text).length * 60 + 1500));
-      showDMMessage(text, ms);
+      let ms = Math.max(4200, Math.min(7000, String(text).length * 60 + 1500));
+      /* ★[Phase3] 音声 (voiceId) を showDMMessage へ渡す。?clearvoice=0 で声だけ止める (字幕は従来どおり出る)。
+       *   音声があれば その尺まで字幕を残す (boss_defeat の narrate() と同じ作法)。音声が未生成/ミュート/ペン語り
+       *   (?penvoice 既定) のときは getVoiceDuration が 0 を返し ms は据え置き = 従来とまったく同じ見え方。 */
+      const voiceId = CLEAR_VOICE_ON ? resolveClearNarrationVoiceId(scenarioId, currentScenario) : null;
+      if (!window.__autoplay && voiceId && window.GameAudio && GameAudio.getVoiceDuration) {
+        const sec = GameAudio.getVoiceDuration(voiceId);
+        if (sec > 0) ms = Math.max(ms, Math.round(sec * 1000) + 600);   // 音声尺 + 余韻
+      }
+      showDMMessage(text, ms, voiceId);
     }
-    // ヘッドレス検証用: 締めナレの解決ロジックをクロージャ外へ公開 (verify_clear_narration)
-    window.__clearNarr = { on: CLEAR_NARR_ON, resolve: resolveClearNarrationText, fire: fireClearNarration,
-      byId: (sid) => resolveClearNarrationText(sid, (typeof SCENARIOS !== "undefined" ? SCENARIOS[sid] : null)) };
+    // ヘッドレス検証用: 締めナレの解決ロジックをクロージャ外へ公開 (verify_clear_narration / verify_clear_voice)
+    window.__clearNarr = { on: CLEAR_NARR_ON, voiceOn: CLEAR_VOICE_ON,
+      resolve: resolveClearNarrationText, fire: fireClearNarration,
+      byId: (sid) => resolveClearNarrationText(sid, (typeof SCENARIOS !== "undefined" ? SCENARIOS[sid] : null)),
+      voiceId: resolveClearNarrationVoiceId,
+      voiceById: (sid) => resolveClearNarrationVoiceId(sid, (typeof SCENARIOS !== "undefined" ? SCENARIOS[sid] : null)) };
 
     let currentPhase = "explore";
     // 中ボス (隠し要素ミニボス) 判定: faction="beast"(残影の獣/石ゴーレム/動く鎧) + isHydra + isNpcSpirit(敵対カエルム)

@@ -92,6 +92,27 @@ py voicevox-pipeline/scripts/generate.py --only nar_boss_defeat_pharaxus
 - **台本が固まってから音声をまとめてコミット**(mp3 はバイナリ差分が効かず、再生成のたびに履歴が膨らむため)
 - 容量目安: 1 本 20〜60KB、27 本でも合計数 MB 未満。Pages(推奨 1GB)に十分余裕
 
+## クリア締めナレの音声 (Phase3・`nar_clear_<sid>`)
+ダンジョン制覇時の DM 締めナレーション (index.html の `SCENARIOS[sid].clearNarration`・固有 15 本) を
+`event` カテゴリの `nar_clear_<sid>` として台本に持つ。本文は **index.html を唯一の正**として
+写経せず mirror する:
+
+```bash
+# 1. index.html の clearNarration を script.json へ写す (冪等・差分確認は --check)
+py tools/mirror_clear_narration_voice.py
+py tools/mirror_clear_narration_voice.py --check    # CI: 差分があれば exit 1
+
+# 2. VOICEVOX ENGINE 起動後、event カテゴリ (= nar_clear_* を含む) を生成
+py voicevox-pipeline/scripts/generate.py --category event
+#   または 1 本だけ:  --only nar_clear_goblin-mine
+```
+
+- 話者は `dungeon_master` (84=しっとり。`boss_defeat` / `quest_complete` と同じ地の文トーン)。
+- 固有文の無い舞台 (kobold-warren・生成クエスト) は既存の汎用 `nar_quest_complete` で受ける (mp3 生成済)。
+- ⭐ **mp3 と manifest 索引が未生成のうちは字幕のみ** で正常動作 (`GameAudio.playVoice` が no-op。
+  pharaxus / sahuagin と同じ先例)。朗読は `?penvoice=0` (朗読モード) + ⚙ ボイス音量で鳴る。
+  声だけ止めるスイッチは `?clearvoice=0`。配線の受入は `node tools/verify_clear_voice.js`。
+
 ## クレジット(必須)
 - **VOICEVOX:青山龍星** … 詳細と規約確認 TODO は [`CREDITS.md`](CREDITS.md) 参照。
   クレジット画面に表示すること。
