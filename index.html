@@ -8847,7 +8847,22 @@
         maxCamX = Math.max(minCamX, Math.min(hiX, maxCamX));
         let loY = MAP_USED.r0 * TILE_SIZE;
         let hiY = (MAP_USED.r1 + 1) * TILE_SIZE - usableH;
-        if (hiY < loY) { const m = (loY + hiY) / 2; loY = m; hiY = m; }
+        if (hiY < loY) {
+          const m = (loY + hiY) / 2; loY = m; hiY = m;   // 使用域が画面より低い = 中央寄せ (cover/黒帯対策は不変)
+        } else {
+          /* [北端の息継ぎ] 等倍 (camZ=1) の縦長マップ (スクロールする) では上端クランプ loY を少し下げ、
+           *   主人公と北端行が画面の最上端にベタ付き (northEdgeScreenY=0) して見切れるのを防ぐ。
+           *   南端が下部 HUD に、西端が左メニューに接して「縁の余白」を持つのと同じ息継ぎを北端にも与える
+           *   (スマホのノッチ/セーフエリアに北端が潜り込む問題も同時に外す)。
+           * ⚠ hiY (= 南端の下限) は一切動かさない → 南端の黒帯対策は不変。
+           * ⚠⚠ camZ>=1 に限る = 卓上大部屋のズームアウト (P7・camZ<1) では効かせない。ズーム時は
+           *   「絵が描画域を覆う」が至上 (黒帯ゼロ) で、cover が縦に溢れてスクロールする局面で余白を
+           *   足すと絵の上端より上をカメラが映して黒帯が出る (driver_grid_p7 (8g) が実測で赤になった)。
+           *   ズーム時は部屋がほぼ全部映るので北端がベタ付きで潰れる問題もそもそも起きない。
+           * ⚠ window.__northMarginOff は検証/撤退シーム (有無を同一状態で比べる)。本番は常に undefined で有効。 */
+          const NORTH_EDGE_MARGIN = 72;   // 北端に与える上端の息継ぎ (画面px)。ノッチ(≈47px)を越え主人公に頭上の余白を残す
+          if (!window.__northMarginOff && camZ >= 1) loY = Math.max(0, loY - zPX(NORTH_EDGE_MARGIN));
+        }
         minCamY = Math.max(minCamY, Math.min(loY, maxCamY));
         maxCamY = Math.max(minCamY, Math.min(hiY, maxCamY));
       }
