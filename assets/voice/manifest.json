@@ -550,5 +550,125 @@
     "speaker": 86,
     "durationSec": 4.459,
     "hash": "9d567b7447d7f0e1"
+  },
+  "nar_clear_goblin-mine": {
+    "category": "event",
+    "file": "event/nar_clear_goblin-mine.mp3",
+    "text": "暴君グリクスは倒れ、廃坑に巣食った緑の影は散った。坑道の奥から流れ込む風が、久しく絶えていた坑夫たちの声を運んでくるようだ。——だが、烏合の群れであったはずのゴブリンどもを、誰が束ねていたのか。その問いだけが、暗がりに置き去りにされた。",
+    "speaker": 84,
+    "durationSec": 19.52,
+    "hash": "7d50085dd6296d5c"
+  },
+  "nar_clear_bandits-forest": {
+    "category": "event",
+    "file": "event/nar_clear_bandits-forest.mp3",
+    "text": "盗賊頭スカーは斃れ、森の根城を縛っていた恐怖は解けた。梢のあいだを抜ける風だけが、散り散りになった者たちの足音を消してゆく。——だが、奪い取った指令書に捺された紋章。この烏合の盗賊どもに、炎の封蝋で命を下していた者がいる。",
+    "speaker": 84,
+    "durationSec": 18.667,
+    "hash": "4361f972a4c298b6"
+  },
+  "nar_clear_lizard-swamp": {
+    "category": "event",
+    "file": "event/nar_clear_lizard-swamp.mp3",
+    "text": "リザードマンの族長は沼に沈み、祭壇に捧げられた血の儀は断たれた。濁った水面は、ゆるやかに元の静けさを取り戻してゆく。——されど族長が末期に呼んだ『炎の御方』。その名の主は、まだどこか遠くで、眠りについたままだ。",
+    "speaker": 84,
+    "durationSec": 17.216,
+    "hash": "e62736a7b49560b0"
+  },
+  "nar_clear_orc-fort": {
+    "category": "event",
+    "file": "event/nar_clear_orc-fort.mp3",
+    "text": "将軍ガロックは膝を折り、砦に掲げられていた炎の軍旗は焼け落ちた。古き王国の石壁は、ようやく侵略者の影から解き放たれる。——されど奴が最期に呼んだ『炎の御方』。その名の主は、まだ山の向こうで眠りについてはいない。",
+    "speaker": 84,
+    "durationSec": 17.312,
+    "hash": "ddb02691ec354694"
+  },
+  "nar_clear_undead-temple": {
+    "category": "event",
+    "file": "event/nar_clear_undead-temple.mp3",
+    "text": "召喚の儀は断たれ、リッチの骸は塵へと還った。神殿を満たしていた死の気配は、ひとまず鎮まったかに見える。——だが、不死者の王が、真に滅びることはない。砕けた杖の下で、冷たい燐光がひとつ、まだ静かに揺れていた。遠からぬ日、それはまた蠢き出すのだろう。",
+    "speaker": 84,
+    "durationSec": 21.12,
+    "hash": "6914858f9c52b45a"
+  },
+  "nar_clear_tower-mother": {
+    "category": "event",
+    "file": "event/nar_clear_tower-mother.mp3",
+    "text": "屋上に居着いたワイバーンは叩き落とされ、見張りの塔を覆っていた翼の影は晴れた。石段を下りる老婆の足取りは重いが、その目は久しく忘れていた町の灯をまっすぐに見ている。——だが、彼女がこの塔に独り留まり続けた本当のわけを、まだ誰も尋ねてはいない。",
+    "speaker": 84,
+    "durationSec": 18.976,
+    "hash": "d40caf548ff6509f"
+  },
+  "nar_clear_lost-cargo": {
+    "category": "event",
+    "file": "event/nar_clear_lost-cargo.mp3",
+    "text": "疫病の司祭は斃れ、倉庫の床下に隠されていた祠は暴かれた。消えた積み荷は見つかり、港に広がりかけていた腐臭も、潮風にまぎれてようやく薄れてゆく。——されど、司祭が祀っていた病そのものが、本当にただ一人の狂信から生まれたものなのかは、誰にも分からぬままだ。",
+    "speaker": 84,
+    "durationSec": 20.533,
+    "hash": "46df45971b9b831d"
+  },
+  "nar_clear_silent-tomb": {
+    "category": "event",
+    "file": "event/nar_clear_silent-tomb.mp3",
+    "text": "眠りから覚めた墓の主は再び塵へと沈み、沈黙の墓所にふさわしい静けさが戻った。湖の小島を渡る風だけが、玄室に満ちていた古い呪いの残り香を少しずつ運び去ってゆく。——古の魔法使いの眠りを破ったのが、欲深い墓荒らしであったのか、それとも別の誰かであったのか。それだけが暗がりに残された。",
+    "speaker": 84,
+    "durationSec": 22.837,
+    "hash": "67070473eabd9877"
+  },
+  "nar_clear_witch-hut": {
+    "category": "event",
+    "file": "event/nar_clear_witch-hut.mp3",
+    "text": "霧の魔女は討たれ、森の小屋を縛っていた呪いは解けた。囚われていた子らは手を取り合い、ようやく霧の晴れた森の道を駆けて帰ってゆく。——もっとも、魔女が最期に囁いた取り引きの言葉は、耳にした者の胸の奥で、小さな棘となって残り続けるだろう。",
+    "speaker": 84,
+    "durationSec": 17.856,
+    "hash": "7dc2cb9e63b23cb6"
+  },
+  "nar_clear_frost-hold": {
+    "category": "event",
+    "file": "event/nar_clear_frost-hold.mp3",
+    "text": "霜の巨人は雪の中へ崩れ落ち、峠を塞いでいた氷の砦の門はこじ開けられた。凍てつく風は相変わらず吹きすさぶが、その道はもう、旅人と隊商のために開かれている。——巨人が砦の奥に積み上げていた戦利品の山。それが誰の隊列から奪われたものかは、雪に埋もれて語られぬままだ。",
+    "speaker": 84,
+    "durationSec": 21.259,
+    "hash": "cbb3103c547f0bb1"
+  },
+  "nar_clear_arcane-tower": {
+    "category": "event",
+    "file": "event/nar_clear_arcane-tower.mp3",
+    "text": "塔の主が禁術で遺した守護者は、胸の術核を砕かれ、積み上げた魔道書もろとも瓦礫へと崩れ落ちた。永く澱んでいた塔の魔力が散り、崩れた石壁の隙間から、久しぶりの外の光が差し込んでいる。——不死を求めて道を踏み外した塔の主は、とうに塵へ還り、後に遺ったのは、主なき番人だけだった。",
+    "speaker": 84,
+    "durationSec": 22.4,
+    "hash": "483df48e5cc3ca2f"
+  },
+  "nar_clear_raider-camp": {
+    "category": "event",
+    "file": "event/nar_clear_raider-camp.mp3",
+    "text": "略奪した鎧を纏った頭目は打ち倒され、丘の物見櫓にはためいていた襲撃者の旗は引き裂かれた。街道にはまた、荷馬車の車輪の音が戻ってくるだろう。——もっとも、頭目が身につけていた鎧は、野盗の手に渡るはずのない上等な品だった。それがどこの戦列から剥ぎ取られたものかは、知れぬままだ。",
+    "speaker": 84,
+    "durationSec": 21.6,
+    "hash": "db28570d01ecca65"
+  },
+  "nar_clear_sea-wreck": {
+    "category": "event",
+    "file": "event/nar_clear_sea-wreck.mp3",
+    "text": "鱗の群れを束ねていた長は銛を取り落とし、海蝕洞に満ちていた潮鳴りの奥の気配は遠ざかった。引いてゆく波が、難破船の甲板に残された骨を、ゆっくりと洗ってゆく。——だが、深みに魚人の国があるという船乗りの噂が、たった一匹の長で潰えるとは、古い水夫の誰も思ってはいない。",
+    "speaker": 84,
+    "durationSec": 22.485,
+    "hash": "5e126293ac845bd1"
+  },
+  "nar_clear_misty-manor": {
+    "category": "event",
+    "file": "event/nar_clear_misty-manor.mp3",
+    "text": "舞踏の間に縛られていた亡霊は、ようやく縛めを解かれ、霧の中へと薄れて消えた。水に沈んだ広間には、もう恨みの冷気も、途切れた舞曲の残響も漂っていない。——この湖底の館で、いったい何があったのか。その問いだけが、静かな水面の下に沈んだままだ。",
+    "speaker": 84,
+    "durationSec": 19.573,
+    "hash": "95f56a6a1de7ace3"
+  },
+  "nar_clear_desert-tomb": {
+    "category": "event",
+    "file": "event/nar_clear_desert-tomb.mp3",
+    "text": "砂塗れの墓守は曲刀を取り落とし、最奥の埋葬室を縛っていた古い封印は役目を終えた。地上へ吹き抜ける風が、幾千年ぶりに墓道の澱んだ空気を入れ替えてゆく。——だが、ここに封じられていたのが王の亡骸であったのか、墓守が守り続けた別の『何か』であったのかは、崩れた碑文の下に眠ったままだ。",
+    "speaker": 84,
+    "durationSec": 24.139,
+    "hash": "7b6950d1b3f763ba"
   }
 }
