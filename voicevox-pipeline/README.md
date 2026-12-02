@@ -12,8 +12,15 @@ VOICEVOX で**事前生成**し、ゲームが再生する mp3 + manifest を `a
 ## 前提
 - **VOICEVOX ENGINE** をローカル起動(既定 `http://127.0.0.1:50021`)
   - 入手: https://voicevox.hiroshiba.jp/ (アプリ同梱、または ENGINE 単体)
+  - ✅ **この PC には導入済**(winget `HiroshibaKazuyuki.VOICEVOX.CPU` 0.25.2)。
+    ENGINE 本体 = `%LOCALAPPDATA%\Microsoft\WinGet\Packages\HiroshibaKazuyuki.VOICEVOX.CPU_*\VOICEVOX\vv-engine\run.exe`。
+    GUI を開かずとも `run.exe --host 127.0.0.1 --port 50021` で ENGINE だけ起動できる
+    (`curl http://127.0.0.1:50021/version` が `"0.25.2"` を返せば OK)。
+    ⭐ 設置先が分からなくなったら `winget list | grep -i voicevox` → Uninstall レジストリの
+    `InstallLocation` で特定する(`find`/`ls` だけで「無い」と判断しない)。
 - **Python 3.10+** … `pip install requests`(他は標準ライブラリ)
-- **ffmpeg / ffprobe** … mp3/ogg 変換と長さ取得に必須。**⚠ 現状この PC には未インストール**。
+- **ffmpeg / ffprobe** … mp3/ogg 変換と長さ取得に必須。✅ **この PC には導入済**
+  (winget `Gyan.FFmpeg` 8.1.1)。PATH に無ければ上記 WinGet パッケージの `bin/` を一時的に通す。
   - 導入例(Windows): `winget install Gyan.FFmpeg` 等で入れて PATH を通す
   - ※ iOS Safari は ogg を再生できないため **mp3 を既定**とする。**wav は配信しない**。
 
