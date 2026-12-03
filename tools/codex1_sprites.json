@@ -198,6 +198,14 @@
       "note": "街道の野営地 (raider-camp) の固有ボス、盗賊団の頭目「鉄面のガルド」(2026-11-30 新設・会議 dev-meetings/2026-11-30_board-removal-unique-bosses.md 提案2)。汎用 banditHeavy 流用を解消し野営地専用に描き下ろし = 鉄仮面 + 寄せ集めの重鎧 + 両手戦鎚の生身の大男。codex1 (dnd-monster-sprites) 描き下ろし (依頼文 codex1/requests/2026-11-30_raider-captain.md)。既存の banditHeavy(普通体格の雑兵)/scar(二刀流の軽装)/garrock(緑肌オーク) とシルエットが被らないことを QA シート (raider-captain-qa.png) で確認。第3陣テンプレ (walk と attack が同一の -aligned ディレクトリ) なので glob で分離。セル 96。新設なので --match-current の対象は無い。index.html ENEMY_TYPES.raiderCaptain は sheetW/H 576/480・frameW/H 96・cols 6・displaySize 110。"
     },
     {
+      "key": "salamander", "out": "assets/salamander_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.66, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "salamander/salamander-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "salamander/salamander-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "火口の社／溶岩の鍛冶 (crater-shrine) のボス、サラマンダー (2026-12-04 新設・会議 dev-meetings/2026-12-04_next-scenario-fire-ice.md 本命・C-1 の作法 = 主役 1 体だけシルエットから新規)。codex1 (dnd-monster-sprites) 描き下ろし (依頼文 codex1/requests/2026-12-04_salamander-boss.md)。上半身は筋骨の人型・腰から下は一本の大蛇の尾・片手に赤熱の槍・炎色の鱗に溶岩の裂け目。既存の lizardWarrior/sahuagin(二足の魚人・トカゲ人)/pharaxus/hydra(竜・多頭) とシルエットが被らないことを codex 側 QA で確認 (脚のない一本尾で明確に識別)。第3陣テンプレ (walk と attack が同一の -aligned ディレクトリ) なので glob で分離。セル 96 は手下 (kobold) と同じ物差し。新設なので --match-current の対象は無い。index.html ENEMY_TYPES.salamander は sheetW/H 576/480・frameW/H 96・cols 6・displaySize 130 (tombWarden より一回り大きい炎蛇の帯)。bodyRatioX/Y は未設定 (displaySize < 176 の既定導出で壁に収まる)。"
+    },
+    {
       "key": "lizardHunter", "out": "assets/lizardHunter_anim.png", "format": "enemy",
       "cell": 96, "cols": 6, "char_ratio": 0.86, "scale_from": "both", "center": "feet",
       "walk_dir": "lizardman-archer/lizardman-archer-walk-right-6",

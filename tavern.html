@@ -4507,6 +4507,37 @@
       locked: true,
       unlockAfter: "orc-fort",
     },
+    /* ★[2026-12-04] 火口の社／溶岩の鍛冶 — サラマンダー (本筋外・独立依頼・火山の縮小版・2 ノード・新バイオーム)。
+       会議 dev-meetings/2026-12-04_next-scenario-fire-ice.md 本命 (候補③「火山」読み・時間制限なし + 候補⑤「罠の間」を n0 へ統合)。
+       ⚠ MAP (room_crater-shrine_*_map.jpg) と主役のサラマンダー (salamander_anim.png) は codex1 へ発注。
+       ⚠ ワールドマップには札を出さない (SITES 不在) = 受注後は index.html へ直行 (world-map.js / world.html は触らない)。
+       ⚠ id は index.html の SCENARIOS と同じ。
+       ⭐ D-1: recommendedLevel を置けば「推奨 Lv7 ・ 4人」が卓札/依頼ダイアログ/出発準備に自動表示される
+         (questLevelNumOf / questPartyNumOf が内部値を読む)。人数は既定 4 人 (hero + 3)。 */
+    {
+      id: "crater-shrine",
+      place: "火口の社",   /* ⚠ id の直後に置く (検証ドライバが id → place の並びで配信バイトを読む) */
+      side: true,
+      /* ★place と同語だと依頼ダイアログが地名重複する (openDialog の #dialogPlace = `依頼: ${place} — ${title}`)。
+         place=場所 / title=依頼名 に分ける。文面は index.html の SCENARIOS["crater-shrine"].title の副題に合わせる。 */
+      title: "溶岩の鍛冶の主",
+      difficulty: "★★★★",
+      recommendedLevel: 7,         /* 砦 6 の後の火山の寄り道・arcane-tower Lv7 と同帯。⚠ 強さの実測で直してよい */
+      reward: "火に鍛えられた業物",
+      client: { name: "炉守りの鍛冶師ドルガン", role: "火の鉱脈を追うドワーフの鍛冶師", type: "dwarf" },
+      dialog:
+        "「火を噴くあの山の中腹に、古の匠が炉を据えた『溶岩の鍛冶坑』があるという。わしはその火で、二度と鈍らぬ業物を打ちたいのだ。" +
+        "だが近ごろ、坑に火の精が棲みついた——『サラマンダー』と、古い鍛冶歌は歌っておる。溶岩の槍を振るう炎蛇の精よ。" +
+        "どうか溶岩の罠回廊を抜け、火口の社の最奥であやつを鎮めてくれ。坑の火が、また匠のものに戻るように」",
+      /* ★依頼ダイアログ / 出発準備の「敵情報」を実スポーン (index.html buildCraterShrineRun) に合わせる。
+         コボルド (既存流用の脇役=竜鱗の眷属) + サラマンダー (salamander・C-1 新規ボス)。 */
+      enemies: [
+        { name: "コボルド", boss: false },
+        { name: "サラマンダー", boss: true },
+      ],
+      locked: true,
+      unlockAfter: "orc-fort",
+    },
   ];
   /* ══ 撤退スイッチ ?tower=0 (実装依頼書 #82 §7) ═════════════════════════════
      ⭐ このページだけで読む (world.html も自分で読む = ?heromark=0 と同じ「ページ単位で独立」)。
@@ -4624,6 +4655,16 @@
     try { off = new URLSearchParams(location.search).get("deserttomb") === "0"; } catch (e) { off = false; }
     if (!off) return;
     for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "desert-tomb") scenarios.splice(i, 1);
+  })();
+  /* ══ 撤退スイッチ ?crater=0 (火口の社／溶岩の鍛冶・2026-12-04) ═════════════════════════════
+     ⭐ ?tower=0 〜 ?deserttomb=0 と同じ「ページ単位で独立」。⛔ sessionStorage へ写さない。
+     配列から crater-shrine を外すだけ。⚠ ワールドマップには札を出していない (SITES 不在) ので
+     retire の呼び出しは無い (world.html / js/world-map.js は一切触らない)。 */
+  (function () {
+    var off = false;
+    try { off = new URLSearchParams(location.search).get("crater") === "0"; } catch (e) { off = false; }
+    if (!off) return;
+    for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "crater-shrine") scenarios.splice(i, 1);
   })();
   /* ★[#82] 本筋 6 本 (side を除いた scenarios)。1 枚絵 (renderTables の既定) と奥の間が使う。
      ⭐ 毎回 scenarios から引く (別表を作らない = side を足し引きしても写しがズレない)。 */
@@ -7838,6 +7879,11 @@
        切り出して作った (真俯瞰の神殿内を 1140x330 の帯に焼いた)。値 true = 自分の scene_desert-tomb.png を読む。
        ⚠ 立ち絵 (CLIENT_ART) は未用意 = 肖像は出さず帯だけで成立。 */
     "desert-tomb":    true,
+    /* ★[2026-12-04] 火口の社／溶岩の鍛冶。背景も Codex 由来で作る方針に沿い、流用ではなく
+       **codex1 納品の n0 MAP (溶岩の罠回廊)** から受け取り側で風景帯 assets/scene_crater-shrine.png を
+       切り出して作る (真俯瞰の坑内を 1140x330 の帯に焼く)。値 true = 自分の scene_crater-shrine.png を読む。
+       ⚠ 立ち絵 (CLIENT_ART) は未用意 = 肖像は出さず帯だけで成立。 */
+    "crater-shrine":  true,
   };
   /* CLIENT_ART / SCENE_ART の値から読む立ち絵/風景の id を解決する。
      true → 自分の id / 文字列 → その流用元 id / 偽値 → null (立ち絵・風景を出さない)。 */
