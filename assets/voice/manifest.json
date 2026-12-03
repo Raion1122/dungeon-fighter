@@ -670,5 +670,13 @@
     "speaker": 84,
     "durationSec": 24.139,
     "hash": "7b6950d1b3f763ba"
+  },
+  "nar_clear_crater-shrine": {
+    "category": "event",
+    "file": "event/nar_clear_crater-shrine.mp3",
+    "text": "炎蛇の精サラマンダーは赤熱の槍を溶岩へ取り落とし、火口の社を灼いていた熱は、ゆるやかに鎮まってゆく。鍛冶坑の炉の火が、一つ、また一つと暗く沈んでゆく。——だが、溶岩の底から立ちのぼる気配は、まだ消えてはいない。この山の炎を統べる『炎の御方』。その名の主は、いまも遠く、山の奥深くで眠りについたままだ。",
+    "speaker": 84,
+    "durationSec": 26.272,
+    "hash": "ac2fddb79015ece7"
   }
 }

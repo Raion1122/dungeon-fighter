@@ -42,8 +42,9 @@ const PORT = parseInt(arg('port', '10735'), 10);
 
 const MAINLINE  = ['goblin-mine', 'bandits-forest', 'lizard-swamp', 'orc-fort', 'undead-temple'];
 const SIDEQUESTS = ['tower-mother', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold',
-                    'arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb'];
-const SPECIFIC = MAINLINE.concat(SIDEQUESTS);   // 固有 voiceId を持つ 15
+                    'arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb',
+                    'crater-shrine'];   // ★[2026-12-04] 火口の社 (固有クリアナレ + 音声 nar_clear_crater-shrine 追加)
+const SPECIFIC = MAINLINE.concat(SIDEQUESTS);   // 固有 voiceId を持つ 16
 const GEN_ID = 'generated-quest-xyz';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -216,7 +217,7 @@ async function openIndex(browser, qs, tag) {
 
     let specOk = 0;
     for (const sid of SPECIFIC) if (data.vid[sid] === 'nar_clear_' + sid) specOk++;
-    check('(1a) voiceById(固有15) が nar_clear_<sid> (15/15)', specOk === SPECIFIC.length, specOk + '/' + SPECIFIC.length);
+    check('(1a) voiceById(固有16) が nar_clear_<sid> (16/16)', specOk === SPECIFIC.length, specOk + '/' + SPECIFIC.length);
     check('(1b) voiceById(kobold-warren / 生成id) が汎用 nar_quest_complete',
       data.vid['kobold-warren'] === 'nar_quest_complete' && data.vid[GEN_ID] === 'nar_quest_complete',
       'kobold=' + data.vid['kobold-warren'] + ' gen=' + data.vid[GEN_ID]);
