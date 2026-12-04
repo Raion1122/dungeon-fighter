@@ -411,7 +411,7 @@ async function runSuite(browser, port, label) {
 
   check('0a', '★装置: scenarios が ' + SCENARIO_IDS.length + ' 件 / recruitCountOf が function / RECRUIT_MAX が数値 — 裸の識別子で読めた (これが無いと全 assert が空振りで永久緑)',
     meta.threw === '' && meta.seam.scenarios === 'object'
-    && meta.seam.mainCount === SCENARIO_IDS.length && meta.seam.scenarioCount === SCENARIO_IDS.length + 6   /* ★[#82] 本筋 6 + side 1 (塔の母) / ★[#103] + side 1 (コボルドの巣穴) / ★[#104] + side 1 (消えた積み荷) / ★[#105] + side 1 (沈黙の墓所) / ★[#106] + side 1 (魔女の小屋) / ★[#107] + side 1 (霜の巨人の砦) */
+    && meta.seam.mainCount === SCENARIO_IDS.length && meta.seam.scenarioCount === SCENARIO_IDS.length + 12   /* ★[#82] 本筋 6 + side 1 (塔の母) / ★[#103] + side 1 (コボルドの巣穴) / ★[#104] + side 1 (消えた積み荷) / ★[#105] + side 1 (沈黙の墓所) / ★[#106] + side 1 (魔女の小屋) / ★[#107] + side 1 (霜の巨人の砦) / ★[B 2026-11-27] + side 1 (崩れた魔術師の塔 arcane-tower) / ★[2026-11-27] + side 1 (街道の野営地 raider-camp) / ★[2026-11-28] + side 1 (近海の難破船 sea-wreck) / ★[候補② 2026-11-29] + side 1 (霧の湖畔の廃屋敷 misty-manor) / ★[候補① 2026-11-29] + side 1 (砂漠の忘れられた墳墓 desert-tomb) / ★[2026-12-04] + side 1 (火口の社 crater-shrine) = 本筋 6 + side 12 = 18 */
     && SCENARIO_IDS.every(id => (meta.seam.allIds || []).indexOf(id) >= 0)
     && meta.seam.recruitCountOf === 'function' && meta.seam.recruitCountLegacy === 'function'
     && meta.seam.isRecruitOn === 'function' && meta.seam.departToScenario === 'function'
