@@ -107,6 +107,14 @@ const SRD = {
      ⛔ mummy / greenHag と同じ方針 = 耐性はエンジンの体質表 (ENEMY_TRAITS) に書かない (SRD の耐性は伝承 LORE だけに残す)。
      眠りの免疫だけ undead:true 由来で効く (isUndeadEnemy が拾う) ので sleep: true のみ。el は持たせない。 */
   manorWraith:    { sleep: true },                                               // 湖底館の亡霊 (Undead・表に書かない)
+  /* ★[候補① 2026-11-29 / sweep 未了分を合流] 砂漠の忘れられた墳墓のボス「砂塗れの墓守」= 5e SRD Mummy 系のアンデッド。
+     ⛔ mummy / manorWraith と同じ方針 = SRD の体質 (火に弱い等) はエンジンの体質表 (ENEMY_TRAITS) に書かない (弱点は伝承 LORE / A2 だけに残す)。
+     眠りの免疫だけ undead:true 由来で効く (isUndeadEnemy が拾う = ページ sleep=true) ので sleep: true のみ。el は持たせない。 */
+  tombWarden:     { sleep: true },                                               // 砂塗れの墓守 (Undead・表に書かない)
+  /* ★[2026-12-04] 火口の社/溶岩の鍛冶のボス「サラマンダー」= 5e SRD Elemental (炎の精)。
+     ⛔ ENEMY_TRAITS には一切書かない (炎への耐性/弱点は伝承 LORE と A2 の語りだけ = index.html の方針)。
+     ⇒ アンデッド/構造体でないので眠りも免疫でない (ページ sleep=false)。既定の倍率 1・sleep=false がページと一致するため、この SRD 表には**あえて載せない**
+        (fire:0 等を書くとページ (倍率 1) と食い違って (0c) が赤になる)。 */
 };
 const ELEMENTS = ['fire', 'cold', 'lightning'];
 function srdMult(type, el) { const s = SRD[type]; return (s && s.el && Object.prototype.hasOwnProperty.call(s.el, el)) ? s.el[el] : 1; }

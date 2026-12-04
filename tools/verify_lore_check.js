@@ -130,6 +130,12 @@ DRV_SKILL.arcaneGuardian = 'arcana';
 /* ★[固有ボス 2026-11-30] 街道の野営地の固有ボス: 盗賊団の頭目「鉄面のガルド」= SRD の Bandit Captain 系の humanoid ⇒ 歴史 (bandit / scar と同じ)。
    ⛔ LORE_CR には載せない (独自の名前付きボス = scar と違い脅威度を出さない = arcaneGuardian / koboldChief と同じ扱い) ⇒ 下の DRV_NO_CR に入れる。 */
 DRV_SKILL.raiderCaptain = 'history';
+/* ★[候補① 2026-11-29 / sweep 未了分を合流] 砂漠の忘れられた墳墓のボス: 砂塗れの墓守 = SRD mummy.md の creature_type: Undead ⇒ 宗教
+   (既存の mummy / wraith と同じアンデッドの並び・脅威度を出す = 規則 ① mummy の CR 3)。 */
+DRV_SKILL.tombWarden = 'religion';
+/* ★[2026-12-04] 火口の社/溶岩の鍛冶のボス: サラマンダー = SRD salamander.md の creature_type: Elemental ⇒ 魔法学
+   (5e の Arcana = 元素/異形界とその住人・脅威度を出す = 規則 ① salamander の CR 5)。 */
+DRV_SKILL.salamander = 'arcana';
 const DRV_NATURE =['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf'];
 const DRV_ELEMENT = { 'fire-bolt': 'fire', 'fireball': 'fire', 'burning-hands': 'fire', 'lightning-bolt': 'lightning',
   'lightning-arrow': 'lightning', 'cone-of-cold': 'cold', 'ice-storm': 'cold' };
@@ -151,6 +157,8 @@ const DRV_SLUG = {
   frostGiant: 'frost-giant', winterWolf: 'winter-wolf',   /* ★[#107 2026-11-05] 規則 ① (frost-giant.md cr: 8.0 / winter-wolf.md cr: 3.0) */
   redDragonWyrmling: 'red-dragon-wyrmling',   /* ★[#111 2026-11-07] 規則 ① (red-dragon-wyrmling.md cr: 4.0) */
   manorWraith: 'wraith',                    /* ★[候補② 2026-11-29] 規則 ① (wraith.md cr: 5.0・既存の wraith と同じ元 = 湖底館の亡霊はボス補正 HP のみ) */
+  tombWarden: 'mummy',                      /* ★[候補① 2026-11-29 / sweep 未了分を合流] 規則 ① (mummy.md cr: 3.0・既存の mummy と同じ元 = 砂塗れの墓守はボス補正 HP のみ) */
+  salamander: 'salamander',                 /* ★[2026-12-04] 規則 ① (salamander.md cr: 5.0・火口の社のボス = ボス補正 HP のみ) */
 };
 /* ★[#82 2026-10-03] 本数の期待値 = 着手時 (#76) の数 + 塔の母のワイバーン 2 キー。⛔ 緩めない (≥ にしない)。
    ★[#103 2026-10-28] + コボルドの族長 koboldChief 1 キー (技能あり = history / 脅威度は出さない = 規則 ③)。
@@ -171,8 +179,11 @@ const DRV_SLUG = {
    ★[固有ボス 2026-11-30] + 秘術の守護者 arcaneGuardian 1 キー (技能あり = arcana / 脅威度を出さない = 独自ボスで LORE_CR 不掲載 = koboldChief と同じ)。
    数え直し (2026-11-30 のページの ENEMY_TYPES) = 66 キー (技能あり 54 / 対象外 12・cr 45 / 出さない 21)。
    ★[固有ボス 2026-11-30 その2] + 盗賊団の頭目「鉄面のガルド」raiderCaptain 1 キー (技能あり = history / 脅威度を出さない = 独自の名前付きボスで LORE_CR 不掲載)。
-   数え直し (2026-11-30 のページの ENEMY_TYPES) = 67 キー (技能あり 55 / 対象外 12・cr 45 / 出さない 22)。 */
-const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1 + 1, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1 + 1, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1, N_NOCR = 17 + 1 + 2 + 1 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) / ★[固有ボス 2026-11-30 その2] + 鉄面のガルド raiderCaptain (技能あり history・脅威度なし) */
+   数え直し (2026-11-30 のページの ENEMY_TYPES) = 67 キー (技能あり 55 / 対象外 12・cr 45 / 出さない 22)。
+   ★[候補① 2026-11-29 / sweep 未了分を合流] + 砂塗れの墓守 tombWarden 1 キー (技能あり = religion / 脅威度を出す = 規則 ① mummy.md の CR 3)。
+   ★[2026-12-04] + サラマンダー salamander 1 キー (技能あり = arcana / 脅威度を出す = 規則 ① salamander.md の CR 5)。
+   数え直し (2026-12-04 のページの ENEMY_TYPES) = 69 キー (技能あり 57 / 対象外 12・cr 47 / 出さない 22)。 */
+const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1 + 1 + 2, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 2, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1 + 2, N_NOCR = 17 + 1 + 2 + 1 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) / ★[固有ボス 2026-11-30 その2] + 鉄面のガルド raiderCaptain (技能あり history・脅威度なし) / ★[候補① 2026-11-29 + 2026-12-04] + 砂塗れの墓守 tombWarden (宗教・CR 3) + サラマンダー salamander (魔法学・CR 5) = 技能あり 2・脅威度 2 ⇒ 69 キー (技能あり 57 / 対象外 12・cr 47 / 出さない 22) */
 /* 規則 ③ = 表に載せない (脅威度を出さない) 18 キー (★[#103] koboldChief = SRD に族長は無い) */
 const DRV_NO_CR = ['goblinShaman', 'goblinBrute', 'goblinKing', 'goblinChariot', 'orcShaman', 'orcBerserker', 'garrock', 'banditMage',
   'lizardPriest', 'swampNovice', 'lizardChieftain', 'stoneLegionary', 'sovereignEye', 'shadowBeast', 'direBear', 'umber_hulk', 'caravanWagon',
