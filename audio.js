@@ -22,6 +22,11 @@
   var PEN_SAMPLE = (function () {
     try { return new URLSearchParams(global.location.search).get("pensample") !== "0"; } catch (e) { return true; }
   })();
+  // 2026-12-04 画面を離れ始めたら BGM を止める。?bgmleave=0 で従来 (次のページへ切り替わるまで鳴りっぱなし) へ戻す。
+  //   ⚠ ページ単位で独立 (sessionStorage へ写さない)。
+  var BGM_LEAVE_STOP = (function () {
+    try { return new URLSearchParams(global.location.search).get("bgmleave") !== "0"; } catch (e) { return true; }
+  })();
 
   function clamp(v, lo, hi) { v = +v; if (isNaN(v)) return lo; return v < lo ? lo : (v > hi ? hi : v); }
   function normalize(s) {
@@ -506,6 +511,7 @@
     setTimeout(function () { try { vs.gain.disconnect(); } catch (e) {} }, (f + 0.3) * 1000);
   }
   function playBgm(name) {
+    lastBgmRequest = name;                                    // このページが最後に頼んだ曲 (戻るで復元されたとき鳴らし直す)
     if (!ensureContext()) { pendingBgm = name; return; }
     if (!unlocked) { pendingBgm = name; return; }
     if (BGM_FILES[name]) { playBgmFile(name); return; }       // ファイルBGM(mp3)は別レイヤーへ (mp3 優先)
@@ -528,9 +534,37 @@
     }
   }
   function stopBgm() {
+    lastBgmRequest = null;                                    // 明示的に止めた曲は、戻るで復元されても鳴らし直さない
     stopBgmFile();                                            // ファイルBGM(mp3)も停止 (結果画面の stopBgm→jingle 経路を流用)
     if (bgmState.voice) stopVoice(bgmState.voice, 0.4);
     bgmState.voice = null; bgmState.name = null; bgmRunning = false; pendingTrack = null;
+  }
+
+  // ===== 画面を離れるときの BGM 停止 (2026-12-04) ============================
+  //   ページを移るとき、前のページの曲は「次のページへ切り替わる瞬間」まで鳴り続ける
+  //   (公開ページで読み込みが遅いと、移った先でも前の曲がしばらく聞こえる)。
+  //   ⇒ 離れ始めた時点 (beforeunload) と捨てられる時点 (pagehide。iOS Safari は beforeunload が不発) の
+  //     両方で、そのページの BGM を止める。
+  //   ⭐ 戻る/進むでページが丸ごと復元されたとき (pageshow.persisted) は、そのページの曲を鳴らし直す。
+  //   ⛔ Math.random は引かない。lastBgmRequest は消さない (= 復元時に鳴らし直す曲)。
+  var lastBgmRequest = null;
+  var leavingPage = false;
+  function stopBgmForLeave() {
+    leavingPage = true;
+    pendingBgm = null; pendingTrack = null;                   // 離れる途中で unlock() が走っても鳴らさない
+    if (bgmEl) { try { bgmEl.pause(); } catch (e) {} }        // currentTime は戻さない (復元時は続きから)
+    bgmFileId = null;
+    if (bgmState.voice) { stopVoice(bgmState.voice, 0.02); }
+    bgmState.voice = null; bgmState.name = null; bgmRunning = false;
+  }
+  if (BGM_LEAVE_STOP && global.addEventListener) {
+    global.addEventListener("beforeunload", stopBgmForLeave);
+    global.addEventListener("pagehide", stopBgmForLeave);
+    global.addEventListener("pageshow", function (ev) {
+      if (!leavingPage) return;                                // 初回表示 (persisted=false) では何もしない
+      leavingPage = false;
+      if (ev && ev.persisted && lastBgmRequest) playBgm(lastBgmRequest);
+    });
   }
 
   // ===== Section F2: ナレーション・ボイス (事前生成 mp3 の再生) ==============
@@ -960,6 +994,10 @@
     /* ファイルBGM(mp3) の登録表 (src が 404 でないかの検証用。表を写経せず実体から引く) */
     __bgmFiles: function () { var a = []; for (var k in BGM_FILES) a.push({ id: k, src: BGM_FILES[k].src, volume: BGM_FILES[k].volume, credit: BGM_FILES[k].credit }); return a; },
     __bgmFileIds: function () { var a = []; for (var k in BGM_FILES) a.push(k); return a; },
+    /* 2026-12-04 画面を離れるときの停止の検証用: 最後に頼まれた曲・離れ途中か・停止を直接呼ぶ口 */
+    __lastBgmRequest: function () { return lastBgmRequest; },
+    __leaveStopOn: function () { return BGM_LEAVE_STOP; },
+    __simulateLeave: function () { stopBgmForLeave(); return { file: bgmFileId, voice: !!bgmState.voice, paused: bgmEl ? bgmEl.paused : null }; },
     /* 合成曲の登録表 (表を写経せず実体から引く) */
     __bgmTrackIds: function () { var a = []; for (var k in TRACKS) a.push(k); return a; },
     /* 曲データの読み取り口 (lead の重複検査用・コピーを返す) */
