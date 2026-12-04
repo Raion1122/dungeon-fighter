@@ -1115,6 +1115,10 @@
       opacity: 1;
       animation: dmMessagePop 0.4s ease-out;
     }
+    /* ★[2026-12-04] クリア締めの語りだけ、勝利モーダル (#resultOverlay z200・inset:0・82%不透明) の
+       上へ出して読めるようにする (= 覆い隠されない)。showDMMessage の第4引数 aboveResult でだけ付く。
+       pointer-events は #dmMessage のまま none なので中央のリザルト箱 (宝箱/ボタン) のクリックは素通りする。 */
+    #dmMessage.over-result { z-index: 210; }
     @keyframes dmMessagePop {
       0%   { opacity: 0; transform: translate(-50%, -8px); }
       100% { opacity: 1; transform: translate(-50%, 0); }
@@ -17309,12 +17313,16 @@
     })();
 
     // ── DM イベントメッセージ (羊皮紙ミニバナー) ──
-    function showDMMessage(text, ms = 2500, voiceId) {
+    function showDMMessage(text, ms = 2500, voiceId, aboveResult = false) {
       const el = document.getElementById("dmMessage");
       if (!el) return;
       // 任意: 対応するナレーション音声を再生 (将来のフルボイス用。未指定/未生成なら no-op)
       if (voiceId) voice(voiceId);
       el.textContent = text;
+      /* ★[2026-12-04] aboveResult=true のときだけ勝利モーダル (#resultOverlay z200) の上に出す。
+         既定 false = 従来どおり z80 (= 他の全呼び出しは 1 バイトも挙動が変わらない)。
+         呼ぶたびに force 付き toggle で付け外しするので、次の普通のメッセージ (レベルアップ等) では自然に外れる。 */
+      el.classList.toggle("over-result", !!aboveResult);
       el.classList.remove("show");
       void el.offsetWidth;  // リフロー強制 (同じメッセージでもアニメ再生)
       el.classList.add("show");
@@ -17323,6 +17331,7 @@
       if (!window.__autoplay) narrationHold = true;
       el._hideTimer = setTimeout(() => {
         el.classList.remove("show");
+        el.classList.remove("over-result");
         narrationHold = false;
       }, ms);
     }
@@ -17726,8 +17735,12 @@
         const sec = GameAudio.getVoiceDuration(voiceId);
         if (sec > 0) ms = Math.max(ms, Math.round(sec * 1000) + 600);   // 音声尺 + 余韻
       }
-      showDMMessage(text, ms, voiceId);
+      /* ★[2026-12-04] 第4引数 true = 勝利モーダル (#resultOverlay z200) の上に出す (500ms 後に幕が来ても読める)。
+       *   clearNarrShown を立てると、showResult は汎用の quest_complete を重ねない (固有文と固有音声を上書きしない)。 */
+      showDMMessage(text, ms, voiceId, true);
+      clearNarrShown = true;
     }
+    let clearNarrShown = false;   // ★[2026-12-04] この回の制覇で締めナレを出したか (showResult が汎用を重ねない判定)
     // ヘッドレス検証用: 締めナレの解決ロジックをクロージャ外へ公開 (verify_clear_narration / verify_clear_voice)
     window.__clearNarr = { on: CLEAR_NARR_ON, voiceOn: CLEAR_VOICE_ON,
       resolve: resolveClearNarrationText, fire: fireClearNarration,
@@ -23169,7 +23182,7 @@
         fireClearNarration();
         /* ★[#103] 祭壇の赤い卵。⭐ 印は酒場 (tavern.html の markRedEgg) が帰還で立てる。⛔ 卵の効果は作らない */
         if (scenarioId === "kobold-warren" && typeof showDMMessage === "function") {
-          showDMMessage("祭壇の上に、赤い卵が 1 つ残されていた。君たちはそれを布に包んだ。", 3600);
+          showDMMessage("祭壇の上に、赤い卵が 1 つ残されていた。君たちはそれを布に包んだ。", 3600, undefined, true);   // ★[2026-12-04] 締めの続きなので勝利モーダルの上へ
           window.__redEggNarrated = true;   // 検証シーム (⛔ ゲームの判定には使わない)
         }
       }
@@ -47328,7 +47341,13 @@
       resultOverlayEl.classList.remove("defeat");
       // クリア/全滅時の DM ナレーション (音声付き・置換)
       if (win) {
-        narrate("quest_complete");
+        /* ★[2026-12-04] 制覇の瞬間に締めナレ (固有文・固有音声) を出した回は、汎用の quest_complete を重ねない。
+         *   以前はここで無条件に narrate し、約 0.5 秒前に出た固有の締めを汎用の文と音声で上書きしていた (全舞台)。
+         *   ⚠ 罠 B: narrate → resolveNarrationLine は quest_complete が 1 行でも Math.random を 1 回引く。
+         *     呼ばない回も 1 回引いて捨て、宝箱 (#108) の乱数の列を変えない。narrationPlaying 中は narrate も引かないので同じ条件。
+         *   締めを出さない舞台 (竜の巣・街道の襲撃・防衛戦) と撤退 ?clearnarr=0 は従来どおり汎用で受ける。 */
+        if (clearNarrShown) { if (!narrationPlaying) Math.random(); }
+        else narrate("quest_complete");
       } else {
         narrate("quest_defeat");
       }
