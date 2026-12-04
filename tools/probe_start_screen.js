@@ -2,12 +2,14 @@
 /*
  * probe_start_screen.js — 起動直後の画面をフィールドマップにする (2026-12-04) の確認。
  *
- *   不具合: 酒場から始まることが多い (タブ復元・ブックマーク・URL 直打ちで tavern.html がいきなり開く)。
- *   直し方: tavern.html の <head> が「ゲームの外から来た / 30 分以上ゲームを開いていなかった」ときだけ
- *           title.html へ送る (タイトルの行き先は world.html)。時刻は audio.js が localStorage dfLastSeenAt に書く。
+ *   不具合: 酒場・ダンジョンから始まることが多い (タブ復元・ブックマーク・URL 直打ちで
+ *           tavern.html / index.html がいきなり開く。index.html = 公開 URL のトップ = ダンジョン)。
+ *   直し方: 共通判定 js/start-guard.js を酒場 (tavern.html) と ダンジョン (index.html) の両方の <head> で読み、
+ *           「ゲームの外から来た / 30 分以上ゲームを開いていなかった」ときだけ title.html へ送る (タイトルの行き先は world.html)。
+ *           時刻は audio.js が localStorage dfLastSeenAt に書く。
  *           ゲーム内の移動・再読み込み・クエリ付き・検証ツールは送らない。撤退 ?startguard=0 / 検証 ?startguard=force。
  *
- * 測るもの:
+ * 測るもの (S* = 酒場 tavern.html / I* = ダンジョン index.html):
  *   (S1) 外から直に酒場を開く (referrer 無し・時刻無し) → タイトルへ送られる・?town=0 の写しは消える
  *   (S2) ゲーム内の移動 (world → 酒場) → 酒場のまま
  *   (S3) referrer はゲームでも 30 分以上空いている (タブ復元の形) → タイトルへ
@@ -16,7 +18,13 @@
  *   (S6) クエリ無しの素の tavern.html でも検証ツール (navigator.webdriver) なら送らない (既存の検証を壊さない)
  *   (S7) タイトルが酒場を選んだ (referrer = title.html・?town=0 の撤退路) → 酒場のまま
  *   (S8) タイトルの行き先は world.html (title.html?title=0 → world.html)
- *   (Z1) pageerror 0
+ *   (I1) 外から直に index.html を開く (referrer 無し・時刻無し) → タイトルへ・?town=0 の写しは消える
+ *   (I2) 酒場から index.html (referrer = tavern・時刻が新しい) → ダンジョンのまま (通常の出発)
+ *   (I3) referrer はゲームでも 30 分以上空いている → タイトルへ
+ *   (I4) ?startguard=0 → 外から・古くても ダンジョンのまま
+ *   (I5) クエリ無しの素の index.html でも検証ツール (navigator.webdriver) なら送らない (既存の index 直開き検証を壊さない)
+ *   (Z1) pageerror 0 (酒場・タイトルの S* 経路)
+ *   (Z2) index.html を直に開いてタイトルへ送る経路 (I1/I3) で pageerror 0 (※ダンジョン本体の初期化は対象外)
  * 使い方: node tools/probe_start_screen.js [--headful] [--port 10954]
  * exit: 0 = 全緑 / 1 = 赤あり / 2 = puppeteer・Chrome 無し
  */
@@ -143,6 +151,60 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     check('(S8) タイトルの行き先は world.html', s8 === 'world.html', s8);
 
     check('(Z1) pageerror 0', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
+
+    /* ===== ダンジョン (index.html = 公開 URL のトップ) も同じ共通判定 (js/start-guard.js) が効く =====
+       index.html は「留まる」と本体 (audio.js + ゲーム本体) が丸ごと動くので、別タブ (idxPage) で
+       別の pageerror 入れ物 (idxErrors) を使う。本体の初期化は本プローブの対象外 (Z2 は redirect 経路だけ見る)。 */
+    const idxPage = await browser.newPage();
+    const idxErrors = [];
+    idxPage.on('pageerror', e => idxErrors.push(String(e && e.message || e)));
+    const primeIdx = async (seen, townOff) => {
+      await idxPage.goto(base + '__prime__', { waitUntil: 'load' });
+      await idxPage.evaluate((v, t) => {
+        if (v === null) localStorage.removeItem('dfLastSeenAt'); else localStorage.setItem('dfLastSeenAt', v);
+        if (t) sessionStorage.setItem('dragonfighters.townOff', '1');
+      }, seen, !!townOff);
+    };
+    const landedIdx = async () => { await sleep(2500); return idxPage.evaluate(() => location.pathname.split('/').pop()); };
+    const redirectErrors = [];
+
+    /* (I1) 外から直に index.html → タイトルへ・?town=0 の写しは消える (redirect 経路なので本体は動かない) */
+    idxErrors.length = 0;
+    await primeIdx(null, true);
+    await idxPage.goto(base + 'index.html?startguard=force', { waitUntil: 'load', timeout: 60000 });
+    const i1 = await landedIdx();
+    const i1t = await idxPage.evaluate(() => sessionStorage.getItem('dragonfighters.townOff'));
+    redirectErrors.push(...idxErrors);
+    check('(I1) 外から直に index.html → タイトルへ・?town=0 の写しは消える', i1 === 'title.html' && i1t === null, JSON.stringify({ at: i1, townOff: i1t }));
+
+    /* (I2) 酒場から index.html (referrer = tavern・時刻が新しい) → ダンジョンのまま。本体が丸ごと動く (pageerror は Z2 では見ない) */
+    await primeIdx(String(Date.now()));
+    await idxPage.goto(base + 'index.html?startguard=force', { waitUntil: 'load', timeout: 60000, referer: base + 'tavern.html' });
+    const i2 = await landedIdx();
+    check('(I2) 酒場から index.html (referrer あり・時刻が新しい) → ダンジョンのまま', i2 === 'index.html', i2);
+
+    /* (I3) referrer はゲームでも 30 分以上空いている → タイトルへ (redirect 経路) */
+    idxErrors.length = 0;
+    await primeIdx(STALE);
+    await idxPage.goto(base + 'index.html?startguard=force', { waitUntil: 'load', timeout: 60000, referer: base + 'tavern.html' });
+    const i3 = await landedIdx();
+    redirectErrors.push(...idxErrors);
+    check('(I3) referrer はゲームでも 30 分以上空いている → タイトルへ', i3 === 'title.html', i3);
+
+    /* (I4) ?startguard=0 → 外から・古くても ダンジョンのまま */
+    await primeIdx(STALE);
+    await idxPage.goto(base + 'index.html?startguard=0', { waitUntil: 'load', timeout: 60000 });
+    const i4 = await landedIdx();
+    check('(I4) ?startguard=0 → 外から・古くても ダンジョンのまま', i4 === 'index.html', i4);
+
+    /* (I5) クエリ無しの素の index.html + 検証ツール (navigator.webdriver) → ダンジョンのまま (既存の index 直開き検証を壊さない) */
+    await primeIdx(STALE);
+    await idxPage.goto(base + 'index.html', { waitUntil: 'load', timeout: 60000 });
+    const i5 = await landedIdx();
+    check('(I5) 検証ツールが素の index.html を開く → ダンジョンのまま', i5 === 'index.html', i5);
+
+    await idxPage.close();
+    check('(Z2) index 直開き→タイトル の経路 (I1/I3) で pageerror 0', redirectErrors.length === 0, redirectErrors.slice(0, 3).join(' | '));
   } finally {
     await browser.close(); srv.close();
   }
