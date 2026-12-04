@@ -611,6 +611,17 @@
     });
   }
 
+  // 2026-12-04 ゲームのページを最後に開いていた時刻。酒場 (tavern.html の <head>) が
+  //   「ゲームの外から/久しぶりに開かれた = 起動直後」かを見分けるのに使い、起動直後ならタイトル → フィールドマップへ送る。
+  //   ⚠ キーは "dragonfighters." の前置詞の外に置く (js/save-slots.js の総なめ = セーブ枠へ混ぜない)。
+  //   audio.js は全画面 (ダンジョンも) で読まれるので、ここで 1 か所だけ書く。
+  function markGameSeen() { try { localStorage.setItem("dfLastSeenAt", String(Date.now())); } catch (e) {} }
+  markGameSeen();
+  if (global.addEventListener) {
+    global.addEventListener("pagehide", markGameSeen);
+    try { setInterval(markGameSeen, 60000); } catch (e) {}
+  }
+
   // ===== Section F2: ナレーション・ボイス (事前生成 mp3 の再生) ==============
   //   VOICEVOX で事前生成した mp3 を fetch→decode→buses.voice で再生。
   //   manifest 未ロード/未生成/file:///未 unlock では全 API が無音 no-op。
