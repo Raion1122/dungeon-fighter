@@ -153,5 +153,56 @@
     "hash": "a898da31b134b03906d4b6cf7a5cab2fff87918d",
     "preload": "eager",
     "durationSec": 0.125
+  },
+  "step_grass": {
+    "files": [
+      "move/step_grass_1.mp3",
+      "move/step_grass_2.mp3",
+      "move/step_grass_3.mp3",
+      "move/step_grass_4.mp3"
+    ],
+    "volume": 0.45,
+    "pitchVar": 0.0,
+    "bus": "sfx",
+    "source": "kenney_impact_sounds",
+    "license": "CC0",
+    "credit": "Kenney (kenney.nl)",
+    "hash": "4ff44a2f4d005449fff3dc7b75d3ec57e59a6d56",
+    "preload": "eager",
+    "durationSec": 0.775
+  },
+  "step_wood": {
+    "files": [
+      "move/step_wood_1.mp3",
+      "move/step_wood_2.mp3",
+      "move/step_wood_3.mp3",
+      "move/step_wood_4.mp3"
+    ],
+    "volume": 0.45,
+    "pitchVar": 0.0,
+    "bus": "sfx",
+    "source": "kenney_impact_sounds",
+    "license": "CC0",
+    "credit": "Kenney (kenney.nl)",
+    "hash": "d74187ee1e0d72a32d29ba68c1957bc377789839",
+    "preload": "eager",
+    "durationSec": 0.271
+  },
+  "step_stone": {
+    "files": [
+      "move/step_stone_1.mp3",
+      "move/step_stone_2.mp3",
+      "move/step_stone_3.mp3",
+      "move/step_stone_4.mp3"
+    ],
+    "volume": 0.45,
+    "pitchVar": 0.0,
+    "bus": "sfx",
+    "source": "kenney_impact_sounds",
+    "license": "CC0",
+    "credit": "Kenney (kenney.nl)",
+    "hash": "8e2fd7c1f70eb5031a4fb428d9590d5d7f317dd4",
+    "preload": "eager",
+    "durationSec": 0.103
   }
 }

@@ -1249,6 +1249,9 @@
       placeHero(heroPx.x, heroPx.y);
     }
 
+    /* 2026-12-04 足音の素材を読み始める (このページは SFX の台帳を自分では読まない) */
+    try { if (window.GameAudio && GameAudio.prepareSteps) GameAudio.prepareSteps(); } catch (e) {}
+
     function walkPath(ids, onArrive) {
       stopWalk();
       pendingArrive = onArrive || null;
@@ -1268,12 +1271,15 @@
       var t0 = performance.now(), walked = 0;
       moving = true;
       if (to.x !== from.x) facingLeft = (to.x < from.x);
+      var lastStepFrame = -1;   /* 2026-12-04 足音 */
       function step(now) {
         var span = Math.max(1, Math.sqrt((to.x - from.x) * (to.x - from.x) + (to.y - from.y) * (to.y - from.y)));
         var t = Math.min(1, (now - t0) * PX_PER_MS / span);
         heroPx.x = from.x + (to.x - from.x) * t;
         heroPx.y = from.y + (to.y - from.y) * t;
         frame = Math.floor((walked + span * t) / PX_PER_FRAME) % 6;
+        /* 2026-12-04 足音: 歩行コマが 0 と 3 に変わった瞬間 (左右の足) に鳴らす。?footstep=0 で鳴らさない */
+        if (frame !== lastStepFrame) { lastStepFrame = frame; if (frame === 0 || frame === 3) { try { if (window.GameAudio && GameAudio.playStep) GameAudio.playStep("grass"); } catch (e) {} } }
         placeHero(heroPx.x, heroPx.y);
         applyCamera();
         if (t >= 1) {

@@ -13390,11 +13390,14 @@
       var t0 = performance.now();
       moving = true;
       if (to.x !== from.x) facingLeft = (to.x < from.x);
+      var lastStepFrame = -1;   /* 2026-12-04 足音 */
       function step(now) {
         var t = Math.min(1, (now - t0) / MS_PER_TILE);
         heroPx.x = from.x + (to.x - from.x) * t;
         heroPx.y = from.y + (to.y - from.y) * t;
         frame = Math.floor((now - t0) / 190 + idx * 2) % 6;   /* ⚠ MS_PER_TILE と同率 (170:95 を維持) */
+        /* 2026-12-04 足音: 歩行コマが 0 と 3 に変わった瞬間 (左右の足) に鳴らす。?footstep=0 で鳴らさない */
+        if (frame !== lastStepFrame) { lastStepFrame = frame; if (frame === 0 || frame === 3) { try { if (window.GameAudio && GameAudio.playStep) GameAudio.playStep("wood"); } catch (e) {} } }
         placeHero(heroPx.x, heroPx.y);
         applyCamera();
         if (t >= 1) {

@@ -31,6 +31,10 @@
   var BGM_PRELOAD = (function () {
     try { return new URLSearchParams(global.location.search).get("bgmpreload") !== "0"; } catch (e) { return true; }
   })();
+  // 2026-12-04 歩くときの足音 (フィールドマップ=草 / 酒場=木の床 / 街=石畳)。?footstep=0 で鳴らさない (従来の姿)。
+  var FOOTSTEP = (function () {
+    try { return new URLSearchParams(global.location.search).get("footstep") !== "0"; } catch (e) { return true; }
+  })();
 
   function clamp(v, lo, hi) { v = +v; if (isNaN(v)) return lo; return v < lo ? lo : (v > hi ? hi : v); }
   function normalize(s) {
@@ -716,6 +720,7 @@
 
   function loadSfxManifest(url, baseDir) {
     if (typeof fetch !== "function" || !url) return;
+    sfxManifestRequested = true;   // 2026-12-04 prepareSteps が二重に読まないように
     sfxBaseDir = baseDir || "";
     try {
       fetch(url)
@@ -807,6 +812,51 @@
     try { if (L.timer) clearInterval(L.timer); } catch (e) {}
     try { L.gain.gain.cancelScheduledValues(ctx.currentTime); L.gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15); } catch (e) {}
     var s = L.src; setTimeout(function () { try { s.stop(); s.disconnect(); } catch (e) {} }, 500);
+  }
+
+  // ===== Section F3: 足音 (2026-12-04) =========================================
+  //   素材 = assets/sfx/move/step_{grass,wood,stone}_1..4.mp3 (Kenney Impact Sounds・CC0)。
+  //   ⚠ 乱数を引かない (playSampled は Math.random を使うので通さない)。テイクは順番に回し、
+  //     左右の足で再生速度を 1.0 / 0.94 と交互にする = 同じ歩き方なら毎回同じ鳴り方。
+  //   town / world は SFX の台帳を読まないページなので、prepareSteps() が台帳を読む (読み済みなら何もしない)。
+  var STEP_IDS = { grass: "step_grass", wood: "step_wood", stone: "step_stone" };
+  var STEP_MIN_GAP_MS = 120;                    // これより詰まった足音は鳴らさない (重なり防止)
+  var stepState = { take: 0, foot: 0, lastAt: 0, played: 0, skipped: 0, lastId: null, lastFile: null, lastRate: null };
+  var sfxManifestRequested = false;
+  function prepareSteps() {
+    if (!FOOTSTEP) return false;
+    if (!sfxManifest && !sfxManifestRequested) {
+      sfxManifestRequested = true;
+      loadSfxManifest("assets/sfx/sfx-manifest.json", "assets/sfx/");   // 読み終わると eager 指定の足音も読み込まれる
+    }
+    return true;
+  }
+  function playStep(surface) {
+    if (!FOOTSTEP) return false;
+    if (!sfxManifest) { prepareSteps(); stepState.skipped++; return false; }
+    if (!ensureContext() || !unlocked || !buses) { stepState.skipped++; return false; }
+    var id = STEP_IDS[surface] || STEP_IDS.grass;
+    var def = sfxManifest[id];
+    if (!def || !def.files || !def.files.length) { stepState.skipped++; return false; }
+    var now = Date.now();
+    if (now - stepState.lastAt < STEP_MIN_GAP_MS) { stepState.skipped++; return false; }
+    var file = def.files[stepState.take % def.files.length];
+    var buf = sfxBufCache[sfxBaseDir + file];
+    stepState.take++;
+    if (!buf) { sfxFetchBuf(file); stepState.skipped++; return false; }   // 読み込み前は今回だけ無音
+    var rate = (stepState.foot % 2 === 0) ? 1.0 : 0.94;
+    stepState.foot++;
+    try {
+      var src = ctx.createBufferSource(); src.buffer = buf;
+      src.playbackRate.value = rate;
+      var g = ctx.createGain(); g.gain.value = (def.volume != null ? def.volume : 0.45);
+      src.connect(g); g.connect(buses.sfx);
+      src.onended = function () { try { src.disconnect(); g.disconnect(); } catch (e) {} };
+      src.start(0);
+    } catch (e) { stepState.skipped++; return false; }
+    stepState.lastAt = now; stepState.played++;
+    stepState.lastId = id; stepState.lastFile = file; stepState.lastRate = rate;
+    return true;
   }
 
   // ===== Section G: Public API ==============================================
@@ -1003,6 +1053,8 @@
     stopLoop: stopLoop,
     loadSfxManifest: loadSfxManifest,
     preloadSfx: preloadSfx,
+    playStep: playStep,            // 2026-12-04 足音 ("grass" | "wood" | "stone")。?footstep=0 で鳴らさない
+    prepareSteps: prepareSteps,    // 2026-12-04 足音の素材を読み始める (SFX の台帳を読まないページ用)
     playBgm: playBgm,
     stopBgm: stopBgm,
     preloadBgm: preloadBgmFile,    // 2026-12-04 鳴らさずに読み込みだけ始める (対象はよく使う曲だけ。?bgmpreload=0 で何もしない)
@@ -1054,6 +1106,17 @@
     __voiceDuckTest: function () { duckForVoice(); return _duckLevel; },  // startVoiceBuffer が呼ぶ duck 経路
     __voiceUnduckTest: function () { unduck(); return _duckLevel; },      // voice onended が呼ぶ unduck 経路
     __sfxManifestLoaded: function () { return !!sfxManifest; },       // 検証: サンプル manifest ロード済か
+    /* 2026-12-04 足音の検証用: 鳴らした数・鳴らさなかった数・最後の素材と再生速度・素材の読み込み具合 */
+    __stepState: function () {
+      var loaded = {};
+      for (var s in STEP_IDS) {
+        var d = sfxManifest && sfxManifest[STEP_IDS[s]], n = 0;
+        if (d && d.files) for (var i = 0; i < d.files.length; i++) if (sfxBufCache[sfxBaseDir + d.files[i]]) n++;
+        loaded[s] = n;
+      }
+      return { on: FOOTSTEP, manifest: !!sfxManifest, played: stepState.played, skipped: stepState.skipped,
+               lastId: stepState.lastId, lastFile: stepState.lastFile, lastRate: stepState.lastRate, loaded: loaded };
+    },
     __sfxNames: function () { var a = []; for (var k in SFX) a.push(k); return a; },
   };
 

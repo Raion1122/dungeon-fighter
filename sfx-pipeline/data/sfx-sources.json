@@ -60,6 +60,10 @@
                         "source": "OtoLogic", "license": "CC BY 4.0", "credit": "OtoLogic (https://otologic.jp) — 1 画ずつ切り出し・音量正規化の加工あり",
                         "_note": "#74 ペンの実録 (Felt_Tip_Pen03-02(Write)) を 1 画ずつ。全体を 1 回 loudnorm してから切る (粒ごとは -inf で測れない = 依頼書 §2-5)。出口は audio.js が voice バスへ決める (bus はここでは台帳の記録)" },
 
+    "step_grass":     { "category": "move", "takes": 4, "volume": 0.45, "pitchVar": 0.0, "bus": "sfx", "preload": "eager", "candidates": ["raw/inbox/step_grass/*", "kenney_impact_sounds/**/footstep_grass_*"], "_note": "2026-12-04 足音 (フィールドマップ = world.html)。「ザッザッ」に近い草と土の足音。素材は取り込み済みの Kenney Impact Sounds (License.txt: CC0・個人/教育/商用すべて可・クレジットは任意で必須ではない)。外部の新規素材より条件が明確なので採用。再生は audio.js playStep (乱数を引かない)" },
+    "step_wood":      { "category": "move", "takes": 4, "volume": 0.45, "pitchVar": 0.0, "bus": "sfx", "preload": "eager", "candidates": ["raw/inbox/step_wood/*", "kenney_impact_sounds/**/footstep_wood_*"], "_note": "2026-12-04 足音 (酒場 = tavern.html の木の床)。Kenney Impact Sounds・CC0 (商用可・クレジット任意)" },
+    "step_stone":     { "category": "move", "takes": 4, "volume": 0.45, "pitchVar": 0.0, "bus": "sfx", "preload": "eager", "candidates": ["raw/inbox/step_stone/*", "kenney_impact_sounds/**/footstep_concrete_*"], "_note": "2026-12-04 足音 (港町フラン = town.html の石畳)。Kenney Impact Sounds・CC0 (商用可・クレジット任意)" },
+
     "fire_loop":      { "category": "ambient", "takes": 1, "loop": true, "volume": 0.6, "pitchVar": 0.0, "bus": "sfx", "loopStart": 0.1, "loopEndOffset": 0.1, "flicker": { "min": 0.7, "max": 1.0, "period": 2.5 }, "candidates": ["raw/inbox/fire_loop/*"] },
     "tavern_amb":     { "category": "ambient", "takes": 1, "loop": true, "volume": 0.35, "pitchVar": 0.0, "bus": "sfx", "loopStart": 0.2, "loopEndOffset": 0.2, "candidates": ["raw/inbox/tavern_amb/*"] },
     "plaza_amb":      { "category": "ambient", "takes": 1, "loop": true, "volume": 0.35, "pitchVar": 0.0, "bus": "sfx", "loopStart": 0.2, "loopEndOffset": 0.2, "candidates": ["raw/inbox/plaza_amb/*"] },
