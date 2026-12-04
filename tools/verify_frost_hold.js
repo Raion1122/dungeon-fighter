@@ -130,7 +130,7 @@ const TEMPLE_SITE = 'temple';
 const GIANT = 'frostGiant', WOLF = 'winterWolf';
 const ORCS = ['orcGrunt', 'orcArcher'];
 const HOLD_TYPES = ORCS.concat([WOLF, GIANT]);   // 霜の巨人の砦の台帳に載ってよい鍵 (依頼書 §4)
-const FIRE_BOSSES = ['chimera', 'hydra', 'pharaxus'];   // 依頼書 §2-5: breathDice を持つ既存の 3 体 (全部ボス・炎)
+const FIRE_BOSSES = ['chimera', 'hydra', 'pharaxus', 'salamander'];   // 依頼書 §2-5: breathDice を持つボス (全部ボス・炎・breathElement なし)。キー順。★[2026-12-04] + 火口の社のサラマンダー (単頭ボスの溶岩の吐瀉 = breathDice データ駆動・chimera/hydra/pharaxus と同形)
 /* ★[#111 2026-11-07] ボスでない息持ち = 冬狼 (cold) + コボルドの巣穴の隠し要素の若い赤竜 (SRD red-dragon-wyrmling.md の Fire Breath = fire)。キー順に並べる。 */
 const NONBOSS_BREATH = ['redDragonWyrmling:fire', WOLF + ':cold'];
 const N0_TRAP = 'avalanche', N1_TRAP = 'iceFloor';
