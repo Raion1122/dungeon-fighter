@@ -12332,7 +12332,7 @@
     // ── 稀少枠: ごく稀に「アイ・オブ・ザ・ビホルダー」= 単眼の暴君 (sovereignEye) 遭遇クエストを1件追加 ──
     //   通常抽選 (rareOnly で除外) には出さず、この来訪ごとの低確率注入だけで現れる。生成クエストは
     //   progress.cleared に載らない = 非永続・繰り返し可なので、外したら次の来訪でまた巡り合える。
-    const RARE_SOVEREIGN_CHANCE = 1.0; // ⚠TEST(一時): 100%出現。体感テスト後 0.08 へ戻す(商用前削除対象)
+    const RARE_SOVEREIGN_CHANCE = 0.08; // 来訪ごと 8%。(2026-12-04 体感テスト用の 1.0 から本来の値へ戻した)
     if (Math.random() < RARE_SOVEREIGN_CHANCE) {
       const lv = Math.max(1, Math.min(20, L));
       const rq = QuestGen.generateQuest(lv, { source: "plaza", forceFamilyId: "sovereign-eye" });
@@ -12342,8 +12342,8 @@
     // ── 稀少枠: 隊商護衛 (隊商の馬車を守り抜くウェーブ防衛クエスト) を1件追加 ──
     //   [7.9-3] 単眼の暴君と同じ「来訪ごとの低確率注入」。⚠️ 暴君枠 (RARE_SOVEREIGN_CHANCE) とは
     //   独立の定数にして枠を競合させない = 暴君の出現率を一切変えない (ユーザー明示禁止事項の厳守)。
-    //   ⚠TEST(一時): 100%出現。体感テスト後 0.08 へ戻す (STEP8 で確定・商用前削除対象。暴君と同じ運用)。
-    const RARE_CARAVAN_CHANCE = 1.0;
+    //   来訪ごと 8% (暴君と同じ値)。2026-12-04 体感テスト用の 1.0 から本来の値へ戻した。
+    const RARE_CARAVAN_CHANCE = 0.08;
     if (Math.random() < RARE_CARAVAN_CHANCE) {
       const lv = Math.max(1, Math.min(20, L));
       const cq = QuestGen.generateQuest(lv, { source: "plaza", forceFamilyId: "caravan-escort" });
