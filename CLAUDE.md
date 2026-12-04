@@ -176,6 +176,7 @@ C:\Users\PC_User\Dropbox\🔷ナレッジ🔷\wiki\dungeon-fighters\
 - ボールトの内容を変更する場合: 別 PC(ボールト管理 PC)で編集 → Dropbox 同期で本 PC に反映
 - 本ゲームプロジェクトのコード変更は本 PC で完結
 - ボールトと本プロジェクトの双方向参照: ボールト = 設計、本プロジェクト = 実装
+- ⭐ **作業(コミット・開発会議・依頼書・Codex 素材の取り込み・push)が終わるたびに、ボールトの `wiki/dungeon-fighters/ダンジョンファイターズ開発状況.md` を同フォルダの `schema.md` の手順で更新する**(ボールト = `C:\Users\PC_User\Dropbox\🔷ナレッジ🔷\`。log.md への追記も schema のとおり)
 
 ## 更新情報(changelog)の運用 ⚠️ コミット時必須
 
