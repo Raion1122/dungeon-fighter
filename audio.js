@@ -27,6 +27,10 @@
   var BGM_LEAVE_STOP = (function () {
     try { return new URLSearchParams(global.location.search).get("bgmleave") !== "0"; } catch (e) { return true; }
   })();
+  // 2026-12-04 よく使う曲を最初のクリックより前に読み込み始める。?bgmpreload=0 で従来 (クリック後に読み込み開始) へ戻す。
+  var BGM_PRELOAD = (function () {
+    try { return new URLSearchParams(global.location.search).get("bgmpreload") !== "0"; } catch (e) { return true; }
+  })();
 
   function clamp(v, lo, hi) { v = +v; if (isNaN(v)) return lo; return v < lo ? lo : (v > hi ? hi : v); }
   function normalize(s) {
@@ -512,8 +516,8 @@
   }
   function playBgm(name) {
     lastBgmRequest = name;                                    // このページが最後に頼んだ曲 (戻るで復元されたとき鳴らし直す)
-    if (!ensureContext()) { pendingBgm = name; return; }
-    if (!unlocked) { pendingBgm = name; return; }
+    if (!ensureContext()) { pendingBgm = name; preloadBgmFile(name); return; }
+    if (!unlocked) { pendingBgm = name; preloadBgmFile(name); return; }
     if (BGM_FILES[name]) { playBgmFile(name); return; }       // ファイルBGM(mp3)は別レイヤーへ (mp3 優先)
     if (!TRACKS[name]) return;
     if (bgmFileId) stopBgmFile();                             // 合成 BGM へ移る時はファイルBGMを停止 (相互排他)
@@ -538,6 +542,42 @@
     stopBgmFile();                                            // ファイルBGM(mp3)も停止 (結果画面の stopBgm→jingle 経路を流用)
     if (bgmState.voice) stopVoice(bgmState.voice, 0.4);
     bgmState.voice = null; bgmState.name = null; bgmRunning = false; pendingTrack = null;
+  }
+
+  // ===== よく使う曲の先読み (2026-12-04) ====================================
+  //   これまで mp3 の読み込みは最初のクリック (unlock) の後に始まっていた = 酒場.mp3 (2.8MB) は
+  //   クリックしてから落とし始めるので、曲がなかなか始まらなかった。
+  //   ⇒ ページが曲を頼んだ時点 (unlock 前 = pendingBgm に積む所) で <audio> に src を入れて読み込みを始める。
+  //     unlock 後の playBgmFile は src が同じなら入れ直さない (bgmElSrcId) ので、読み込んだ分からすぐ鳴る。
+  //   ⭐ 対象は「よく使う曲」だけ (酒場・町・フィールドマップ・タイトル)。ダンジョンの曲は従来どおり。
+  //   ⭐ 町・フィールドマップ・タイトルでは、次に入りがちな酒場の曲もブラウザに先読み (link rel=prefetch) させる。
+  //   ⚠ <audio> だけを作り、MediaElementSource はつながない (つなぐのは従来どおり unlock() 内 = iOS の作法)。
+  //   ⛔ 再生 (play) はしない。Math.random は引かない。
+  var PRELOAD_BGM_IDS = { tavern_room: 1, town: 1, world: 1, title: 1 };
+  var prefetchedBgm = {};
+  function prefetchBgmSrc(id) {
+    var def = BGM_FILES[id];
+    if (!def || prefetchedBgm[id] || !global.document || !document.createElement) return;
+    prefetchedBgm[id] = true;
+    try {
+      var ln = document.createElement("link");
+      ln.rel = "prefetch"; ln.as = "audio"; ln.href = def.src;
+      ln.setAttribute("data-df-bgm-prefetch", id);
+      (document.head || document.documentElement).appendChild(ln);
+    } catch (e) {}
+  }
+  function preloadBgmFile(id) {
+    if (!BGM_PRELOAD || !PRELOAD_BGM_IDS[id] || !BGM_FILES[id]) return;
+    if (typeof Audio !== "function") return;
+    if (!bgmEl) {
+      try { bgmEl = new Audio(); bgmEl.loop = true; bgmEl.preload = "auto"; bgmEl.crossOrigin = "anonymous"; }
+      catch (e) { bgmEl = null; return; }
+    }
+    if (!bgmFileId && bgmElSrcId !== id) {                    // 何か鳴っている最中は差し替えない
+      try { bgmEl.preload = "auto"; bgmEl.src = BGM_FILES[id].src; bgmEl.load(); } catch (e) {}
+      bgmElSrcId = id;
+    }
+    if (id !== "tavern_room") prefetchBgmSrc("tavern_room");
   }
 
   // ===== 画面を離れるときの BGM 停止 (2026-12-04) ============================
@@ -965,6 +1005,7 @@
     preloadSfx: preloadSfx,
     playBgm: playBgm,
     stopBgm: stopBgm,
+    preloadBgm: preloadBgmFile,    // 2026-12-04 鳴らさずに読み込みだけ始める (対象はよく使う曲だけ。?bgmpreload=0 で何もしない)
     playJingle: playJingle,
     setMasterVolume: function (v) { GameSettings.patch({ master: v }); applyVolumes(); },
     setBgmVolume: function (v) { GameSettings.patch({ bgm: v }); applyVolumes(); },
@@ -998,6 +1039,13 @@
     __lastBgmRequest: function () { return lastBgmRequest; },
     __leaveStopOn: function () { return BGM_LEAVE_STOP; },
     __simulateLeave: function () { stopBgmForLeave(); return { file: bgmFileId, voice: !!bgmState.voice, paused: bgmEl ? bgmEl.paused : null }; },
+    /* 2026-12-04 曲の先読みの検証用: 読み込み中の曲・読み込み具合 (readyState / 読み込み済みの秒数)・prefetch した曲 */
+    __bgmPreloadState: function () {
+      var buf = 0;
+      try { if (bgmEl && bgmEl.buffered && bgmEl.buffered.length) buf = bgmEl.buffered.end(bgmEl.buffered.length - 1); } catch (e) {}
+      var pf = []; for (var k in prefetchedBgm) pf.push(k);
+      return { on: BGM_PRELOAD, srcId: bgmElSrcId, playing: bgmFileId, readyState: bgmEl ? bgmEl.readyState : null, bufferedSec: buf, prefetched: pf };
+    },
     /* 合成曲の登録表 (表を写経せず実体から引く) */
     __bgmTrackIds: function () { var a = []; for (var k in TRACKS) a.push(k); return a; },
     /* 曲データの読み取り口 (lead の重複検査用・コピーを返す) */

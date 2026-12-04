@@ -11802,6 +11802,9 @@
     // ★港町の石段から来ると闇市がロード時に開く (initEnterVia)。その時は酒場曲でなく闇市曲で始める。
     GameAudio.playBgm(plazaScreenOpen() ? PLAZA_BGM_ID : "tavern_room");
   }, { once: true });
+  // 2026-12-04 酒場の曲 (酒場.mp3・2.8MB) を最初のクリックより前に読み込み始める (鳴らすのは従来どおりクリック時)。
+  //   これまではクリックしてから読み込みが始まるので曲がなかなか始まらなかった。撤退 ?bgmpreload=0 (audio.js が見る)。
+  try { if (window.GameAudio && GameAudio.preloadBgm) GameAudio.preloadBgm("tavern_room"); } catch (e) {}
   document.addEventListener("click", function (e) {
     if (!window.GameAudio) return;
     var t = e.target;
