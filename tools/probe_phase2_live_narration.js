@@ -28,9 +28,10 @@ const flag = (n) => argv.indexOf('--' + n) >= 0;
 const HEADFUL = flag('headful');
 const PORT = parseInt(arg('port', '10734'), 10);
 
-// Phase2 で固有文を足した本筋外 10 か所
+// Phase2 で固有文を足した本筋外 11 か所 (★[2026-12-04] 火口の社 crater-shrine を追加)
 const SIDEQUESTS = ['tower-mother', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold',
-                    'arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb'];
+                    'arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb',
+                    'crater-shrine'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ══ 配信バイトの凍結 ══ */

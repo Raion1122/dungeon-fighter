@@ -75,6 +75,10 @@
      *   (無いと validate が「themeId が既存テーマに無い」で落ち、1 枚絵が黙って消える)。
      *   ⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない (地上神殿も地下も屋内扱い = 砂塵/松明の C-2 ティントを効かせる)。 */
     { id: "desert-tomb",    name: "砂漠の忘れられた墳墓 (desert-tomb)" },
+    /* ★[2026-12-04] 火口の社／溶岩の鍛冶 (本筋外・独立依頼・火山バイオーム・2 ノード)。desert-tomb と同じ理由でここに要る
+     *   (無いと validate が「themeId が既存テーマに無い」で落ち、1 枚絵が黙って消える)。
+     *   ⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない (溶岩の罠回廊も火口の社の最奥も屋内扱い = 赤熱の C-2 ティントを効かせる)。 */
+    { id: "crater-shrine",  name: "火口の社 (crater-shrine)" },
     { id: "caravan-road",   name: "屋外・街道 (caravan-road)" },
   ];
   var THEME_IDS = THEMES.map(function (t) { return t.id; });
@@ -1923,6 +1927,7 @@
     "frost-hold":     { mob: ["orcGrunt", "orcArcher", "winterWolf"],            boss: "frostGiant" },   // ★[#107] 2026-11-04 index.html の ENEMY_TYPES に frostGiant / winterWolf を足した (オークは既存の絵のまま)
     "misty-manor":    { mob: ["skeleton", "zombie"],                             boss: "manorWraith" },  // ★[候補② 2026-11-29] 手下は既存流用・ボス manorWraith は C-1 新規 (⛔ 既存の wraith/レイスとは別型)
     "desert-tomb":    { mob: ["skeleton", "zombie"],                             boss: "tombWarden" },   // ★[候補① 2026-11-29] 手下は既存流用・ボス tombWarden は C-1 新規 (⛔ 既存の mummy とは別シルエット)
+    "crater-shrine":  { mob: ["kobold"],                                         boss: "salamander" },   // ★[2026-12-04] 手下はコボルド本人再利用 (竜鱗の眷属=火・竜に縁がある・新規 0)・ボス salamander は C-1 新規 (炎蛇の精)
     // 屋外は resolve() でカスタム幾何を排他にしているのでこの経路には来ないが、
     // テーマ表の穴を作らないために置く (穴があると || の既定へ落ちて廃坑の敵が出る)。
     "caravan-road":   { mob: ["goblin", "goblinArcher", "hobgoblin"],            boss: "goblinRider" },
