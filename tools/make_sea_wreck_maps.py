@@ -4,6 +4,16 @@
 make_sea_wreck_maps.py — 近海の難破船 (sea-wreck) 専用の卓上バトルマップ 2 枚を
 手続き的 (PIL + numpy) に描き起こす。
 
+⚠⚠⚠ もう使っていない (2026-12-04 に codex1 の描き下ろしへ置き換え)。
+   「船に見えない・海が見えない・港の倉庫の使い回しに見える」という指摘を受け、
+   2026-12-04 に codex1 の dnd-map-maker へ描き下ろしを発注して作り直した
+   (会議 dev-meetings/2026-12-04_sea-wreck-map-rebuild.md / 依頼文
+   codex1/requests/2026-12-04_sea-wreck-maps.md)。現在 assets/room_sea-wreck_n0_map.jpg /
+   _n1_map.jpg は、codex の sea-wreck-deck-v1.png / sea-wreck-cave-v1.png を
+   tools/make_grid_map.py (GRIDS の sea-wreck-deck / sea-wreck-cave) で焼いたもの。
+   ⛔ このスクリプトを走らせると、その焼き上がりを手続き生成の絵で**上書きしてしまう**ので走らせないこと。
+   記録として残す (手続き生成の作り方の参考)。
+
 ⭐ なぜ手続き生成か:
   これまで sea-wreck は themeId=lost-cargo を流用し、絵も「港の倉庫 (n0big) /
   地下水道の祠 (n1big)」をそのまま借りていた。依頼者から「港の倉庫の使い回しに
