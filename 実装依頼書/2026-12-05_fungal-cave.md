@@ -389,7 +389,68 @@ py tools/add_changelog.py "<b>新しい行き先「地底の菌糸洞」</b> —
 
 ## 12. 実装結果
 
-(実装窓が埋める)
+### 12-1 項目1(素材の取り込み)の結果(2026-12-05 計画窓で実施)
+
+⚠ **index.html / tavern.html / js/ / audio.js は 1 バイトも触っていない**(項目1 の範囲 = `tools/make_grid_map.py` / `tools/codex1_sprites.json` / `assets/` のみ)。**項目2 以降は全数走査が緑で終わってから**。
+
+#### (a) MAP 2 枚 — 焼き + 格子の検算
+
+- 取り込み元(codex1 納品・2026-12-05)を `assets/maps/` へコピー(crater-shrine / sea-wreck と同じく source PNG も追跡):`fungal-cave-corridor-v1(-nogrid).png` / `fungal-cave-lake-v1(-nogrid).png`(各 1536x1024)。
+- `tools/make_grid_map.py` の `GRIDS` に 2 行追加 → **焼き上がり**:`assets/room_fungal-cave_n0_map.jpg`(0.34 MB)/ `assets/room_fungal-cave_n1_map.jpg`(0.31 MB)。
+- **格子の検算(両マップとも 3 指標オール OK)**:
+
+  | マップ | cells | tile | 倍率 | 縦 周期/ドリフト/位相/score | 横 周期/ドリフト/位相/score |
+  |---|---|---|---|---|---|
+  | n0 corridor | 24x16 | 64 | x1.0000(歪み 0.00%) | 64.000 / **0.00** / 0.75 / **100.0%** | 64.000 / **0.00** / 0.75 / **100.0%** |
+  | n1 lake | 24x16 | 64 | x1.0000(歪み 0.00%) | 64.000 / **0.00** / 0.75 / **100.0%** | 64.000 / **0.00** / 0.75 / **100.0%** |
+
+  (許容 = ドリフト ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%。1536x1024 を等倍で 24x16@64 に恒等焼き。)
+- ⚠⚠⚠ **`--fit-around 64` の一次解は phase 63.50 / period 64.030 / cells 22x15 の偽解**(端の線 x=0/y=0 を line_response の edge パディングが捨てた・★#104/#105 と同じ既知パターン)。素材は 1536x1024 = 24x16 ちょうど @ 64px なので真値は **phase 0 / period 64.000 / 24x16**。これを貼って `--name` で焼いたら検算 100% = 真値で確定。⛔ 22x15 は貼らない(西の入口の列が切れる)。
+- ⚠ **今回の納品は codex がグリッドを「絵に描き込んでいる」**(1px code overlay ではない)。本命と `-nogrid` の差分は render 全体に散り(corridor diffpx 15579・全 x%64/y%64 に分布)、crater/sea のような「差分が全部 64k の上(位相外 0)」の clean diff **ではない**。だから位相/周期の確証は差分ではなく **`--check` の 3 指標 100%** で取った(結果は同じ = phase 0 / period 64)。
+
+#### (b) MASK 草案(⛔ ROOM_PAINTINGS_DEF にはまだ入れない = 項目2)
+
+⭐ 認証用の格子オーバーレイ画像を出した(§(d) `grid_n0_24x16.png` / `grid_n1_24x16.png`・24x16 の黄色格子 + 列/行番号 + row 7 を緑枠)。これを見て項目2 で tile 単位の MASK 文字列を書く。以下は LOCAL 座標(col 0-23 / row 0-15)の**領域案**:
+
+- **共通規則**:外周 1 マス(col 0/23・row 0/15)は `.`(sealRing が塞ぐ)。平置きの発光キノコは塞がない見込みだが、大きな傘・石筍・水面・岩壁は `#`。入口の行(row 7)は端から端まで開ける。孤立 0。
+- **n0「光る菌糸の回廊」**:
+  - 塞ぐ(`#`)= 上の帯のキノコ/根(row 1 の col 2-4・7-8・11-13・16-18・20-21)/ 下の帯のキノコ(col 1-2 の row 11-13・col 8-9 の row 10-11・col 12-13 の row 12-13・col 20-22 の row 11-13)。
+  - 開き(床)= 中央 rows 3-9 の広い暗い床(= 敵 2 群とマウンドの空き床)。
+  - **row 7 = 全マス床で確認済**(col 1-23 まで遮るものなし・緑枠で目視)。西の入口 (2,7) も床。
+- **n1「鍾乳洞の地底湖」**:
+  - 塞ぐ(`#`)= **上部の地底湖(水面)= col 1-14 × row 0-4**(歩けない)+ 岸のキノコ / 上辺右の石筍(col 16-18 の row 1-2・col 21-22 の row 1)/ 下半分 rows 9-15 の石筍クラスタ(col 1-2・4-6・8-11・13-15・17-19・21-23 の各所)+ 散在キノコ。
+  - 開き(床)= **中央 rows 6-8 の横断路(full width)** + 上辺右の床(col 15-23 の row 2-5)+ 下半分の床ポケット(石筍の間)。
+  - **row 7 = 全マス床で確認済**(col 1-23・緑枠で目視)。
+  - **ボス(ローパー)の空き床** = 下半分〜中央の床ポケット(例 local (16,10) 付近・石筍に囲まれて「鍾乳石に化ける」のに合う)= `.`。手下グリック 2 はその近くの床ポケット。⚠ 正確な slot 座標 + MASK 文字列は項目2 の buildFungalCaveRun で確定(敵タイルは全部 `.`)。
+
+#### (c) スプライト 3 体 — 取り込み + 検査
+
+- `tools/codex1_sprites.json` に 3 行追加 → `pack_codex1_sprites.py --all --only roper shamblingMound grick`(source root = `C:\Users\PC_User\Desktop\codex1\assets`)で `assets/{roper,shamblingMound,grick}_anim.png` を生成。**3 体とも 576x480・96px セル・6 列・5 行**。
+
+  | key | 取り込み元(dir / ファイル名) | char_ratio | 分身(doubling) | 背景残り(residue) |
+  |---|---|---|---|---|
+  | roper | `roper/…-v3/` `*-walk-right-*-safe-frame-*` / `*-attack-right-*` | **0.78**(初回 0.88 は幅広の触手攻撃が左右 6px はみ出す CLIP WARNING → 0.78 へ下げて fit OK) | **candidate-sheets=none**(row3 attack の wide-pose WARN は触手を伸ばした単一の体 = 正常) | 0 |
+  | shamblingMound | `shamblingMound/…-aligned/`(v1) | 0.80 | **✅ clean** | 0 |
+  | grick | `grick/…-v3/` `*-walk-right-6-v2-safe-frame-*` / `*-attack-…` | 0.70 | **❓ 要目視**(row2 col2 に細い 2nd=10px の塊 = 触手・「細い 2nd(尾/触手)は正常」) | 0 |
+
+  `check_alpha_bg_residue.py` = **18 シート検査で背景残りの疑い 0 件**(閾値 0.980)= 3 体とも透過に背景の焼き込み無し。
+- ⚠ char_ratio 3 値は**項目1 の暫定値**(最終は項目2 で displaySize と合わせて再調整)。displaySize 見込み = grick は ruinSpider(86)・roper/mound は項目2(§8 の wallbox で bodyRatio 再測定)。
+
+#### (d) 見本画像(⛔ リポジトリに入れない = logs のみ)
+
+置き場所:`C:\Users\PC_User\AppData\Local\df-duet\logs\20261205-171607\`
+
+- **`grick_tips_ingame.png`** — n0 の床の上に grick の attack 6 コマを **displaySize 86**(= ruinSpider 見込み)で並べ、F1〜F6 の番号 + **F2・F5 を赤枠**(依頼者判断④ の触手の先の切れ)。⭐ 所見:86px では grick は小さく、触手の先の切れは目立ちにくい(最終判断は依頼者)。
+- **`fungal_sprites_ingame.png`** — n0 の床に roper(150*)/ shamblingMound(130*)/ grick(86)の walk 1 コマ(* = displaySize 暫定)。
+- **`grid_n0_24x16.png` / `grid_n1_24x16.png`** — 焼き MAP に 24x16 の格子 + 列/行番号 + row 7 緑枠(項目2 の MASK authoring 用)。
+
+#### (e) 名指し golden の色
+
+⏸ **今はやらない**。全数走査が終わってから `C:\Users\PC_User\.claude\dev-loop\sweep1205\run_post1205\post1205.tsv`(`00614bf` で全部流したもの)から写す(§7)。走査中に `verify_*` を自分で流すと port がぶつかって偽の赤が出るため。
+
+---
+
+### 12-2〜12-4(項目2〜4・実装窓が埋める)
 
 - コミットハッシュ / ドライバ結果(`N/N` と `--negative M/M`)
 - 非退行の実測値(§7 の本数)
