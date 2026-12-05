@@ -559,10 +559,19 @@ const DOM_ROOTS = ['dialog', 'prep', 'shopScreen', 'plazaScreen'];
  *     → 増えたタグは div#metaAdvise.v.advise と div.k の 2 つ。並びは domDeltaOk の貪欲照合が
  *       新しい div.k を先に既存の「出現する敵」ラベル (div.k) と噛み合わせるため、値→ラベルの順で宣言する。
  *     ⚠ #pmRecommend はマッチング画面 (#partyMatchOverlay) の中 = DOM_ROOTS の 4 画面外なので (6c) には写らない。
+ *
+ *   2026-12-05 既存の赤の取り直し (B1 作戦トグルの #prep 変更に基準を合わせる・a010980):
+ *     #prep #actionPrioritySection で、既存の #apRows を新しい <div class="apCol"> で包み、その列の中に
+ *     作戦チェックの入れ物 <div class="apTactics" id="apTactics"> を 1 枚足した (B1 行動優先度・縮小版)。
+ *     → 増えたタグは div.apCol (apRows の前) と div#apTactics.apTactics (apRows の後) の 2 つだけ。
+ *       #apRows / .apRow / .apSel には触っていない (B1 の実装注記どおり) ので、これは純粋な「挿入」で表せる。
+ *       document 順 = span → button#btnPartyView → div.apCol → div#apTactics なので want もこの順で並べる。
+ *     ⛔ これは「DOM_BASE を動かさず、足した分だけを列挙して差し引く」正攻法 (基準 638b479 は据え置き)。
+ *       別窓の 2026-12-04 会議「優先4」の "既存の赤 2 件 = 出発準備画面の DOM の変化・火口の社とは無関係" の取り直し。
  */
 const DOM_ADDED = {
   dialog:      ['div#metaAdvise.v.advise', 'div.k'],
-  prep:        ['span', 'button#btnPartyView.equipToggleBtn'],
+  prep:        ['span', 'button#btnPartyView.equipToggleBtn', 'div.apCol', 'div#apTactics.apTactics'],
   shopScreen:  [],
   plazaScreen: ['div#plazaViewport'],
 };
