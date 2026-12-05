@@ -3,24 +3,36 @@
  * verify_scene_bgm.js — #94「廃坑の入口曲 + 最終ボス曲を合成で 2 曲」の受入
  *                      (実装依頼書 2026-10-15_scene-bgm-mine-dragon.md §8)
  *
+ * ★★★[2026-12-05 再ベースライン — mp3 復旧 (cee74c8・方針Q) に期待値を合わせた]
+ *   #94 は廃坑/竜の巣の場面別 BGM を **合成 (mine_gate / finalboss)** で足したものだったが、2026-11-29 に
+ *   mp3 層 (SCENE_BGM / NODE_BGM / SCENARIO_BOSS_BGM) が復旧し、dungeonBgmTrack が currentBgmId (mp3) を
+ *   最優先に引くようになった。goblin-mine / dragon-lair は常に mp3 が当たるので、**合成 mine_gate / finalboss は
+ *   実際には鳴らず (= mp3 に shadow される)、在庫と描画だけが予備として残る**。そこでこのドライバは、
+ *   場面別 BGM の受入を **mp3 の割当** (廃坑 n0=mine_entrance / 廃坑 他=mine_depths / 廃坑ボス=mine_boss /
+ *   竜の巣=pharaxus_stage 通し / 他シナリオ=dungeon_normal|dungeon_climax + boss_battle / 生成=tier 別 /
+ *   mp3 の無い街道の襲撃=合成 explore/combat) へ取り直した。合成 2 曲が在庫+描画可であること (0b/4a/4b) と、
+ *   mp3 の無い場面が合成に落ちること (3c) は予備の確認として温存する。各 assert の脇に「★[再] …」で理由を記す。
+ *
  * 測るもの (ID は 2 経路で突き合わせる):
- *   経路 A = window.GameAudio.playBgm を包んだ setter スパイへ渡った最後の ID
- *   経路 B = GameAudio.__bgmTrack().name (実際に鳴っている合成曲)
+ *   経路 A = window.GameAudio.playBgm を包んだ setter スパイへ渡った最後の ID (mp3/合成どちらでも記録される)
+ *   経路 B = **実際に鳴っている層**: mp3 なら __bgmFileState().id / 合成なら __bgmTrack().name (voice:true)。相互排他。
  *   ⚠ 関数 sceneBgmTrack を直接呼んだ値・シーム __graphRun.bgm().id は**記録だけ** (経路 A/B の代わりにしない)。
  *   ⭐ どの動作 (setPhase / enterNode / heroAI / 戦闘の手番) でも「その動作の間に経路 A へ 1 件以上届いた」ことを
  *     AND で要求する (スパイが空振りすると「前の曲がたまたま期待どおり」で永久に緑になるため)。
  *
- *   §0 装置   (0a) 全ページでスパイが掛かり経路 A が 1 件以上 / (0b) __bgmTrackIds() に mine_gate・finalboss が在り
- *             2 曲とも __renderBgmOffline(id,12) が無音でない / (0c) 廃坑で RUN.graph.entry が取れ currentNodeId と一致
- *   §1 廃坑   (1a) entry の探索 → mine_gate / (1b) combat → combat、explore → mine_gate へ戻る /
- *             (1c) n1 (玉座の間) へ入った探索 → explore / (1d) n1 のボス戦 → boss (setPhase 経路と heroAI の入室経路)
- *   §2 竜の巣 (2a) ボス部屋に入った経路 (heroAI の入室検出) → finalboss / (2b) 戦闘中に玉座へ詰めた経路 (手番ごとのラッチ)
- *             → finalboss / (2c) __inBossRoom で setPhase("combat") → finalboss / (2d) 普通の探索 → explore・戦闘 → combat
- *   §3 他     (3a) 森・沼地・砦・神殿の探索 → explore・ボス → boss / (3b) ⭐ 生成クエスト (themeId goblin-mine / dragon-lair)
- *             の探索 → explore・ボス → boss (罠 A の検出器) / (3c) 街道の襲撃の探索 → explore・戦闘 → combat
- *   §4 音量   (4a) mine_gate が -18.0 以上かつ explore+1dB 以下 / finalboss が -18.0 以上かつ boss+1dB 以下
- *             (⚠ 基準の explore / boss は**実行時に同じ式で**測る = 直書きしない) / (4b) 2 曲の lead が他の全曲と不一致
- *   §5 撤退   (5a) ?scenebgm=0 で廃坑 entry → explore・竜の巣のボス → boss / (5b) ?scenebgm=0 でも TRACKS に 2 曲は在る
+ *   §0 装置   (0a) 全ページでスパイが掛かり経路 A が 1 件以上 / (0b) __bgmTrackIds() に合成 mine_gate・finalboss が
+ *             在庫として残り 2 曲とも __renderBgmOffline(id,12) が無音でない (予備) / (0c) 廃坑で RUN.graph.entry 一致
+ *   §1 廃坑   ★[再] (1a) entry の探索 → mp3 mine_entrance / (1b) combat → mine_entrance (連続)、explore → mine_entrance /
+ *             (1c) n1 (玉座の間) へ入った探索 → mp3 mine_depths / (1d) n1 のボス戦 → mp3 mine_boss (setPhase と heroAI)
+ *   §2 竜の巣 ★[再] (2a) 入室 (heroAI) → mp3 pharaxus_stage / (2b) 戦闘中に玉座へ詰めたラッチ → mp3 pharaxus_stage /
+ *             (2c) __inBossRoom で setPhase → mp3 pharaxus_stage / (2d) 普通の探索/戦闘 → pharaxus_stage (道中→ボス通し)
+ *   §3 他     ★[再] (3a) 森/沼=dungeon_normal・砦/神殿=dungeon_climax (探索)・ボス=boss_battle / (3b) ⭐ 生成クエスト
+ *             (tier3) → dungeon_climax・ボス boss_battle (themeId の場面別 mp3 を漏らさない = 罠 A) / (3c) 街道の襲撃は
+ *             mp3 が無く合成 explore・combat (予備が生きている)
+ *   §4 音量   (4a) 合成 mine_gate が -18.0 以上かつ explore+1dB 以下 / finalboss が -18.0 以上かつ boss+1dB 以下
+ *             (⚠ 基準の explore / boss は**実行時に同じ式で**測る = 直書きしない) / (4b) 合成 2 曲の lead が他と不一致
+ *   §5 撤退   ★[再] (5a) ?minebgm=0 で廃坑 entry → mp3 dungeon_normal (mp3 の鉱山オフが効く)・?scenebgm=0 でも竜の巣
+ *             ボスは mp3 pharaxus_stage (合成の撤退は mp3 を止めない) / (5b) 合成 mine_gate・finalboss は在庫に残る (予備)
  *   §9        (9a) pageerror 0 件
  *
  * ⛔ 測らないこと: bpm / makeup / 各 Gain の具体値・旋律の良し悪し・ピーク (依頼書 §8)。
@@ -37,11 +49,12 @@
  *   本番ファイルは書き換えない。変異ごとに専用ポートのサーバを立て、配信スナップショットへ
  *   実行時に文字列置換で欠陥を注入する。起動時に自己検査: アンカーは 1 行・index.html でちょうど 1 ヒット・
  *   置換前後で長さが変わる・他の tools (*.js / *.py) の本文にアンカーが出てこない。
- *   port  | 変異      | 注入する欠陥                                                     | 赤くなるべき assert
- *   10630 | themekey  | sceneBgmTrack の scenarioId 2 つを _scenIdForTex (= themeId) に   | (3b) だけ (罠 A)
- *   10631 | latchleak | 戦闘中のラッチ点を bgm("boss") に戻す (素通し)                    | (2b) だけ (罠 B)
- *   10632 | entryall  | mine_gate の条件から「entry ノードに居る」を外す                   | (1c) だけ
- *   10633 | noswitch  | SCENE_BGM_OFF を常に false 扱い                                    | (5a) だけ
+ *   ★[2026-12-05 再] 変異は mp3 復旧後の欠陥へ取り直した (合成 sceneBgmTrack が shadow され空振るので mp3 層へ)。
+ *   port  | 変異      | 注入する欠陥                                                        | 赤くなるべき assert
+ *   10630 | themekey  | ★[再] sceneBgmId が themeId の場面別 mp3 を生成クエストへ漏らす       | (3b) だけ (罠 A)
+ *   10631 | latchleak | ★[再] 戦闘中のラッチ点を bgm("boss") に戻す (mp3 を無視した素通し)    | (2b) だけ (罠 B)
+ *   10632 | entryall  | ★[再] NODE_BGM の入口 mp3 を全ノードへ (currentNode 判定を外す)       | (1c) だけ
+ *   10633 | noswitch  | ★[再] ?minebgm=0 の mp3 鉱山オフを握り潰す                           | (5a) だけ
  *   各変異で「担当の assert が赤」かつ「担当外の assert が全部緑」でなければ exit 1。
  *
  * ── 使い方 ─────────────────────────────────────────────────────────────────
@@ -74,40 +87,38 @@ const PORT = parseInt(arg('port', '10629'), 10);
 // 変異 (配信を差し替える。ディスクは触らない)。subs は 1 行の置換の列 (themekey だけ 2 本)。
 // ══════════════════════════════════════════════════════════════════════════════
 const MUTATIONS = {
-  // ⭐⭐⭐ 罠 A (依頼書 §2-2) の再現。既定の廃坑 / 竜の巣では _scenIdForTex === scenarioId なので何も変わらず、
-  //   themeId だけを借りた生成クエストにだけ廃坑の入口曲 / ファラクサス曲が漏れる。
+  // ⭐⭐⭐ 罠 A (★[再] mp3 版)。sceneBgmId の先頭に「themeId (_scenIdForTex) の場面別 mp3 を漏らす」残骸を注入。
+  //   既定の廃坑/竜の巣は _genScenario が null なので何も変わらず、themeId だけ借りた生成クエストにだけ
+  //   mine_entrance / pharaxus_stage が漏れる (本来は tier 別の dungeon_normal/climax になるべき)。
   themekey: {
     port: 10630, file: 'index.html', targets: ['3b'],
     subs: [
-      { from: '      if (id === "explore" && scenarioId === "goblin-mine" &&',
-        to: '      if (id === "explore" && _scenIdForTex === "goblin-mine" && /* mut-themekey */' },
-      { from: '      if (id === "boss" && scenarioId === "dragon-lair") return "finalboss";',
-        to: '      if (id === "boss" && _scenIdForTex === "dragon-lair") return "finalboss"; /* mut-themekey */' },
+      { from: '    function sceneBgmId() {',
+        to: '    function sceneBgmId() { if (_genScenario && _scenIdForTex === "goblin-mine") return "mine_entrance"; if (_genScenario && _scenIdForTex === "dragon-lair") return "pharaxus_stage";  /* mut-themekey 罠 A: themeId の場面別 mp3 を生成クエストへ漏らす */' },
     ],
   },
-  // ⭐⭐⭐ 罠 B (依頼書 §2-3) の再現。戦闘中に玉座へ詰めた経路だけ汎用のボス曲が鳴る。
+  // ⭐⭐⭐ 罠 B (★[再])。戦闘中に玉座へ詰めた直呼びが mp3 (currentBgmId) を無視して汎用の合成ボス曲へ素通し。
   latchleak: {
     port: 10631, file: 'index.html', targets: ['2b'],
     subs: [
-      { from: 'if (latchBossApproachIfReached()) bgm(sceneBgmTrack("boss"));',
-        to: 'if (latchBossApproachIfReached()) bgm("boss"); /* mut-latchleak 直呼びの素通し */' },
+      { from: 'if (latchBossApproachIfReached()) bgm(currentBgmId() || sceneBgmTrack("boss"));',
+        to: 'if (latchBossApproachIfReached()) bgm("boss"); /* mut-latchleak 直呼びの素通し (mp3 を無視) */' },
     ],
   },
-  // 廃坑のどのノードの探索でも入口曲になる。⚠ 短い形 (currentNodeId === RUN.graph.entry) は
-  //   tools/driver_field_step6.js にも在るので使わない (前 worker 実測)。
+  // ★[再] NODE_BGM の入口 mp3 を全ノードへ (currentNodeId 判定を "n0" 固定に) = n1 (玉座) でも入口曲が鳴る。
   entryall: {
     port: 10632, file: 'index.html', targets: ['1c'],
     subs: [
-      { from: 'RUN && currentNodeId === RUN.graph.entry) return "mine_gate";',
-        to: 'RUN) return "mine_gate"; /* mut-entryall entry 判定を外す */' },
+      { from: 'const nb = MINE_BGM_OFF ? null : (NODE_BGM[scenarioId] || {})[currentNodeId];',
+        to: 'const nb = MINE_BGM_OFF ? null : (NODE_BGM[scenarioId] || {})["n0"]; /* mut-entryall どのノードでも入口 mp3 */' },
     ],
   },
-  // 撤退スイッチが効かない (?scenebgm=0 でも差し替える)。
+  // ★[再] ?minebgm=0 の mp3 鉱山オフを握り潰す (常に false) = 撤退しても mp3 の鳴らし分けが止まらない。
   noswitch: {
     port: 10633, file: 'index.html', targets: ['5a'],
     subs: [
-      { from: 'if (SCENE_BGM_OFF) return id;',
-        to: 'if (SCENE_BGM_OFF && false) return id; /* mut-noswitch */' },
+      { from: 'return new URLSearchParams(window.location.search).get("minebgm") === "0";',
+        to: 'return false; /* mut-noswitch ?minebgm=0 を握り潰す */' },
     ],
   },
 };
@@ -371,8 +382,10 @@ async function bootIndex(browser, sv, errs, o) {
     };
     ga.unlock();   // ⚠ index は pointerdown で解錠しない (verify_synth_bgm K3)
     await new Promise(r => setTimeout(r, 900));
-    out.afterUnlock = { calls: window.__bgmCalls.slice(), track: ga.__bgmTrack() };
+    out.afterUnlock = { calls: window.__bgmCalls.slice(), track: ga.__bgmTrack(),
+      fileId: ga.__bgmFileState ? ga.__bgmFileState().id : null };   // ★[再] mp3 層
     out.ids = ga.__bgmTrackIds();
+    out.fileIds = ga.__bgmFileIds ? ga.__bgmFileIds() : [];
     return out;
   });
   return { page, boot };
@@ -388,7 +401,8 @@ const act = (page, label, kind, boss) => page.evaluate(async (label, kind, boss)
   await new Promise(r => setTimeout(r, 900));
   const t = ga.__bgmTrack();
   const s = { label, newCalls: window.__bgmCalls.slice(n0), A: window.__bgmCalls[window.__bgmCalls.length - 1] || null,
-              B: t.name, voice: t.voice, seam: window.__graphRun.bgm().id,
+              B: t.name, voice: t.voice, fileId: ga.__bgmFileState ? ga.__bgmFileState().id : null,  // ★[再] mp3 層
+              seam: window.__graphRun.bgm().id,
               aux: (typeof sceneBgmTrack === 'function') ? sceneBgmTrack(boss ? 'boss' : kind) : null,
               node: currentNodeId, scen: scenarioId };
   if (boss) window.__inBossRoom = false;
@@ -403,7 +417,8 @@ const enter = (page, label, toId) => page.evaluate(async (label, toId) => {
   await new Promise(r => setTimeout(r, 900));
   const t = ga.__bgmTrack();
   return { label, newCalls: window.__bgmCalls.slice(n0), A: window.__bgmCalls[window.__bgmCalls.length - 1] || null,
-           B: t.name, voice: t.voice, seam: window.__graphRun.bgm().id, node: currentNodeId, scen: scenarioId,
+           B: t.name, voice: t.voice, fileId: ga.__bgmFileState ? ga.__bgmFileState().id : null,  // ★[再] mp3 層
+           seam: window.__graphRun.bgm().id, node: currentNodeId, scen: scenarioId,
            inBoss: !!window.__inBossRoom };
 }, label, toId);
 
@@ -471,7 +486,9 @@ async function bossEntryViaHeroAI(page) {
     const ev = evs.find(e => e.st && e.st.narrated) || null;
     const t = window.GameAudio.__bgmTrack();
     return { pre, to, reachedNow, waitMs, narrated: !!bossRoomNarrationShown, enc: !!encounterActive,
-             ev, evs: evs.map(e => e.n), B: t.name, voice: t.voice, seam: window.__graphRun.bgm().id };
+             ev, evs: evs.map(e => e.n), B: t.name, voice: t.voice,
+             fileId: window.GameAudio.__bgmFileState ? window.GameAudio.__bgmFileState().id : null,  // ★[再] mp3 層
+             seam: window.__graphRun.bgm().id };
   }, PICK_NEAR_BOSS);
   r.enter = ent;
   r.settled = settled;
@@ -538,16 +555,17 @@ async function latchInCombat(page) {
       await w(50);
     }
     const waitMs = Date.now() - t0;
-    const bs = [];
+    const bs = [], fs = [];   // ★[再] bs=合成 __bgmTrack().name / fs=mp3 __bgmFileState().id
     if (ev) {
       const t1 = Date.now();
       while (Date.now() - t1 < 2500) {
         if (encounterStartedAt !== startedAt) break;
         bs.push(window.GameAudio.__bgmTrack().name);
+        fs.push(window.GameAudio.__bgmFileState ? window.GameAudio.__bgmFileState().id : null);
         await w(100);
       }
     }
-    return { ev, waitMs, Bsamples: bs, sameEnc: encounterStartedAt === startedAt,
+    return { ev, waitMs, Bsamples: bs, fsSamples: fs, sameEnc: encounterStartedAt === startedAt,
              evs: window.__bgmEv.slice(window.__latchE0).map(e => e.n + (e.st && e.st.latched ? '(L)' : '')) };
   }, push.startedAt);
   return { ent, settled, st, push, post };
@@ -576,7 +594,8 @@ const PAGES = [
     r.snaps.n1Boss = await act(p, 'mine ' + bossId + ' combat+boss', 'combat', true);
     r.heroEntry = await bossEntryViaHeroAI(p);
   } },
-  { key: 'mineOff', scen: 'goblin-mine', query: '&scenebgm=0', run: async (p, r) => {
+  { key: 'mineOff', scen: 'goblin-mine', query: '&minebgm=0', run: async (p, r) => {
+    // ★[再] ?minebgm=0 = mp3 の鉱山オフ。NODE_BGM/SCENARIO_BOSS_BGM を無視し廃坑を既定 mp3 (dungeon_normal) へ。
     r.snaps.entryExplore = await act(p, 'mineOff entry explore', 'explore');
   } },
   { key: 'dragon', scen: 'dragon-lair', run: async (p, r) => {
@@ -626,13 +645,16 @@ const J = (v) => JSON.stringify(v);
 const P = (m, k) => m.pages[k] || {};
 const S = (m, k, s) => (P(m, k).snaps || {})[s];
 // ⭐ 1 動作 = 経路 A に 1 件以上届いた AND 経路 A の最後の ID AND 経路 B が期待どおり。
-const snapOk = (s, id) => !!(s && s.newCalls && s.newCalls.length >= 1 && s.A === id && s.B === id && s.voice === true);
-const snapStr = (s) => s ? (s.label + ' A=' + s.A + ' B=' + s.B + ' (新規 ' + (s.newCalls || []).length
+// ★[再] 層を自動判別: mp3 なら fileId===id かつ合成は停止 (B==null) / 合成なら B===id かつ voice===true。相互排他。
+const snapOk = (s, id) => !!(s && s.newCalls && s.newCalls.length >= 1 && s.A === id &&
+  ((s.fileId === id && s.B == null) || (s.B === id && s.voice === true)));
+const snapStr = (s) => s ? (s.label + ' A=' + s.A + ' B=' + s.B + ' file=' + s.fileId + ' (新規 ' + (s.newCalls || []).length
   + ' 件 / [記録] seam=' + s.seam + (s.aux !== undefined ? ' aux=' + s.aux : '') + ')') : 'null';
 const heroOk = (h, id) => !!(h && h.ev && h.ev.n === id && h.ev.st && h.ev.st.enc === false
-  && h.pre && h.pre.narrated === false && h.reachedNow === true && h.B === id && h.voice === true);
+  && h.pre && h.pre.narrated === false && h.reachedNow === true
+  && ((h.fileId === id && h.B == null) || (h.B === id && h.voice === true)));
 const heroStr = (h) => !h ? 'null' : (h.err ? h.err : ('入室イベント=' + (h.ev ? h.ev.n + ' st=' + J(h.ev.st) : 'なし')
-  + ' B=' + h.B + ' / pre=' + J(h.pre) + ' to=' + (h.to ? h.to.tx + ',' + h.to.ty + ' 玉座 ' + h.to.boss : '?')
+  + ' B=' + h.B + ' file=' + h.fileId + ' / pre=' + J(h.pre) + ' to=' + (h.to ? h.to.tx + ',' + h.to.ty + ' 玉座 ' + h.to.boss : '?')
   + ' reachedNow=' + h.reachedNow + ' 待ち ' + h.waitMs + 'ms / evs=' + J(h.evs)));
 const INDEX_KEYS = PAGES.map(o => o.key);
 
@@ -660,80 +682,83 @@ ASSERTS.push(['0c', '[装置] 廃坑で RUN.graph.entry が取れ、起動直後
   m => { const b = P(m, 'mine').boot || {}; return [b.scen === 'goblin-mine' && b.active === true && !!b.entry && b.node === b.entry,
     'scen=' + b.scen + ' active=' + b.active + ' entry=' + b.entry + ' node=' + b.node + ' boss=' + b.bossNode]; }]);
 // §1
-ASSERTS.push(['1a', '廃坑の entry の探索 → 経路 A・B とも mine_gate (起動時の setPhase と、解錠後の setPhase("explore") の両方)',
+ASSERTS.push(['1a', '★[再] 廃坑の entry の探索 → 経路 A が mine_entrance・mp3 層で mine_entrance (起動時の setPhase と、解錠後の両方)',
   m => {
     const b = P(m, 'mine').boot || {};
     const c = b.callsAfterStart || [];
     const s = S(m, 'mine', 'entryExplore');
-    const t = (b.afterUnlock || {}).track || {};
-    return [c.length >= 1 && c.every(x => x === 'mine_gate') && t.name === 'mine_gate' && snapOk(s, 'mine_gate'),
-      '起動時 A=' + J(c) + ' 解錠後 B=' + J(t) + ' / ' + snapStr(s)];
+    const au = b.afterUnlock || {};
+    return [c.length >= 1 && c.every(x => x === 'mine_entrance') && au.fileId === 'mine_entrance' && snapOk(s, 'mine_entrance'),
+      '起動時 A=' + J(c) + ' 解錠後 file=' + J(au.fileId) + ' track=' + J((au.track || {}).name) + ' / ' + snapStr(s)];
   }]);
-ASSERTS.push(['1b', '廃坑の entry: setPhase("combat") → combat、戦闘後 setPhase("explore") → mine_gate に戻る',
-  m => [snapOk(S(m, 'mine', 'entryCombat'), 'combat') && snapOk(S(m, 'mine', 'entryBack'), 'mine_gate'),
+ASSERTS.push(['1b', '★[再] 廃坑の entry: setPhase("combat") → mp3 mine_entrance が連続・戦闘後 setPhase("explore") も mine_entrance (同じ曲を途切れさせない)',
+  m => [snapOk(S(m, 'mine', 'entryCombat'), 'mine_entrance') && snapOk(S(m, 'mine', 'entryBack'), 'mine_entrance'),
     snapStr(S(m, 'mine', 'entryCombat')) + ' / ' + snapStr(S(m, 'mine', 'entryBack'))]]);
-ASSERTS.push(['1c', 'n1 (玉座の間) へ本番の enterNode で入った探索 → explore (入口曲は entry だけ)',
+ASSERTS.push(['1c', '★[再] n1 (玉座の間) へ本番の enterNode で入った探索 → mp3 mine_depths (入口 n0 の mine_entrance とは別曲)',
   m => { const s = S(m, 'mine', 'n1Enter'); const b = P(m, 'mine').boot || {};
-    return [!!s && s.node === b.bossNode && s.node !== b.entry && snapOk(s, 'explore'), snapStr(s) + ' node=' + (s && s.node)]; }]);
-ASSERTS.push(['1d', 'n1 のボス戦 → boss (__inBossRoom で setPhase("combat") / heroAI の入室検出の 2 経路とも。廃坑のボスは汎用のまま)',
-  m => [snapOk(S(m, 'mine', 'n1Boss'), 'boss') && heroOk(P(m, 'mine').heroEntry, 'boss'),
+    return [!!s && s.node === b.bossNode && s.node !== b.entry && snapOk(s, 'mine_depths'), snapStr(s) + ' node=' + (s && s.node)]; }]);
+ASSERTS.push(['1d', '★[再] n1 のボス戦 → mp3 mine_boss (__inBossRoom で setPhase("combat") / heroAI の入室検出の 2 経路とも・SCENARIO_BOSS_BGM)',
+  m => [snapOk(S(m, 'mine', 'n1Boss'), 'mine_boss') && heroOk(P(m, 'mine').heroEntry, 'mine_boss'),
     snapStr(S(m, 'mine', 'n1Boss')) + ' / 入室: ' + heroStr(P(m, 'mine').heroEntry)]]);
 // §2
-ASSERTS.push(['2a', '⭐ 竜の巣: ボス部屋に入った経路 (heroAI の入室検出・戦闘なし) で鳴らす曲 → 経路 A・B とも finalboss',
-  m => [heroOk(P(m, 'dragon').heroEntry, 'finalboss'), heroStr(P(m, 'dragon').heroEntry)]]);
-ASSERTS.push(['2b', '⭐ 竜の巣: 帯の外で始まった戦闘のまま玉座へ詰めた経路 (手番ごとのラッチ) で鳴らす曲 → 経路 A・B とも finalboss',
+ASSERTS.push(['2a', '⭐★[再] 竜の巣: ボス部屋に入った経路 (heroAI の入室検出・戦闘なし) で鳴らす曲 → 経路 A・mp3 層とも pharaxus_stage',
+  m => [heroOk(P(m, 'dragon').heroEntry, 'pharaxus_stage'), heroStr(P(m, 'dragon').heroEntry)]]);
+ASSERTS.push(['2b', '⭐★[再] 竜の巣: 帯の外で始まった戦闘のまま玉座へ詰めた経路 (手番ごとのラッチ) で鳴らす曲 → 経路 A・mp3 層とも pharaxus_stage',
   m => {
     const L = P(m, 'dragonLatch').latch;
     if (!L) return [false, '測定なし'];
     const st = L.st || {}, push = L.push, post = L.post || {};
+    // ★[再] 竜の巣は道中→ボスを pharaxus_stage で通すので、戦闘開始時の曲も pharaxus_stage (旧 combat 合成ではない)。
     const preOk = st.pre && st.pre.reached === false && st.pre.latched === false && st.pre.bigRoom === true
       && st.enc === true && st.reachedAtStart === false && st.latchedAtStart === false
-      && (st.startCalls || []).slice(-1)[0] === 'combat';
+      && (st.startCalls || []).slice(-1)[0] === 'pharaxus_stage';
     const pushOk = !!(push && push.held === push.to && push.reachedNow);
     const ev = post.ev;
-    const aOk = !!(ev && ev.n === 'finalboss' && ev.st.enc === true && ev.st.startedAt === (push && push.startedAt));
-    const bOk = (post.Bsamples || []).indexOf('finalboss') >= 0;
+    const aOk = !!(ev && ev.n === 'pharaxus_stage' && ev.st.enc === true && ev.st.startedAt === (push && push.startedAt));
+    const bOk = (post.fsSamples || []).indexOf('pharaxus_stage') >= 0;   // ★[再] mp3 層の標本
     return [preOk && pushOk && aOk && bOk,
       '[装置] 開始時=' + J({ pre: st.pre, enc: st.enc, reached: st.reachedAtStart, latched: st.latchedAtStart, A: st.startCalls, err: st.err })
       + ' / 押し込み=' + J(push) + ' / ラッチ時の A=' + (ev ? ev.n + ' st=' + J(ev.st) : 'なし')
-      + ' B 標本=' + J(post.Bsamples) + ' 待ち ' + post.waitMs + 'ms evs=' + J(post.evs)];
+      + ' mp3 標本=' + J(post.fsSamples) + ' 待ち ' + post.waitMs + 'ms evs=' + J(post.evs)];
   }]);
-ASSERTS.push(['2c', '竜の巣: __inBossRoom = true で setPhase("combat") → finalboss',
-  m => [snapOk(S(m, 'dragon', 'entryBoss'), 'finalboss'), snapStr(S(m, 'dragon', 'entryBoss'))]]);
-ASSERTS.push(['2d', '竜の巣: 普通の探索 → explore / 普通の戦闘 → combat (entry と、ボスノードへ enterNode で入った探索)',
+ASSERTS.push(['2c', '★[再] 竜の巣: __inBossRoom = true で setPhase("combat") → mp3 pharaxus_stage (ボスも通し)',
+  m => [snapOk(S(m, 'dragon', 'entryBoss'), 'pharaxus_stage'), snapStr(S(m, 'dragon', 'entryBoss'))]]);
+ASSERTS.push(['2d', '★[再] 竜の巣: 普通の探索/戦闘/ボスノード入場 → すべて mp3 pharaxus_stage (道中→ボス通し)',
   m => {
     const h = P(m, 'dragon').heroEntry || {};
-    return [snapOk(S(m, 'dragon', 'entryExplore'), 'explore') && snapOk(S(m, 'dragon', 'entryCombat'), 'combat')
-      && snapOk(h.enter, 'explore'),
+    return [snapOk(S(m, 'dragon', 'entryExplore'), 'pharaxus_stage') && snapOk(S(m, 'dragon', 'entryCombat'), 'pharaxus_stage')
+      && snapOk(h.enter, 'pharaxus_stage'),
       snapStr(S(m, 'dragon', 'entryExplore')) + ' / ' + snapStr(S(m, 'dragon', 'entryCombat')) + ' / ' + snapStr(h.enter)];
   }]);
 // §3
 const OTHER4 = ['bandits-forest', 'lizard-swamp', 'orc-fort', 'undead-temple'];
-ASSERTS.push(['3a', '森・沼地・砦・神殿: 探索 → explore・ボス → boss (4 シナリオとも)',
+// ★[再] 探索の mp3: 森/沼 = dungeon_normal・砦/神殿 = dungeon_climax (SCENE_BGM)。ボスは全て boss_battle (SCENARIO_BOSS_BGM 未指定)。
+const OTHER4_EXPLORE = { 'bandits-forest': 'dungeon_normal', 'lizard-swamp': 'dungeon_normal', 'orc-fort': 'dungeon_climax', 'undead-temple': 'dungeon_climax' };
+ASSERTS.push(['3a', '★[再] 森/沼=dungeon_normal・砦/神殿=dungeon_climax (探索) / ボス=boss_battle (4 シナリオとも mp3)',
   m => {
     const bad = [];
     const txt = OTHER4.map(k => {
       const b = P(m, k).boot || {};
-      const ok = b.scen === k && snapOk(S(m, k, 'explore'), 'explore') && snapOk(S(m, k, 'boss'), 'boss');
+      const ok = b.scen === k && snapOk(S(m, k, 'explore'), OTHER4_EXPLORE[k]) && snapOk(S(m, k, 'boss'), 'boss_battle');
       if (!ok) bad.push(k);
       return k + ': ' + snapStr(S(m, k, 'explore')) + ' | ' + snapStr(S(m, k, 'boss'));
     });
     return [bad.length === 0, (bad.length ? '⛔ ' + J(bad) + ' / ' : '') + txt.join(' / ')];
   }]);
-ASSERTS.push(['3b', '⭐ 生成クエスト (themeId goblin-mine / dragon-lair・scenarioId は generated-quest): 探索 → explore・ボス → boss (罠 A の検出器)',
+ASSERTS.push(['3b', '⭐★[再] 生成クエスト (tier3・themeId goblin-mine / dragon-lair): 探索 → dungeon_climax・ボス → boss_battle (themeId の場面別 mp3 を漏らさない = 罠 A)',
   m => {
     const bad = [];
     const txt = ['genMine', 'genDragon'].map(k => {
       const b = P(m, k).boot || {};
       const c = b.callsAfterStart || [];
-      const ok = b.scen === 'generated-quest' && c.length >= 1 && c.every(x => x === 'explore')
-        && snapOk(S(m, k, 'explore'), 'explore') && snapOk(S(m, k, 'boss'), 'boss');
+      const ok = b.scen === 'generated-quest' && c.length >= 1 && c.every(x => x === 'dungeon_climax')
+        && snapOk(S(m, k, 'explore'), 'dungeon_climax') && snapOk(S(m, k, 'boss'), 'boss_battle');
       if (!ok) bad.push(k);
       return k + ' (scen=' + b.scen + ' 起動時 A=' + J(c) + '): ' + snapStr(S(m, k, 'explore')) + ' | ' + snapStr(S(m, k, 'boss'));
     });
     return [bad.length === 0, (bad.length ? '⛔ ' + J(bad) + ' / ' : '') + txt.join(' / ')];
   }]);
-ASSERTS.push(['3c', '街道の襲撃 (road-ambush): 探索 → explore・戦闘 → combat (差し替わらない)',
+ASSERTS.push(['3c', '★[再] 街道の襲撃 (road-ambush) は mp3 を持たないので合成に落ちる: 探索 → explore・戦闘 → combat (予備が生きている)',
   m => {
     const b = P(m, 'road').boot || {};
     return [b.scen === 'road-ambush' && snapOk(S(m, 'road', 'explore'), 'explore') && snapOk(S(m, 'road', 'combat'), 'combat'),
@@ -762,16 +787,16 @@ ASSERTS.push(['4b', '2 曲の lead が、他の全曲 (実体から数える) �
     return [ids.length >= 11 && dup.length === 0, '比較 ' + ids.length + ' 曲 / 一致=' + J(dup)];
   }]);
 // §5
-ASSERTS.push(['5a', '?scenebgm=0: 廃坑の entry の探索 → explore / 竜の巣のボス → boss (経路 A・B とも)',
+ASSERTS.push(['5a', '★[再] ?minebgm=0 で廃坑 entry → mp3 dungeon_normal (mp3 の鉱山オフが効く) / ?scenebgm=0 でも竜の巣ボス → mp3 pharaxus_stage (合成の撤退は mp3 を止めない)',
   m => {
     const b = P(m, 'mineOff').boot || {};
     const c = b.callsAfterStart || [];
-    return [c.length >= 1 && c.every(x => x === 'explore') && snapOk(S(m, 'mineOff', 'entryExplore'), 'explore')
-      && snapOk(S(m, 'dragonOff', 'entryBoss'), 'boss'),
-      '[記録] SCENE_BGM_OFF=' + b.sceneOff + ' / 起動時 A=' + J(c) + ' / ' + snapStr(S(m, 'mineOff', 'entryExplore'))
+    return [c.length >= 1 && c.every(x => x === 'dungeon_normal') && snapOk(S(m, 'mineOff', 'entryExplore'), 'dungeon_normal')
+      && snapOk(S(m, 'dragonOff', 'entryBoss'), 'pharaxus_stage'),
+      '[記録] 起動時 A=' + J(c) + ' / ' + snapStr(S(m, 'mineOff', 'entryExplore'))
       + ' / ' + snapStr(S(m, 'dragonOff', 'entryBoss'))];
   }]);
-ASSERTS.push(['5b', '?scenebgm=0 でも __bgmTrackIds() に mine_gate と finalboss が在る (撤退は選曲だけを戻す)',
+ASSERTS.push(['5b', '★[再] 撤退 (?minebgm=0 / ?scenebgm=0) でも __bgmTrackIds() に 合成 mine_gate・finalboss が在る (予備として在庫に残る)',
   m => {
     const got = ['mineOff', 'dragonOff'].map(k => (P(m, k).boot || {}).ids || []);
     return [got.every(ids => ids.indexOf('mine_gate') >= 0 && ids.indexOf('finalboss') >= 0), J(got[0])];

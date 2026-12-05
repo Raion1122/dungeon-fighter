@@ -2,9 +2,20 @@
 /*
  * verify_synth_bgm.js — #88「BGM を Claude の合成曲へ統一」の受入 (実装依頼書 2026-10-10_synth-bgm-unify.md §8)
  *
+ * ★★★[2026-12-05 再ベースライン — mp3 復旧 (cee74c8・方針Q) に期待値を合わせた]
+ *   #88 は「全場面を合成 (synth) へ統一」だったが、2026-11-29 (依頼者決裁) に mp3 層 (BGM_FILES) を
+ *   復旧し、**mp3 を持つ場面は mp3 を最優先・無い場面 (闇市 plaza / #88 後に足した新シナリオ) は synth**
+ *   という仕様へ変わった (audio.js playBgm が BGM_FILES を TRACKS より先に引く)。これにより、mp3 が
+ *   鳴る場面では合成ボイスが止まり __bgmTrack() が { name:null, voice:false, running:true } を返す。
+ *   旧 synth 前提の assert (経路 B が「その id の合成曲」/ 「/assets/bgm を要求しない」/ 旧フック undefined /
+ *   クレジットに mp3 源が無い 等) は **mp3 になったことで意味が反転**したので、消さずに mp3 側の確かめへ
+ *   置き換えた (各 assert の脇に「★[再] …」で理由を記す)。合成の在庫・オフライン描画・撤退 (?*bgm=0 で
+ *   synth へ戻る)・闇市 plaza は synth のまま残るので、その assert は温存する。
+ *   ⚠ 計測は **2 層**を読む: mp3 層 = __bgmFileState().id / synth 層 = __bgmTrack().name。相互排他。
+ *
  * 測るもの (2 経路で突き合わせる):
- *   経路 A = window.GameAudio.playBgm を包んだ setter スパイへ渡った ID
- *   経路 B = GameAudio.__bgmTrack() が返す「実際に鳴っている合成曲」(name / voice)
+ *   経路 A = window.GameAudio.playBgm を包んだ setter スパイへ渡った ID (どちらの層でも記録される)
+ *   経路 B = **実際に鳴っている層**: mp3 なら __bgmFileState().id / synth なら __bgmTrack().name (voice:true)
  *   ⚠ unlock() 経由の再生 (pendingBgm) はモジュール内部の playBgm を呼ぶのでスパイには写らない (#20 / 依頼書 §2-4)。
  *     だから経路 A だけでは「渡した ID は正しいのに鳴らない」(罠 A) を永久に見逃す。
  *
@@ -30,15 +41,16 @@
  * ── 負のコントロール (--negative) ────────────────────────────────────────────
  *   本番ファイルは書き換えない。変異ごとに専用ポートのサーバを立て、配信スナップショットへ
  *   実行時に文字列置換で欠陥を注入する (アンカーは 1 行・ちょうど 1 ヒット・置換前後で長さを変える)。
- *   port  | 変異         | 注入する欠陥                                         | 赤くなるべき assert
- *   10599 | shadow       | playBgm の先頭に旧分岐の残骸 if (({ title: 1 })[name]) return;     | (1a-B) だけ。⭐ (1a-A)(0c) は緑のまま
- *   10601 | ghostscene   | index の setPhase で bgm("dungeon_normal")                      | (0c)(1e-A)(1e-B)(3a)(3b)(3c)(3d)
- *   10602 | silent       | world.html の playWorldBgm() を空に                            | (0a-world)(1c-A)(1c-B)(5a)
- *   10603 | staleCredit  | エンディング「音楽」に Wingless Seraph（ユーフルカ）を戻す           | (4b) のみ
- *   10604 | copytrack    | TRACKS.world.lead を explore の lead と同じ配列に                | (2b) のみ
- *   10605 | bossstuck    | combatBgmTrack() が __inBossRoom を見ない                       | (3c) のみ
+ *   ★[2026-12-05 再] 変異は mp3 復旧後の欠陥へ取り直した (synth 前提で空振りになった分を mp3 層の欠陥へ)。
+ *   port  | 変異         | 注入する欠陥                                                  | 赤くなるべき assert
+ *   10599 | shadow       | ★[再] playBgm の先頭で title を握り潰す (旧分岐の残骸 = 罠 A-1) | (1a-B)(1f-title)。⭐ (1a-A)(0c) は緑
+ *   10601 | ghostscene   | ★[再] index の setPhase で幽霊 id bgm("dungeon_ghost")         | (0c)(1e-A)(1e-B)(3a)(3b)(3c)(3d)(1f-index)
+ *   10602 | silent       | world.html の playWorldBgm() を空に                            | (0a-world)(1c-A)(1c-B)(5a)(1f-world)
+ *   10603 | dropcredit   | ★[再] エンディング「音楽」から mp3 源 (ユーフルカ) を落とす      | (4b) のみ
+ *   10604 | copytrack    | TRACKS.world.lead を explore の lead と同じ配列に (synth 在庫)  | (2b) のみ
+ *   10605 | bossstuck    | ★[再] currentBgmId のボス部屋 mp3 切替を握り潰す                | (3c) のみ
  *   各変異で「担当の assert が赤」かつ「担当外の assert が全部緑」でなければ exit 1。
- *   ⭐ shadow の「(0c) と経路 A は緑のまま (1a) の経路 B だけ赤」が罠 A-1 の機械証明。
+ *   ⭐ shadow の「(0c) と経路 A は緑のまま (1a) の経路 B だけ赤」が罠 A-1 の機械証明 (mp3 層でも成立)。
  *   ⚠ ghostscene / silent の担当は依頼書 §8 の表より広い (崩れ K13 / K14 = 依頼書 §12-2)。
  *
  * ── 使い方 ─────────────────────────────────────────────────────────────────
@@ -69,35 +81,40 @@ const PORT = parseInt(arg('port', '10598'), 10);
 // 変異 (配信を差し替える。ディスクは触らない)
 // ══════════════════════════════════════════════════════════════════════════════
 const MUTATIONS = {
-  // ⭐⭐⭐ 罠 A-1 の再現。旧 BGM_FILES 分岐の残骸が TRACKS より先に title を食う。
-  //   スパイには "title" が届く (経路 A・(0c) は緑) のに、実際には何も鳴らない (経路 B だけ赤)。
+  // ⭐⭐⭐ 罠 A-1 の再現 (★[再] mp3 版)。playBgm の先頭に旧分岐の残骸が居て title を握り潰す。
+  //   スパイには "title" が届く (経路 A・(0c) は緑) のに、実際には mp3 も synth も鳴らない (経路 B = (1a-B) と
+  //   mp3 を取りに行く (1f) が赤)。#88 の「TRACKS を食う」版は title が mp3 になって空振るので、同じ欠陥を
+  //   playBgm の入口 (mp3/synth どちらにも効く) へ移した。
   shadow: {
-    port: 10599, file: 'audio.js', targets: ['1a-B'],
-    from: '    if (!TRACKS[name]) return;',
-    to: '    if (({ title: 1 })[name]) return; /* mut-shadow 旧分岐の残骸 */ if (!TRACKS[name]) return;',
+    port: 10599, file: 'audio.js', targets: ['1a-B', '1f'],
+    from: '  function playBgm(name) {',
+    to: '  function playBgm(name) { if (name === "title") return; /* mut-shadow: 旧分岐の残骸が title を握り潰す (spy は記録・実際は無音) */',
   },
-  // ⭐⭐⭐ 罠 A-2 の再現。setPhase が TRACKS に無い旧 mp3 の ID を渡す = 黙って無音。
-  //   ⚠ setPhase はダンジョンの全フェーズの唯一の呼び口なので (3b)(3c)(3d) も道連れになる (K13)。
-  //   (3e) は「(3a)〜(3c) と同じ ID 列か」の相対比較なので、両方とも同じく壊れて緑のまま。
+  // ⭐⭐⭐ 罠 A-2 の再現 (★[再])。setPhase が実在しない幽霊 id を渡す = 黙って無音。
+  //   ⚠ setPhase はダンジョンの全フェーズの唯一の呼び口なので (3a)(3b)(3c)(3d) も道連れ (K13)。
+  //   (3e) は基準列 (森) も同じ幽霊 id へ潰れる相対比較なので緑のまま。
+  //   ★[再] #88 の "dungeon_normal" は mp3 復旧で**実在 id** になり (0c) を赤くできないので、真の幽霊 id へ。
   ghostscene: {
-    port: 10601, file: 'index.html', targets: ['0c', '1e-A', '1e-B', '3a', '3b', '3c', '3d'],
+    port: 10601, file: 'index.html', targets: ['0c', '1e-A', '1e-B', '3a', '3b', '3c', '3d', '1f'],
     from: '      bgm(dungeonBgmTrack(kind));',
-    to: '      bgm("dungeon_normal");   /* mut-ghostscene 旧 mp3 の ID を渡す */',
+    to: '      bgm("dungeon_ghost");   /* mut-ghostscene 幽霊 id を渡す (罠 A の再現) */',
   },
   // 呼び口の実体を空にする = ロード時と pointerdown の 2 本とも死ぬ。
   //   ⚠ ?worldbgm=0 の撤退も同じ呼び口を通るので (5a) も赤になる (K14)。
   silent: {
-    port: 10602, file: 'world.html', targets: ['0a-world', '1c-A', '1c-B', '5a'],
+    port: 10602, file: 'world.html', targets: ['0a-world', '1c-A', '1c-B', '5a', '1f'],
     from: '    function playWorldBgm() { try { if (window.GameAudio && GameAudio.playBgm) GameAudio.playBgm(WORLD_BGM_ID); } catch (e) {} }',
     to: '    function playWorldBgm() { /* mut-silent 呼び口を 2 本とも殺す */ }',
   },
-  // 画面のクレジットだけが古い。音は何も変わらない = (4b) 以外は全部緑のまま。
-  staleCredit: {
+  // ★[再] mp3 源のクレジット (ユーフルカ) をエンディング「音楽」から落とす = attribution 漏れ。
+  //   音は変わらないので (4b) 以外は全部緑。#88 の「古いクレジットを足す」版は mp3 復旧で正になったため、
+  //   「必要な mp3 源が抜ける」という逆向きの欠陥へ取り直した。
+  dropcredit: {
     port: 10603, file: 'index.html', targets: ['4b'],
-    from: '      \'<div class="erItem">オリジナル楽曲(Web Audio 合成)</div>\',',
-    to: '      \'<div class="erItem">オリジナル楽曲(Web Audio 合成)</div>\', \'<div class="erItem">Wingless Seraph（ユーフルカ）</div>\',   /* mut-staleCredit */',
+    from: '      \'<div class="erItem">Wingless Seraph（ユーフルカ）</div>\',',
+    to: '      /* mut-dropcredit: mp3 源 (ユーフルカ) のエンディングクレジットを落とす */',
   },
-  // 新曲の旋律を既存曲から写した (流用の取り違え)。鳴りはするので (1c)(2a)(2c) は緑のまま。
+  // 新曲の旋律を既存曲から写した (流用の取り違え)。synth 在庫は mp3 復旧後も残るので (2b) は生きている。
   //   ⚠ to の末尾にコメントを付けるのは、explore の lead 行そのものが素に在るから
   //     (付けないと「素には注入文字列が無い」の検算が破れる)。
   copytrack: {
@@ -105,15 +122,16 @@ const MUTATIONS = {
     from: '      lead: ["A4","-","-","E5","-","-","A5","-","-","-","-","-","E5","-","-","-","F4","-","-","C5","-","-","F5","-","G4","-","-","D5","-","-","G5","-"],',
     to: '      lead: ["A4","-","-","E4","-","-","A4","-","C5","-","B4","A4","E4","-","G4","-","A4","-","-","E4","-","-","A4","-","D5","-","C5","B4","A4","-","-","-"],   /* mut-copytrack explore の lead */',
   },
-  // ボス部屋でも通常戦闘曲のまま。(3e) は相対比較なので巻き込まれない。
+  // ★[再] ボス部屋の mp3 切替 (currentBgmId) を握り潰す = ボスでも探索 mp3 のまま。
+  //   #88 の combatBgmTrack の __inBossRoom 版は、mp3 のボス切替が currentBgmId へ移ったため空振るので追従。
+  //   (3e) は基準列 (森) も同じくボス切替を失う相対比較なので緑のまま = (3c) だけ赤。
   bossstuck: {
     port: 10605, file: 'index.html', targets: ['3c'],
-    // ★[#94] 本番の行が sceneBgmTrack("boss") を返す形になったのでアンカーを追従 (欠陥の中身は同じ)。
-    from: '      if (window.__inBossRoom) return sceneBgmTrack("boss");',
-    to: '      /* mut-bossstuck __inBossRoom を見ない */',
+    from: '      if (window.__inBossRoom && sb && sb !== "pharaxus_stage")',
+    to: '      if (false && window.__inBossRoom && sb && sb !== "pharaxus_stage")   /* mut-bossstuck ボス部屋の mp3 切替を握り潰す */',
   },
 };
-const MUT_ORDER = ['shadow', 'ghostscene', 'silent', 'staleCredit', 'copytrack', 'bossstuck'];
+const MUT_ORDER = ['shadow', 'ghostscene', 'silent', 'dropcredit', 'copytrack', 'bossstuck'];
 
 if (MUTATE !== null && !Object.prototype.hasOwnProperty.call(MUTATIONS, MUTATE)) {
   console.error('[drv] 未知の --mutate: ' + MUTATE + '  (' + MUT_ORDER.join(' / ') + ')');
@@ -241,7 +259,11 @@ const readState = (page) => page.evaluate(() => {
     spyOn: !!window.__bgmSpyOn,
     calls: (window.__bgmCalls || []).slice(),
     track: ga && ga.__bgmTrack ? ga.__bgmTrack() : null,
+    // ★[再] mp3 層の状態 (fileState.id)。mp3 が鳴っている間は track.name=null なのでこちらで見る。
+    fileId: ga && ga.__bgmFileState ? ga.__bgmFileState().id : undefined,
     ids: ga && ga.__bgmTrackIds ? ga.__bgmTrackIds() : null,
+    fileIds: ga && ga.__bgmFileIds ? ga.__bgmFileIds() : null,
+    // ★[再] mp3 復旧でこの 3 フック (旧 BGM_FILES 層) が意図的に戻った。typeof を記録 (0d が検める)。
     oldHooks: ga ? [typeof ga.__bgmFileState, typeof ga.__bgmFiles, typeof ga.__bgmFileIds] : null,
   };
 });
@@ -284,6 +306,9 @@ async function measureTracks(page) {
     const ga = window.GameAudio;
     const out = { render: {}, leads: {} };
     const ids = ga.__bgmTrackIds();
+    // ★[再] mp3 層の在庫と src マップ (1f が各ページの要求と突き合わせる)。
+    out.fileIds = ga.__bgmFileIds ? ga.__bgmFileIds() : [];
+    out.files = ga.__bgmFiles ? ga.__bgmFiles() : [];
     for (const id of ids) out.leads[id] = ga.__bgmTrackLead(id);
     for (const id of ['title', 'town', 'world']) {
       try {
@@ -328,11 +353,13 @@ async function measureIndex(browser, sv, errs) {
       };
       ga.unlock();
       await w(900);
-      out.afterUnlock = { calls: window.__bgmCalls.slice(), track: ga.__bgmTrack(), seam: window.__graphRun.bgm().id };
+      out.afterUnlock = { calls: window.__bgmCalls.slice(), track: ga.__bgmTrack(),
+        fileId: ga.__bgmFileState ? ga.__bgmFileState().id : undefined, seam: window.__graphRun.bgm().id };
       const snap = (label) => ({
         label, seam: window.__graphRun.bgm().id,
         spy: window.__bgmCalls[window.__bgmCalls.length - 1],
         track: ga.__bgmTrack().name, voice: ga.__bgmTrack().voice,
+        fileId: ga.__bgmFileState ? ga.__bgmFileState().id : undefined,   // ★[再] mp3 層
       });
       // ⚠ setPhase ごとに 900ms 待つ (クロスフェード中の playBgm は pendingTrack に積まれるだけ = K8)。
       const seq = async (tag) => {
@@ -345,9 +372,15 @@ async function measureIndex(browser, sv, errs) {
         return s;
       };
       out.base = await seq('');
-      window.__inMidBoss = true; setPhase('combat'); await w(900); out.mid = snap('combat+mid');
+      // ★[再] mp3 を持つ廃坑では、隠し中ボスでも mp3 (mine_entrance) が連続する (dungeonBgmTrack が currentBgmId を先に引く)。
+      window.__inMidBoss = true; setPhase('combat'); await w(900); out.mid = snap('combat+mid (mp3 scene)');
       window.__inMidBoss = false;
       const s0 = scenarioId;
+      // ★[再] mp3 の無いシナリオ (SCENE_BGM に無い sea-wreck) では synth の鳴らし分けへ落ち、隠し中ボスは midboss 合成曲。
+      scenarioId = 'sea-wreck';
+      window.__inMidBoss = true; setPhase('combat'); await w(900); out.midSynth = snap('sea-wreck combat+mid (synth)');
+      window.__inMidBoss = false; setPhase('explore'); await w(900);
+      scenarioId = s0;
       // ★[#94] 基準列 = sceneBgmTrack が何も差し替えないシナリオ (森) の ID 列。(3a) と (3e) の物差し。
       scenarioId = 'bandits-forest';
       out.other = await seq('bandits-forest ');
@@ -409,11 +442,25 @@ async function measureAll(browser, sv) {
 // assert (key, 文面, m → [ok, detail])
 // ══════════════════════════════════════════════════════════════════════════════
 const NEW3 = ['title', 'town', 'world'];
-const PAGE_EXPECT = [['1a', 'title'], ['1b', 'town'], ['1c', 'world'], ['1d', 'tavern']];
+// ★[再] [assert, ページ key, 実際に鳴る id, 層]。mp3 復旧で全 5 ページとも mp3 層で鳴る:
+//   title/town/world は同名 mp3 が synth に優先 / 酒場は mp3 id "tavern_room" (合成 "tavern" と衝突回避) /
+//   index は廃坑 entry n0 = "mine_entrance" (NODE_BGM)。#94 の synth mine_gate は mp3 の裏の予備になった。
+const PAGE_EXPECT = [
+  ['1a', 'title', 'title', 'mp3'],
+  ['1b', 'town', 'town', 'mp3'],
+  ['1c', 'world', 'world', 'mp3'],
+  ['1d', 'tavern', 'tavern_room', 'mp3'],
+  ['1e', 'index', 'mine_entrance', 'mp3'],
+];
 const J = (v) => JSON.stringify(v);
 const callsOf = (m, key) => (key === 'index' ? m.index.callsAfterStart : m.pages[key].after.calls) || [];
 const trackOf = (m, key) => (key === 'index' ? m.index.afterUnlock.track : m.pages[key].after.track) || {};
+const afterOf = (m, key) => (key === 'index' ? m.index.afterUnlock : m.pages[key].after) || {};
 const idsOf = (m) => (m.pages.title.after.ids || []);
+const fileIdsOf = (m) => (m.tracks && m.tracks.fileIds) || [];
+// ★[再] ページの経路 B を層ごとに検める。mp3 を持つ id は mp3 層 (fileId) で鳴り synth は止まる (track.name=null)。
+const pageMp3Ok = (after, id) => !!(after && after.fileId === id && after.track && after.track.name === null);
+const pageSynthOk = (after, id) => !!(after && after.track && after.track.name === id && after.track.voice === true && (after.fileId == null));
 
 const ASSERTS = [];
 // §0
@@ -431,39 +478,58 @@ for (const key of ['title', 'town', 'world', 'tavern', 'index']) {
 const ALL_TRACKS = ['tavern', 'explore', 'combat', 'boss', 'midboss', 'rest', 'title', 'town', 'world', 'mine_gate', 'finalboss', 'plaza'];
 ASSERTS.push(['0b', '__bgmTrackIds() が 12 件 (#88 の 9 曲 + #94 の 2 曲 + 闇市 plaza) で、名前が全部一致する',
   m => { const ids = idsOf(m); return [ids.length === ALL_TRACKS.length && ALL_TRACKS.every(x => ids.indexOf(x) >= 0), J(ids)]; }]);
-ASSERTS.push(['0c', '⭐ 全ページで経路 A に渡った ID がすべて __bgmTrackIds() に在る (罠 A の検出器)',
+ASSERTS.push(['0c', '⭐ 全ページで経路 A に渡った ID がすべて実在の曲 (synth __bgmTrackIds ∪ mp3 __bgmFileIds) に在る (罠 A の検出器)',
   m => {
-    const ids = idsOf(m);
+    // ★[再] mp3 復旧で正当な id の母集団が「synth 11+plaza」から「synth ∪ mp3 11 曲」へ広がった。
+    //   幽霊 id (typo / 旧廃止 id) を渡したら赤、という罠 A の検出器としての役目は変えない。
+    const universe = idsOf(m).concat(fileIdsOf(m));
     const all = [];
     for (const k of Object.keys(m.pages)) all.push(...m.pages[k].after.calls.map(c => k + ':' + c));
     all.push(...(m.index.allCalls || []).map(c => 'index:' + c));
-    const bad = all.filter(s => ids.indexOf(s.slice(s.indexOf(':') + 1)) < 0);
-    return [ids.length > 0 && all.length > 0 && bad.length === 0,
-      '渡った ID ' + all.length + ' 件 / 表に無い=' + J(Array.from(new Set(bad)))];
+    const bad = all.filter(s => universe.indexOf(s.slice(s.indexOf(':') + 1)) < 0);
+    return [universe.length > 0 && all.length > 0 && bad.length === 0,
+      '渡った ID ' + all.length + ' 件 / 母集団 ' + universe.length + ' (synth ' + idsOf(m).length + ' + mp3 ' + fileIdsOf(m).length + ') / 幽霊=' + J(Array.from(new Set(bad)))];
   }]);
-ASSERTS.push(['0d', 'GameAudio.__bgmFileState / __bgmFiles / __bgmFileIds が 5 ページとも undefined',
+ASSERTS.push(['0d', '★[再] GameAudio.__bgmFileState / __bgmFiles / __bgmFileIds が 5 ページとも function (mp3 層 = 復旧済み)',
   m => {
+    // ★[再] #88 はこの 3 フックを撤去し「全ページ undefined」を受入としていた。mp3 復旧 (cee74c8) で
+    //   mp3 層の読み取り口として意図的に戻ったので、受入を反転 = 5 ページとも function であること。
     const got = {};
     for (const k of ['title', 'town', 'world', 'tavern']) got[k] = m.pages[k].after.oldHooks;
     got.index = m.index.oldHooks;
-    const ok = Object.keys(got).every(k => Array.isArray(got[k]) && got[k].every(t => t === 'undefined'));
+    const ok = Object.keys(got).every(k => Array.isArray(got[k]) && got[k].length === 3 && got[k].every(t => t === 'function'));
     return [ok, J(got)];
   }]);
-// §1
-// ★[#94 言い直し] index は廃坑の entry (n0) で起動する ⇒ 探索曲は explore でなく mine_gate (sceneBgmTrack の差し替え ①)。
-for (const [n, id] of PAGE_EXPECT.concat([['1e', 'mine_gate']])) {
-  const key = n === '1e' ? 'index' : id;
+// §1 ★[再] 各ページの経路 A (渡った id) と経路 B (実際に鳴る層) を mp3 前提で検める。
+for (const [n, key, id, layer] of PAGE_EXPECT) {
   ASSERTS.push([n + '-A', key + ': 経路 A (スパイ) に渡った ID がすべて "' + id + '"',
     m => { const c = callsOf(m, key); return [c.length >= 1 && c.every(x => x === id), J(c)]; }]);
-  ASSERTS.push([n + '-B', key + ': 経路 B (__bgmTrack) が { name: "' + id + '", voice: true }',
-    m => { const t = trackOf(m, key); return [t.name === id && t.voice === true, J(t)]; }]);
+  ASSERTS.push([n + '-B', key + ': 経路 B が '
+    + (layer === 'mp3' ? 'mp3 層 { fileId: "' + id + '" } で鳴り合成は停止 (track.name=null)'
+                       : 'synth { name: "' + id + '", voice: true }'),
+    m => {
+      const a = afterOf(m, key);
+      return layer === 'mp3'
+        ? [pageMp3Ok(a, id), 'fileId=' + J(a.fileId) + ' / track=' + J(a.track)]
+        : [pageSynthOk(a, id), 'track=' + J(a.track) + ' / fileId=' + J(a.fileId)];
+    }]);
 }
-ASSERTS.push(['1f', '5 ページ (+ 撤退 3 本) のどれも「/assets/bgm/」を要求しない (サーバの要求ログ)',
+ASSERTS.push(['1f', '★[再] mp3 を持つ 5 ページがそれぞれ自分の mp3 を /assets/bgm/ から要求する (mp3 層が生きている・#88 復旧)',
   m => {
-    const got = {};
-    for (const k of Object.keys(m.pages)) if (m.pages[k].bgmReqs.length) got[k] = m.pages[k].bgmReqs;
-    if (m.index.bgmReqs.length) got.index = m.index.bgmReqs;
-    return [Object.keys(got).length === 0, Object.keys(got).length ? J(got) : '要求 0 件 (8 ページ)'];
+    // ★[再] #88 は「どのページも /assets/bgm を要求しない (全部 synth)」が受入だった。mp3 復旧でこれは反転 =
+    //   各ページが自分の曲の mp3 を取りに行くのが正しい。曲→src は __bgmFiles() から引く (src を直書きしない)。
+    const files = {};
+    for (const f of (m.tracks.files || [])) files[f.id] = f.src;
+    const want = { title: 'title', town: 'town', world: 'world', tavern: 'tavern_room', index: 'mine_entrance' };
+    const bad = [], detail = [];
+    for (const k of Object.keys(want)) {
+      const base = (files[want[k]] || '').split('/').pop();
+      const reqs = (k === 'index' ? m.index.bgmReqs : m.pages[k].bgmReqs) || [];
+      const hit = !!(base && reqs.some(r => r.indexOf(base) >= 0));
+      if (!hit) bad.push(k + '→' + want[k]);
+      detail.push(k + ':' + (hit ? 'OK ' : '⛔ ') + base);
+    }
+    return [bad.length === 0, detail.join(' / ')];
   }]);
 // §2
 ASSERTS.push(['2a', '新曲 3 曲の __renderBgmOffline(id, 12) が resolve し、無音でない (RMS > -40 dBFS)',
@@ -490,24 +556,32 @@ ASSERTS.push(['2c', '新曲 3 曲の RMS が -18.0〜-12.0 dBFS',
     return [NEW3.every(id => r[id] && r[id].ok && r[id].rmsDb >= -18.0 && r[id].rmsDb <= -12.0),
       NEW3.map(id => id + '=' + (r[id] ? r[id].rmsDb : '?')).join(' / ')];
   }]);
-// §3
-const snapOk = (s, id) => s && s.seam === id && s.spy === id && s.track === id && s.voice === true;
-const snapStr = (s) => s ? (s.label + ' seam=' + s.seam + ' spy=' + s.spy + ' track=' + s.track) : 'null';
-// ★[#94 言い直し] 廃坑の entry の探索は mine_gate に変わったので、explore は差し替えの無いシナリオ (森) で見る。
-//   廃坑 entry の mine_gate は (1e) が経路 A/B で見ている。ここでは 3 つの口 (シーム・スパイ・__bgmTrack) で両方を見る。
-ASSERTS.push(['3a', '探索フェーズ → 森 (差し替え無し) で explore / 廃坑の entry で mine_gate (シーム・スパイ・__bgmTrack とも)',
-  m => [snapOk(m.index.other[0], 'explore') && snapOk(m.index.base[0], 'mine_gate'), snapStr(m.index.other[0]) + ' / ' + snapStr(m.index.base[0])]]);
-ASSERTS.push(['3b', 'setPhase("combat") → combat', m => [snapOk(m.index.base[1], 'combat'), snapStr(m.index.base[1])]]);
-ASSERTS.push(['3c', '__inBossRoom = true で setPhase("combat") → boss', m => [snapOk(m.index.base[2], 'boss'), snapStr(m.index.base[2])]]);
-ASSERTS.push(['3d', '__inMidBoss = true で setPhase("combat") → midboss', m => [snapOk(m.index.mid, 'midboss'), snapStr(m.index.mid)]]);
-// ★[#94 言い直し — 消さずに主張を狭める] #88 の「シナリオ別の表が残っていない」は #94 で意図して崩れた。
-//   残す主張 = 「シナリオ別の差し替えは sceneBgmTrack の 2 件 (廃坑 entry の探索 → mine_gate / 竜の巣のボス → finalboss)
-//   だけ。それ以外のシナリオと生成クエストは基準列 (森) と同じ」。
-//   ⚠ 基準列は実測した森の列 (相対比較)。直書きにすると bossstuck / ghostscene が (3e) を巻き込む。
-const SCENE_SUB = { base: { explore: 'mine_gate' }, dragon: { boss: 'finalboss' }, gen: {} };
-ASSERTS.push(['3e', '⭐ シナリオ別の差し替えは 2 件だけ: 廃坑 entry = 基準列 (森) の explore→mine_gate / dragon-lair = boss→finalboss / 生成クエスト (tier3) = 基準列そのまま',
+// §3 ★[再] mp3 を持つシナリオはダンジョンの全フェーズで mp3 が優先 (dungeonBgmTrack が currentBgmId を先に引く)。
+//   旧 synth の explore/combat/boss/midboss は mp3 の無いシナリオ (sea-wreck 等) と撤退 (?minebgm=0 等) の予備になった。
+//   計測は 3 口: シーム __graphRun.bgm().id・スパイ (経路 A)・層 (mp3=fileId / synth=track.name)。
+const mp3Snap = (s, id) => !!(s && s.seam === id && s.spy === id && s.fileId === id && s.track === null);
+const synthSnap = (s, id) => !!(s && s.spy === id && s.track === id && s.voice === true && (s.fileId == null));
+const snapStr = (s) => s ? (s.label + ' seam=' + s.seam + ' spy=' + s.spy + ' track=' + s.track + ' file=' + s.fileId) : 'null';
+ASSERTS.push(['3a', '★[再] 探索 → 森 (SCENE_BGM) で mp3 dungeon_normal / 廃坑の entry (NODE_BGM n0) で mp3 mine_entrance (別曲・シーム/スパイ/mp3 層とも)',
+  m => [mp3Snap(m.index.other[0], 'dungeon_normal') && mp3Snap(m.index.base[0], 'mine_entrance'),
+        snapStr(m.index.other[0]) + ' / ' + snapStr(m.index.base[0])]]);
+ASSERTS.push(['3b', '★[再] setPhase("combat") → 廃坑は mp3 が連続 (mine_entrance・探索と同じ曲を途切れさせない)',
+  m => [mp3Snap(m.index.base[1], 'mine_entrance'), snapStr(m.index.base[1])]]);
+ASSERTS.push(['3c', '★[再] __inBossRoom = true で setPhase("combat") → 廃坑のボス mp3 mine_boss (SCENARIO_BOSS_BGM)',
+  m => [mp3Snap(m.index.base[2], 'mine_boss'), snapStr(m.index.base[2])]]);
+ASSERTS.push(['3d', '★[再] mp3 の場面は中ボスでも mp3 継続 (mine_entrance) / mp3 の無い場面 (sea-wreck) は midboss 合成曲が鳴る (予備が生きている)',
+  m => [mp3Snap(m.index.mid, 'mine_entrance') && synthSnap(m.index.midSynth, 'midboss'),
+        'mp3 場面=' + snapStr(m.index.mid) + ' / 予備(sea-wreck)=' + snapStr(m.index.midSynth)]]);
+// ★[再] #94 の「差し替えは synth 2 件 (mine_gate/finalboss)」は mp3 復旧で SCENE_BGM/NODE_BGM/SCENARIO_BOSS_BGM の
+//   mp3 割当へ変わった。残す主張 = 「シナリオごとに正しい mp3 を割り当てている」。基準列は実測した森 (相対比較・直書きしない)。
+const SCENE_SUB = {
+  base:   { dungeon_normal: 'mine_entrance', boss_battle: 'mine_boss' },   // 廃坑: entry/連続=mine_entrance・ボス=mine_boss
+  dragon: { dungeon_normal: 'pharaxus_stage', boss_battle: 'pharaxus_stage' }, // 竜の巣: Pharaxus 曲を通しで (ボスも継続)
+  gen:    { dungeon_normal: 'dungeon_climax' },                           // 生成(tier3): 探索/連続=dungeon_climax・ボス=boss_battle (そのまま)
+};
+ASSERTS.push(['3e', '⭐★[再] シナリオ別の mp3 割当: 廃坑=mine_entrance/同/mine_boss・竜の巣=pharaxus 通し・生成(tier3)=dungeon_climax/同/boss_battle (基準列=森)',
   m => {
-    const key = (arr, sub) => arr.map(s => [s.seam, s.spy, s.track].map(x => (sub && sub[x]) || x).join('/')).join(' | ');
+    const key = (arr, sub) => arr.map(s => [s.seam, s.spy, s.fileId].map(x => (sub && sub[x]) || x).join('/')).join(' | ');
     const ref = m.index.other;
     const bad = [];
     let txt = '基準(森)=' + key(ref);
@@ -519,18 +593,21 @@ ASSERTS.push(['3e', '⭐ シナリオ別の差し替えは 2 件だけ: 廃坑 e
     return [ref.length === 3 && bad.length === 0, txt + (bad.length ? ' ⛔ ' + bad.join(' ; ') : '')];
   }]);
 // §4
-ASSERTS.push(['4a', '設定モーダルのクレジット行に 魔王魂・ユーフルカ が無く、オリジナル が在る',
+ASSERTS.push(['4a', '★[再] 設定モーダルの BGM クレジットに mp3 源 (魔王魂・ユーフルカ) と オリジナル が併記されている',
   m => {
+    // ★[再] #88 は「synth のみ = 魔王魂/ユーフルカ が無い」が受入だった。mp3 復旧で mp3 源の attribution が
+    //   戻ったので、受入を「3 つとも併記」へ反転 (cee74c8 でクレジットを併記へ)。
     const t = m.index.settingsCredit;
-    return [typeof t === 'string' && t.indexOf('BGM') >= 0 && t.indexOf('オリジナル') >= 0
-      && t.indexOf('魔王魂') < 0 && t.indexOf('ユーフルカ') < 0, J(t) + (m.index.settingsErr ? ' err=' + m.index.settingsErr : '')];
+    const has = (s) => typeof t === 'string' && t.indexOf(s) >= 0;
+    return [has('BGM') && has('魔王魂') && (has('ユーフルカ') || has('Wingless Seraph')) && has('オリジナル'),
+      J(t) + (m.index.settingsErr ? ' err=' + m.index.settingsErr : '')];
   }]);
-ASSERTS.push(['4b', 'エンディング「音楽」直後の erItem が オリジナル楽曲 を含み、ユーフルカ / Wingless Seraph を含まない (効果音行の 魔王魂 は対象外)',
+ASSERTS.push(['4b', '★[再] エンディング「音楽」の erItem に 魔王魂・Wingless Seraph(ユーフルカ)・オリジナル楽曲 が併記 (効果音行の 魔王魂 は対象外)',
   m => {
     const it = m.index.music;
     const s = (it || []).join(' / ');
-    return [Array.isArray(it) && it.length >= 1 && s.indexOf('オリジナル楽曲') >= 0
-      && s.indexOf('ユーフルカ') < 0 && s.indexOf('Wingless Seraph') < 0,
+    return [Array.isArray(it) && it.length >= 3 && s.indexOf('魔王魂') >= 0
+      && (s.indexOf('ユーフルカ') >= 0 || s.indexOf('Wingless Seraph') >= 0) && s.indexOf('オリジナル楽曲') >= 0,
       '音楽=' + J(it) + ' / [記録] 効果音=' + J(m.index.sfx)];
   }]);
 // §5
