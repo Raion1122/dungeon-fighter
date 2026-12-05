@@ -206,6 +206,30 @@
       "note": "火口の社／溶岩の鍛冶 (crater-shrine) のボス、サラマンダー (2026-12-04 新設・会議 dev-meetings/2026-12-04_next-scenario-fire-ice.md 本命・C-1 の作法 = 主役 1 体だけシルエットから新規)。codex1 (dnd-monster-sprites) 描き下ろし (依頼文 codex1/requests/2026-12-04_salamander-boss.md)。上半身は筋骨の人型・腰から下は一本の大蛇の尾・片手に赤熱の槍・炎色の鱗に溶岩の裂け目。既存の lizardWarrior/sahuagin(二足の魚人・トカゲ人)/pharaxus/hydra(竜・多頭) とシルエットが被らないことを codex 側 QA で確認 (脚のない一本尾で明確に識別)。第3陣テンプレ (walk と attack が同一の -aligned ディレクトリ) なので glob で分離。セル 96 は手下 (kobold) と同じ物差し。新設なので --match-current の対象は無い。index.html ENEMY_TYPES.salamander は sheetW/H 576/480・frameW/H 96・cols 6・displaySize 130 (tombWarden より一回り大きい炎蛇の帯)。bodyRatioX/Y は未設定 (displaySize < 176 の既定導出で壁に収まる)。"
     },
     {
+      "key": "roper", "out": "assets/roper_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.78, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "roper/roper-walk-attack-right-6-aligned-v3/*walk*frame-*.png",
+      "attack_dir": "roper/roper-walk-attack-right-6-aligned-v3/*attack*frame-*.png",
+      "note": "地底の菌糸洞 (fungal-cave) の n1 ボス、ローパー (2026-12-05 新設・依頼書 実装依頼書/2026-12-05_fungal-cave.md)。codex1 (dnd-monster-sprites) 描き下ろし **v3** (依頼文 codex1/requests/2026-12-05_roper-boss.md・直しを 2 回出した版)。鍾乳石に化ける柱状の触手蟲 (上は一つ目と嘴・下は岩盤に張り付く太い柱・触手 4 本)。既存のどの敵ともシルエットが被らない。第3陣テンプレ (walk/attack が同一 -aligned ディレクトリ・ファイル名は *-walk-right-*-safe-frame-* / *-attack-right-*-safe-frame-*) なので glob で分離。新設なので --match-current の対象は無い。char_ratio 0.78 は項目1 の暫定値 (初回 0.88 は幅広の触手攻撃フレームが左右 6px はみ出す CLIP WARNING が出たため 0.78 へ下げた。最終は項目2 で displaySize と合わせて再調整)。ENEMY_TYPES.roper は項目2 で追加 (sheetW/H 576/480・frameW/H 96・cols 6・displaySize は項目2・isBoss・ropeDC・⛔ startsDormant は付けない)。"
+    },
+    {
+      "key": "shamblingMound", "out": "assets/shamblingMound_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.80, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "shamblingMound/shamblingMound-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "shamblingMound/shamblingMound-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "地底の菌糸洞 (fungal-cave) の n0 中ボス、シャンブリング・マウンド (2026-12-05 新設・依頼書 実装依頼書/2026-12-05_fungal-cave.md)。codex1 (dnd-monster-sprites) 描き下ろし v1 aligned (依頼文 codex1/requests/2026-12-05_shambling-mound.md・1 回で合格)。菌糸と苔と腐葉土の塊。codex 側 qa-summary.json = canvas 512x640・WalkMedianHeight 430・MagentaResidueTotal 0・EdgeAlphaTotal 0。第3陣テンプレなので glob で分離。新設なので --match-current の対象は無い。char_ratio 0.80 は項目1 の暫定値。ENEMY_TYPES.shamblingMound は項目2 で追加 (isBoss・engulfDC・lightningAbsorb の def フラグ)。"
+    },
+    {
+      "key": "grick", "out": "assets/grick_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.70, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "grick/grick-walk-attack-right-6-aligned-v3/*walk*frame-*.png",
+      "attack_dir": "grick/grick-walk-attack-right-6-aligned-v3/*attack*frame-*.png",
+      "note": "地底の菌糸洞 (fungal-cave) の手下、グリック (2026-12-05 新設・依頼書 実装依頼書/2026-12-05_fungal-cave.md)。codex1 (dnd-monster-sprites) 描き下ろし **v3** (依頼文 codex1/requests/2026-12-05_grick.md・直しを 2 回出した版)。岩肌の触手蟲 (4 本の触手 + 嘴)。ファイル名は *-walk-right-6-v2-safe-frame-* / *-attack-right-6-v2-safe-frame-* なので glob で分離。新設なので --match-current の対象は無い。char_ratio 0.70 は項目1 の暫定値。⚠ 依頼者判断④ = attack 2・5 コマ目の触手の先の切れを項目1 で本番サイズに置いて目視 (見本 grick_tips_ingame.png)。ENEMY_TYPES.grick は項目2 で追加 (physicalResistance の def フラグ・displaySize は ruinSpider(86) 見込み)。"
+    },
+    {
       "key": "lizardHunter", "out": "assets/lizardHunter_anim.png", "format": "enemy",
       "cell": 96, "cols": 6, "char_ratio": 0.86, "scale_from": "both", "center": "feet",
       "walk_dir": "lizardman-archer/lizardman-archer-walk-right-6",
