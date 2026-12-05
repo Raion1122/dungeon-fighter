@@ -126,3 +126,4 @@
 - **計画書**: 承認。次は絵の依頼文の下書き(投下しない)。実装は 12/04 の順番の ④ が済んでから(`impl-request` で依頼書を起草)。
 
 ➡️ 絵の依頼文の下書き 4 通: `codex1/requests/2026-12-05_fungal-cave-maps.md` / `_roper-boss.md` / `_shambling-mound.md` / `_grick.md`→ 依頼者が承認し、**2026-12-05 に 4 通とも Codex へ投下**(`tools/codex_request.py`)。届いた絵の取り込みは実装の項目1 で行う。
+- **絵の納品(2026-12-05)**: MAP 2 枚・シャンブリング・マウンドは 1 回で合格。ローパーとグリックは直しを 2 回出し、**取り込み元は v3**(`codex1/assets/roper/roper-walk-attack-right-6-aligned-v3/`・`codex1/assets/grick/grick-walk-attack-right-6-aligned-v3/`)。グリックの attack 2・5 コマ目に触手の先の切れが残る → 依頼者の判断: 項目1 で実際の大きさで見て、目立つなら直しを出す。
