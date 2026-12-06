@@ -86,9 +86,15 @@ function servedBytes(rel) {
   for (const name of names) {
     const m = MUTATIONS[name];
     if (!m || (m.files || ['index.html']).indexOf(rel) < 0) continue;
-    const n = s.split(m.anchor).length - 1;
+    /* ⚠ 本番の配信は CRLF (index.html は \r\n)。anchor/patch は読みやすさのため LF で書いてあるので、
+     *   照合・置換は「配信の実際の行末」へ合わせる。これを怠ると複数行 anchor (twonode) が CRLF 本体に
+     *   当たらず 0 箇所 → exit 2 になる (2026-12-07 取り直し)。EOL をハードコードせず配信から判定する。 */
+    const eol = s.indexOf('\r\n') >= 0 ? '\r\n' : '\n';
+    const anchor = m.anchor.split('\n').join(eol);
+    const patch = m.patch.split('\n').join(eol);
+    const n = s.split(anchor).length - 1;
     if (n !== 1) { console.error('[vcs] 変異 ' + name + ' の anchor が ' + rel + ' に ' + n + ' 箇所 (1 でない)'); process.exit(2); }
-    s = s.replace(m.anchor, m.patch);
+    s = s.replace(anchor, patch);
   }
   return s;
 }
