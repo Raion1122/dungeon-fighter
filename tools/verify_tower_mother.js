@@ -488,16 +488,27 @@ async function runSuite(browser, port, mutKey, label) {
     const A1 = (s, w) => {
       const t = towerOf(s);
       if (!t || !s.sites || !s.unlock || !w || !w.sites) return { ok: false, why: '塔の母が scenarios / SITES に無い (scenarios に ' + (t ? '在る' : '無い') + ')' };
-      const ids = s.scen.map((x) => x.id).sort().join('|');
       const why = [];
       if (!(t.side === true && t.locked === true && t.unlockAfter === TOWER_AFTER)) why.push('scenarios の塔の母 ' + J(t));
-      if (Object.keys(s.sites).sort().join('|') !== ids) why.push('tavern の SITES の id 集合 ≠ scenarios');
-      if (Object.keys(w.sites).sort().join('|') !== ids) why.push('world.html の SITES の id 集合 ≠ scenarios');
+      /* ★[2026-12-07 取り直し] 行き先が 12→18 に増え、本筋外の「地図無し」6 本 (arcane-tower / raider-camp /
+         sea-wreck / misty-manor / desert-tomb / crater-shrine) は世界地図に札を出さない = SITES / UNLOCK に居ない。
+         SITES のキー集合 (= 地図に札を出すシナリオ) は tavern ⇔ world.html どうしの一致と scenarios の部分集合で検め、
+         地図無しは別途「side:true かつ SITES にも UNLOCK にも居ない」を検める (12・18 を直書きせず live SITES から導く)。 */
+      const siteKeys = Object.keys(s.sites).sort();
+      if (siteKeys.join('|') !== Object.keys(w.sites).sort().join('|')) why.push('tavern の SITES の id 集合 ≠ world.html の SITES');
+      const scenIds = s.scen.map((x) => x.id);
+      for (const id of siteKeys) if (scenIds.indexOf(id) < 0) why.push('SITES に scenarios 外の id ' + id);
+      const onMap = new Set(siteKeys);
       if (s.sites[TOWER] !== TOWER_SITE || w.sites[TOWER] !== TOWER_SITE) why.push('SITES[塔の母] ' + s.sites[TOWER] + '/' + w.sites[TOWER]);
       for (const x of s.scen) {
         const u = x.locked ? x.unlockAfter : null;
-        if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
-        if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        if (onMap.has(x.id)) {
+          if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
+          if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        } else {
+          if (x.side !== true) why.push('地図無し ' + x.id + ' が side でない');
+          if (s.unlock[x.id] !== undefined || w.unlock[x.id] !== undefined) why.push('地図無し ' + x.id + ' が UNLOCK に居る (tavern=' + s.unlock[x.id] + '/world=' + w.unlock[x.id] + ')');
+        }
       }
       if (!s.passn || s.passn.kind !== 'site' || !w.node || w.node.kind !== 'site') why.push('pass_n が拠点でない ' + J([s.passn, w.node]));
       return { ok: why.length === 0, why: why.join(' / ') };
