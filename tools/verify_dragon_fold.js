@@ -1022,24 +1022,25 @@ async function runSuite(browser, port, label) {
     ' / 旧 n7 rect=' + JSON.stringify(rc7B) + '(' + (wh(rc7B) || []).join('x') + ') paint=' + (byB.n7 || {}).paint +
     ' / http 旧=' + stOld4 + ',' + stOld7 + ' 新=' + stBig4 + ',' + stBig7);
   /* ★[#82] 塔の母 (tower-mother) は畳みではなく最初から 2 ノードの舞台で、兼務の宣言は ?dragonfold に
-   *   関係なく常に載る ⇒ 旧側の期待は「他 4 シナリオ + tower-mother」。両腕で同じ中身であることも見る。
-   * ★[#103] コボルドの巣穴 (kobold-warren) も同じ扱い (最初から 2 ノード・兼務の宣言は常に載る) ⇒ 名指しで 1 件足し、
-   *   両腕で同じ中身であることも同じ形で見る (⛔ 集合の一致は緩めない)。
-   * ★[#104] 消えた積み荷 (lost-cargo) も同じ扱い (最初から 2 ノード・兼務の宣言は常に載る) ⇒ 名指しで 1 件足す。
-   * ★[#105] 沈黙の墓所 (silent-tomb) も同じ扱い ⇒ 名指しで 1 件足す。
-   * ★[#106] 霧の中の魔女の小屋 (witch-hut) も同じ扱い ⇒ 名指しで 1 件足す。
-   * ★[#107] 霜の巨人の砦 (frost-hold) も同じ扱い ⇒ 名指しで 1 件足す。 */
-  check('7b', '★?dragonfold=0 で NODE_EXTRA_SPAWN_KINDS に竜の行が載らず、他 4 シナリオ (+ ★[#82] 塔の母 + ★[#103] コボルドの巣穴 + ★[#104] 消えた積み荷 + ★[#105] 沈黙の墓所 + ★[#106] 魔女の小屋 + ★[#107] 霜の巨人の砦) の行はそのまま残る (畳んだ舞台だけが兼務を宣言する)',
-    GB.hasDragonKinds === false && !!GB.kindsTable &&
-    Object.keys(GB.kindsTable).sort().join(',') === ['bandits-forest', 'frost-hold', 'kobold-warren', 'lizard-swamp', 'lost-cargo', 'orc-fort', 'silent-tomb', 'tower-mother', 'undead-temple', 'witch-hut'].join(',') &&
-    !!GA.kindsTable && JSON.stringify(GA.kindsTable['tower-mother']) === JSON.stringify(GB.kindsTable['tower-mother']) &&
-    JSON.stringify(GA.kindsTable['kobold-warren']) === JSON.stringify(GB.kindsTable['kobold-warren']) &&
-    JSON.stringify(GA.kindsTable['lost-cargo']) === JSON.stringify(GB.kindsTable['lost-cargo']) &&
-    JSON.stringify(GA.kindsTable['silent-tomb']) === JSON.stringify(GB.kindsTable['silent-tomb']) &&
-    JSON.stringify(GA.kindsTable['witch-hut']) === JSON.stringify(GB.kindsTable['witch-hut']) &&
-    JSON.stringify(GA.kindsTable['frost-hold']) === JSON.stringify(GB.kindsTable['frost-hold']),
-    '旧側の台帳のキー=' + JSON.stringify(Object.keys(GB.kindsTable || {}).sort()) +
-    ' / 畳んだ側=' + JSON.stringify(Object.keys(GA.kindsTable || {}).sort()));
+   *   関係なく常に載る。#103 コボルドの巣穴 / #104 消えた積み荷 / #105 沈黙の墓所 / #106 魔女の小屋 / #107 霜の巨人の砦 も同じ扱い。
+   * ★[2026-12-07 取り直し] 行き先が 12→18 に増え、本筋外の新シナリオ (arcane-tower / raider-camp / sea-wreck /
+   *   misty-manor / desert-tomb / crater-shrine) も最初から 2 ノードの舞台として兼務を常に宣言する。シナリオ名を
+   *   直書きすると増えるたびに赤くなるので、⭐ 期待は配信中のデータから数える形へ取り直す = 「畳んだ側の台帳から
+   *   dragon-lair を 1 行だけ抜いたものが ?dragonfold=0 側の台帳と完全一致し、他の全キーは両腕で 1 ビットも違わない」。
+   *   旧側に dragon-lair が無いこと (畳んだ舞台だけが兼務を生やすこと) も縛る。
+   * ⚠ 負のコントロールは不変 — nofold / nokinds では畳んだ側も dragon-lair を生やさなくなるが、両腕の「dragon-lair を
+   *   除いたキー集合」は一致したままなので (7b) は緑 (2026-09-16 実走の表どおり = (7b) はどの変異でも緑)。 */
+  const kb7Old = GB.kindsTable || {}, kb7New = GA.kindsTable || {};
+  const old7Keys = Object.keys(kb7Old).sort();
+  const new7Minus = Object.keys(kb7New).filter((k) => k !== THEME).sort();
+  const nonDragonSame7 = old7Keys.every((k) => JSON.stringify(kb7New[k]) === JSON.stringify(kb7Old[k]));
+  check('7b', '★?dragonfold=0 で NODE_EXTRA_SPAWN_KINDS に竜の行が載らず、他シナリオ (本筋外を含む全 ' + old7Keys.length + ' 舞台) の行はそのまま残る (畳んだ舞台だけが兼務を宣言する。期待は配信中のデータから数える = 畳んだ側の台帳 − dragon-lair が旧側と完全一致)',
+    GB.hasDragonKinds === false && !!GB.kindsTable && !!GA.kindsTable &&
+    old7Keys.length > 0 && old7Keys.indexOf(THEME) < 0 &&
+    old7Keys.join(',') === new7Minus.join(',') && nonDragonSame7,
+    '旧側の台帳のキー=' + JSON.stringify(old7Keys) +
+    ' / 畳んだ側=' + JSON.stringify(Object.keys(kb7New).sort()) +
+    ' / 他キーで両腕食い違い=' + JSON.stringify(old7Keys.filter((k) => JSON.stringify(kb7New[k]) !== JSON.stringify(kb7Old[k]))));
 
   // ── §8 恒等 (非退行) ───────────────────────────────────────────────────────
   console.log('\n[drv] §8 恒等 (他 5 シナリオを 1 ビットも触っていないか)');
