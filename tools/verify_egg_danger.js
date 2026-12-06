@@ -30,16 +30,19 @@
  *     持ち帰った回だけ ★) にならない。⇒ 移した先では鍵を文字列で持たせる。
  *
  * ■ 測っているもの (依頼書 §8 の番号)
- *   §0 (0a) [装置] 配信バイトの scenarios 宣言: 全 12 件が読め、巣穴は ★ / 2
+ *   §0 (0a) [装置] 配信バイトの scenarios 宣言: 全 SCEN_COUNT 件 (⭐ 2026-12-05 時点 18 件・配信バイトから実測) が読め、巣穴は ★ / 2
  *      (0b) [装置] 札 questTable_kobold-warren と .tavernSignDesc が実在・pageerror 0 件 (印なし / 印あり / 持ち帰り / 敗走 / 撤退の 5 腕)
  *      (0c) [装置] __TAVERN_TV.redEgg().mark が印ありの腕で真・印なしの腕で偽
- *   §1 (1a) 印なし: 札 ★・#metaDiff ★・questLevelOf(sc, 2) = 2
- *   §2 (2a) 印あり: 札 ★★・#metaDiff ★★  (2b) questLevelOf(sc, 2) = 5  (2c) 巣穴以外の 11 件が印なしの腕 (と配信バイト) と同じ
- *   §3 (3a) 持ち帰った回: その 1 回目で札 ★★・#metaDiff ★★  (3b) 敗走の回: 札 ★ のまま
+ *   §1 (1a) 印なし: 札 「★ ・ Lv2」(D-1 で Lv 併置)・#metaDiff ★・questLevelOf(sc, 2) = 2
+ *   §2 (2a) 印あり: 札 「★★ ・ Lv5」・#metaDiff ★★  (2b) questLevelOf(sc, 2) = 5  (2c) 巣穴以外の SCEN_COUNT-1 件が印なしの腕 (と配信バイト) と同じ
+ *   §3 (3a) 持ち帰った回: その 1 回目で札 「★★ ・ Lv5」・#metaDiff ★★  (3b) 敗走の回: 札 「★ ・ Lv2」のまま
  *   §4 (4a) 主人公 Lv4: 印なし = 仲間 Lv2 / 印あり = 仲間 Lv4  (4b) 主人公 Lv2: 両腕とも Lv2  (4c) 名簿の顔 (Lv3) は主人公 Lv4 で両腕とも Lv3
- *   §5 (5a) ?warren=0 + 印あり: pageerror 0 件・scenarios に巣穴が無い  (5b) index.html が基準 56ac565 と同じ
- *   §6 (Xa) ?eggdanger=0 + 印あり: 札 ★・questLevelOf(sc, 2) = 2
+ *   §5 (5a) ?warren=0 + 印あり: pageerror 0 件・scenarios に巣穴が無い (SCEN_COUNT-1 件)  (5b) index.html が基準 HEAD と同じ (本件は tavern 専用・index を汚さない)
+ *   §6 (Xa) ?eggdanger=0 + 印あり: 札 「★ ・ Lv2」・questLevelOf(sc, 2) = 2
  *   ⛔ 測らないこと (依頼書 §8): ★ の字形・札の中の収まり・クリア率。
+ *   ⭐ [2026-12-05 棚卸し] 行き先が 12 → 18 件へ増えたので (0a)/(2c)/(5a) の件数は配信バイトから実測する SCEN_COUNT へ。
+ *      札 .tavernSignDesc は D-1 (2026-11-29) で「<★> ・ Lv<推奨Lv>」形式になったので sign は signWant(★, Lv) で縛る (#metaDiff は素の★のまま)。
+ *      (5b) の基準は固定リビジョン 56ac565 → HEAD へ (index.html が本件と無関係に進んだため)。
  *
  * ■ ⚠ 計測機構
  *   - 配信は内蔵 http サーバ。tavern.html は**起動時に 1 回だけ readFileSync して凍結**し、変異はその文字列をメモリ上で差し替える
@@ -83,8 +86,14 @@ const KW = 'kobold-warren';
 const EGG_KEY = 'dragonfighters.redEgg';
 const STAR_BASE = '★', STAR_UP = '★★';
 const LV_BASE = 2, LV_UP = 5;
-const SCEN_COUNT = 12;
-const BASE_REV = '56ac565';                     // #111 項目4 = #112 の着手前 (5b)
+/* ⭐ [2026-12-05 棚卸し: 行き先が 12 → 18 件へ] scenarios の件数は**配信バイトから実測**する (⛔ 12 を写経しない)。
+   実体は readScenariosFromBytes が定義された直後 (PRISTINE 読込後) で代入する。巣穴 (★ / 2) の検算は (0a) が別に見る。 */
+let SCEN_COUNT = 0;
+const BASE_REV = 'HEAD';                         /* ⭐ [2026-12-05] (5b) は「#112 = tavern 専用で index.html に触らない」を守る門。
+                                                    かつて #112 着手前の 56ac565 に固定していたが、以後 index.html は本件と無関係に
+                                                    6 シナリオ追加等で進んだ ⇒ 固定リビジョンでは意味を失う。現在の HEAD:index.html
+                                                    (= 作業ツリーが HEAD と 1 バイトも違わない) を基準にし、本ドライバの走行が index.html を
+                                                    汚さないことを live に守る (門の趣旨は不変・リビジョン追従へ言い直し)。 */
 /* ★[決定 2026-11-27] 仲間 Lv が主人公 Lv ±2 に連動するようになった (clampCompanionLevel)。
    印あり (★★ = tier2・帯 [5,8]) の列は、主人公 Lv が低いほど ±2 の **下限** (hero-2) で底上げされる:
      mark.hero4 = clamp(5,4) 4→5 / mark.hero2 = clamp(5,2) 2→4 (plain は帯 [2,4] なので不変・named4 も不変)。
@@ -170,8 +179,15 @@ const NEG_EXPECT = {
   nosafe:        ['(5a)'],
   noretreat:     ['(Xa)'],
 };
-/* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可) */
-const NEG_MAYBE = { beforeconsume: [], lv4: [], nogate: [], staronly: [], lvonly: [], allside: [], nosafe: [], noretreat: [] };
+/* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可)。
+ * ⭐ [2026-12-07 取り直し] D-1 (2026-11-29) で札 .tavernSignDesc が「★ ・ LvN」へ変わり、(1a)(2a)(3a)(3b)(Xa) の
+ *   札照合が星だけでなく推奨 Lv も見るようになった (本体仕様どおり・base は 15/15 緑)。そのため推奨 Lv / 印の有無を
+ *   動かす変異は、必ず赤の節 (NEG_EXPECT=実測の最小の牙) に加えて、Lv を埋め込んだ札の節や heroLv2 の帯 (4b) も
+ *   正しく巻き込んで赤くなる。これは本体仕様どおりの波及なので「赤でも可」= NEG_MAYBE へ足す:
+ *     ・lv4 / staronly … ★★ の札に埋まる Lv5 がずれる → (2a)(3a)、qGetTier 連動で heroLv2 の帯 → (4b)
+ *     ・nogate         … 印なしの全腕が印ありの帯へ上がる → heroLv2 の帯 (4b)
+ *   NEG_EXPECT (必ず赤=牙) は 1 文字も変えていない。 */
+const NEG_MAYBE = { beforeconsume: [], lv4: ['(2a)', '(3a)', '(4b)'], nogate: ['(4b)'], staronly: ['(2a)', '(3a)', '(4b)'], lvonly: [], allside: [], nosafe: [], noretreat: [] };
 /* 依頼書 §8 の予想 (記録。⛔ 合否には使わない = 担当は実走で決める) */
 const NEG_PREDICTED = {
   beforeconsume: ['(3a)'], lv4: ['(2b)', '(4a)'], nogate: ['(1a)'], staronly: ['(2b)', '(4a)'], lvonly: ['(2a)', '(3a)'],
@@ -249,6 +265,14 @@ function readScenariosFromBytes(txt) {
   const diffs = take(/^ {6}difficulty: "([^"]*)"/gm);
   const lvs = take(/^ {6}recommendedLevel: (\d+)/gm).map((x) => parseInt(x, 10));
   return { ids, diffs, lvs, rows: ids.map((id, k) => ({ id, difficulty: diffs[k], recommendedLevel: lvs[k] })) };
+}
+/* ⭐ scenarios の件数は**凍結した配信バイト**から実測して決める (12 → 18 を自動追従)。配信は起動時に PRISTINE を凍結して配るので、
+   ここで読んだ数と (0a) が実行時に http で取り直して読む数は必ず一致する (一致しなければ (0a) が赤くなる)。巣穴 1 件は必ず含む。 */
+{
+  const seed = readScenariosFromBytes(PRISTINE[F_TAVERN]);
+  if (seed.err || !seed.ids.length || seed.ids.indexOf(KW) < 0 || new Set(seed.ids).size !== seed.ids.length)
+    vetFail('配信バイトから scenarios の件数を実測できない (err=' + (seed.err || '') + ' / n=' + seed.ids.length + ' / warren=' + (seed.ids.indexOf(KW) >= 0) + ')');
+  SCEN_COUNT = seed.ids.length;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -432,6 +456,11 @@ async function runSuite(browser, port, mutKey, label) {
     /* ── §0 ── */
     const bytes = readScenariosFromBytes(await fetchServed(port, F_TAVERN));
     const rowKW = (bytes.rows || []).find((r) => r.id === KW) || {};
+    /* ⭐ [2026-12-05] 札 .tavernSignDesc の字面は 2026-11-29 の D-1 で「<★> ・ Lv<推奨Lv>」へ変わった (tavern.html:13338 =
+       sc.difficulty + " ・ Lv" + questLevelNumOf(sc))。巣穴の推奨Lv は heroLv に依らず sc.recommendedLevel を返す (questLevelOf)
+       ので OBSERVE が拾う ql2 (= questLevelOf(sc,2)) と一致する。⇒ 札は「素の★だけ」では無く「★ の帯 + 併置された Lv」で縛る。
+       ★ と ★★ は接頭辞で重ならない ("★ ・ Lv" は "★★ ・ Lv5" の接頭辞にならない) ので帯の取り違えは起きない。 */
+    const signWant = (star, lv) => star + ' ・ Lv' + lv;
     R.check('(0a)', '[装置] 配信バイトの scenarios 宣言から全 ' + SCEN_COUNT + ' 件の id / difficulty / recommendedLevel が読める・巣穴は ' + STAR_BASE + ' / ' + LV_BASE,
       !bytes.err && bytes.ids.length === SCEN_COUNT && bytes.diffs.length === SCEN_COUNT && bytes.lvs.length === SCEN_COUNT
         && new Set(bytes.ids).size === SCEN_COUNT && rowKW.difficulty === STAR_BASE && rowKW.recommendedLevel === LV_BASE,
@@ -445,12 +474,12 @@ async function runSuite(browser, port, mutKey, label) {
       { mark: O.mark.mark, carry: O.carry.mark, plain: O.plain.mark, defeat: O.defeat.mark });
 
     /* ── §1 ── */
-    R.check('(1a)', '印なし: 札 = ' + STAR_BASE + '・#metaDiff = ' + STAR_BASE + '・questLevelOf(sc, 2) = ' + LV_BASE,
-      O.plain.sign === STAR_BASE && O.plain.meta === STAR_BASE && O.plain.ql2 === LV_BASE, brief('plain'));
+    R.check('(1a)', '印なし: 札 = "' + signWant(STAR_BASE, LV_BASE) + '"・#metaDiff = ' + STAR_BASE + '・questLevelOf(sc, 2) = ' + LV_BASE,
+      O.plain.sign === signWant(STAR_BASE, LV_BASE) && O.plain.meta === STAR_BASE && O.plain.ql2 === LV_BASE, brief('plain'));
 
     /* ── §2 ── */
-    R.check('(2a)', '印あり: 札 = ' + STAR_UP + '・#metaDiff = ' + STAR_UP,
-      O.mark.mark === true && O.mark.sign === STAR_UP && O.mark.meta === STAR_UP, brief('mark'));
+    R.check('(2a)', '印あり: 札 = "' + signWant(STAR_UP, LV_UP) + '"・#metaDiff = ' + STAR_UP,
+      O.mark.mark === true && O.mark.sign === signWant(STAR_UP, LV_UP) && O.mark.meta === STAR_UP, brief('mark'));
     R.check('(2b)', '印あり: questLevelOf(sc, 2) = ' + LV_UP, O.mark.mark === true && O.mark.ql2 === LV_UP, { ql2: O.mark.ql2, mark: O.mark.mark });
     const othersOf = (o) => (o.table || []).filter((s) => s.id !== KW);
     const pOthers = othersOf(O.plain), mOthers = othersOf(O.mark), bOthers = (bytes.rows || []).filter((s) => s.id !== KW);
@@ -460,10 +489,10 @@ async function runSuite(browser, port, mutKey, label) {
       { n: [pOthers.length, mOthers.length, bOthers.length], diff: mOthers.filter((s, i) => !sameRows(s, pOthers[i]) || !sameRows(s, bOthers[i])) });
 
     /* ── §3 ── */
-    R.check('(3a)', '⭐ 持ち帰った回: 印なし + lastResult クリアで開いた**その 1 回目**に 札 = ' + STAR_UP + '・#metaDiff = ' + STAR_UP + ' (redEgg().pending 真 = このページで初めて印が立った・lastResult は消費済み)',
-      O.carry.mark === true && O.carry.pending === true && O.carry.lastResultLeft === null && O.carry.sign === STAR_UP && O.carry.meta === STAR_UP, brief('carry'));
-    R.check('(3b)', '敗走の回: 印なし + lastResult 敗走で開いて 札 = ' + STAR_BASE + ' のまま (印は立たない・lastResult は消費済み)',
-      O.defeat.mark === false && O.defeat.lastResultLeft === null && O.defeat.sign === STAR_BASE, brief('defeat'));
+    R.check('(3a)', '⭐ 持ち帰った回: 印なし + lastResult クリアで開いた**その 1 回目**に 札 = "' + signWant(STAR_UP, LV_UP) + '"・#metaDiff = ' + STAR_UP + ' (redEgg().pending 真 = このページで初めて印が立った・lastResult は消費済み)',
+      O.carry.mark === true && O.carry.pending === true && O.carry.lastResultLeft === null && O.carry.sign === signWant(STAR_UP, LV_UP) && O.carry.meta === STAR_UP, brief('carry'));
+    R.check('(3b)', '敗走の回: 印なし + lastResult 敗走で開いて 札 = "' + signWant(STAR_BASE, LV_BASE) + '" のまま (印は立たない・lastResult は消費済み)',
+      O.defeat.mark === false && O.defeat.lastResultLeft === null && O.defeat.sign === signWant(STAR_BASE, LV_BASE), brief('defeat'));
 
     /* ── §4 ── */
     const bp = O.plain.band || {}, bm = O.mark.band || {};
@@ -486,8 +515,8 @@ async function runSuite(browser, port, mutKey, label) {
       curBlob === BASE_INDEX_BLOB && lf(curIndex) === lf(BASE_INDEX), { base: BASE_INDEX_BLOB, cur: curBlob, sameText: lf(curIndex) === lf(BASE_INDEX) });
 
     /* ── §6 ── */
-    R.check('(Xa)', '?eggdanger=0 + 印あり: 札 = ' + STAR_BASE + '・questLevelOf(sc, 2) = ' + LV_BASE + ' (印は立ったまま)',
-      O.retreat.mark === true && O.retreat.sign === STAR_BASE && O.retreat.ql2 === LV_BASE, brief('retreat'));
+    R.check('(Xa)', '?eggdanger=0 + 印あり: 札 = "' + signWant(STAR_BASE, LV_BASE) + '"・questLevelOf(sc, 2) = ' + LV_BASE + ' (印は立ったまま)',
+      O.retreat.mark === true && O.retreat.sign === signWant(STAR_BASE, LV_BASE) && O.retreat.ql2 === LV_BASE, brief('retreat'));
   } catch (e) {
     console.log('  ⛔ ' + label + ' 例外: ' + String((e && e.stack) || e).slice(0, 600));
     for (const id of ALL_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
