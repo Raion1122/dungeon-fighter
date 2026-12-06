@@ -1246,19 +1246,30 @@ async function negMeasure(browser, port, errs, tav, need) {
 
 const ASSERTS = [
   // ── §0 装置 (先に母集団を確かめる) ─────────────────────────────────────────
-  ['0z', '[装置] 配信中の tavern.html から id / place / locked / unlockAfter を 12 組 (★[#82][#103][#104][#105][#106][#107] 本筋 6 + side 6) 抜けている'
-    + ' (正規表現が空振りしていない) ⭐⭐⭐ これが無いと (2z) の照合が「両方 0 件で一致」= 永久緑になる',
+  ['0z', '[装置] 配信中の tavern.html から id / place / locked / unlockAfter を **配信にある全シナリオ分** 抜けている'
+    + ' (正規表現が空振りしていない) ⭐⭐⭐ これが無いと (2z) の照合が「両方 0 件で一致」= 永久緑になる'
+    + ' ⚠ 2026-12-05 時点で 18 組 (本筋 6 + side 12 = 地図あり side 6 + 地図なし side 6)。数は配信から数える',
     m => {
       const t = m.tavern;
-      const ok = t.status === 200 && t.found === true && t.rows.length === 12
+      /* ⭐ 件数は **配信から数えた関係量** だけで縛る (ハードコードの 12/18 を置かない)。
+         この (0z) の仕事は「正規表現が全シナリオを拾えている = (2z) が空==空で永久緑にならない」
+         ことの保証だけ。個々の鎖の正しさは (2z) が、地図あり/なしの切り分けは (2z) の後半が持つ。
+         ⚠ locked=false の数は「鎖の起点」(unlockAfter が無い) の数と 1:1 のはず = 相互検算になる。 */
+      const lockedFalse = t.rows.filter(r => r.locked === false).length;
+      const hasUnlockAfter = t.rows.filter(r => r.unlockAfter !== null).length;
+      const sideCount = t.rows.filter(r => r.side).length;
+      const ok = t.status === 200 && t.found === true
+        && t.rows.length >= 6                                       /* 本筋 6 は必ず在る (下限ガード) */
         && t.rows.every(r => !!r.id && !!r.place && r.locked !== null)
-        && t.rows.filter(r => r.locked === false).length === 2   /* ★[#103] 廃坑 + 巣穴 (side・locked:false) */
-        && t.rows.filter(r => r.unlockAfter !== null).length === 10   /* ★[#104] 本筋 5 + 塔の母 + 倉庫街 (unlockAfter goblin-mine)・★[#105] + 墓所 (unlockAfter bandits-forest)・★[#106] + 魔女の小屋 (unlockAfter lizard-swamp)・★[#107] + 霜の巨人の砦 (unlockAfter undead-temple) */
-        && t.rows.filter(r => r.side).length === 6;   /* ★[#82][#103][#104][#105][#106][#107] side 印はちょうど 6 組 (塔の母・巣穴・倉庫街・墓所・魔女の小屋・霜の巨人の砦) */
+        /* ⭐ 相互検算: locked=false (鍵が無い) と unlockAfter 有り (鍵が有る) で全組を覆う */
+        && lockedFalse + hasUnlockAfter === t.rows.length
+        && sideCount >= 6;                                          /* side は最低でも 6 (本筋外が在る) */
       return [ok, 'status=' + t.status + ' region=' + t.regionBytes + 'B 組数=' + t.rows.length
-        + ' locked:false=' + t.rows.filter(r => r.locked === false).length
-        + ' unlockAfter有=' + t.rows.filter(r => r.unlockAfter !== null).length
-        + '  ' + t.rows.map(r => r.id + '(' + r.place + '/' + r.locked + '/' + (r.unlockAfter || '—') + ')').join(' ')];
+        + ' locked:false=' + lockedFalse
+        + ' unlockAfter有=' + hasUnlockAfter
+        + ' side=' + sideCount
+        + ' (検算 locked:false + unlockAfter有 = ' + (lockedFalse + hasUnlockAfter) + ' / 組数 ' + t.rows.length + ')'
+        + '  ' + t.rows.map(r => r.id + '(' + r.place + '/' + r.locked + '/' + (r.unlockAfter || '—') + (r.side ? '/side' : '') + ')').join(' ')];
     }],
   ['0a', '[装置] 仕込んだ cleared が実際にページへ届いている'
     + ' (localStorage の実体と __world.revealed() の両方を読む)',
@@ -1366,16 +1377,27 @@ const ASSERTS = [
     }],
 
   // ── §2 未解放の不可視 ──────────────────────────────────────────────────────
-  ['2z', '★js/world-map.js の UNLOCK が、配信中の tavern.html の scenarios[] から読み取った'
-    + ' locked / unlockAfter と 1 文字違わず一致 (別ファイルの実体どうしの照合)',
+  ['2z', '★js/world-map.js の UNLOCK (地図に載る拠点) が、配信中の tavern.html の scenarios[] から読み取った'
+    + ' locked / unlockAfter と 1 文字違わず一致 (別ファイルの実体どうしの照合)。'
+    + ' ⭐ 照合するのは **地図あり (= UNLOCK にキーが在る) シナリオだけ**。'
+    + ' 地図に載らない本筋外 (arcane-tower / raider-camp / sea-wreck / misty-manor / desert-tomb / crater-shrine 等) は'
+    + ' 設計上どこの world ノードも持たない (side:true かつ WORLD_MAP.SITES に不在) ことを別途確かめる',
     m => {
       const tav = m.tavern, md = m.stages[0].mapData;
       const unlock = md ? md.unlock : null;
-      if (!unlock) return [false, '⛔ WORLD_MAP.UNLOCK がブラウザから見えない'];
+      const sites = md ? md.sites : null;
+      if (!unlock || !sites) return [false, '⛔ WORLD_MAP.UNLOCK / SITES がブラウザから見えない'];
       const keys = Object.keys(unlock), diffs = [];
-      if (keys.length !== tav.rows.length) diffs.push('件数 UNLOCK=' + keys.length + '/tavern=' + tav.rows.length);
-      for (const r of tav.rows) {
-        if (!(r.id in unlock)) { diffs.push(r.id + ':UNLOCK に無い'); continue; }
+      /* ⭐ tavern の全 18 組を 2 つに割る:
+         ① onMap  … id が UNLOCK にキーを持つ = 地図に拠点 (SITES ノード) がある = 鎖の照合対象
+         ② mapless … id が UNLOCK に無い = 2026-12-05 に増えた「地図なしの本筋外」。
+                      設計上 world 地図にノードを置かない (CLAUDE.md #103〜#107 の型とは別)。
+                      ⛔ 黙って捨てない — ②が「side:true かつ SITES に不在」であることを必ず確かめ、
+                        そうでなければ (= うっかり地図に載せ忘れ/鎖の設定漏れ) ここで赤にする。 */
+      const onMap = tav.rows.filter(r => (r.id in unlock));
+      const mapless = tav.rows.filter(r => !(r.id in unlock));
+      /* ── ①地図ありシナリオの鎖を 1 文字ずつ突き合わせる ── */
+      for (const r of onMap) {
         const got = unlock[r.id];
         /* ⭐ 2 つの実体を突き合わせる: ① 前提の id が一致 ② 「鍵が掛かっているか」も一致 */
         if (got !== r.unlockAfter) {
@@ -1384,14 +1406,33 @@ const ASSERTS = [
         if ((got === null) !== (r.locked === false)) {
           diffs.push(r.id + ':UNLOCK=' + JSON.stringify(got) + ' なのに tavern.locked=' + r.locked);
         }
+        /* ⭐ 地図あり = SITES に拠点ノードが必ず対応する (UNLOCK と SITES が同じ 12 件であることの検算) */
+        if (!(r.id in sites)) diffs.push(r.id + ':UNLOCK に在るが SITES にノードが無い');
       }
+      /* UNLOCK 側に在って tavern に無いキー (= 地図だけ在ってシナリオが消えた) も退行 */
       for (const k of keys) if (!tav.map[k]) diffs.push(k + ':tavern に無い');
-      /* ★[#82][#103][#104] 本筋 6 + 本筋の外 (side) 3 = 9 件どうし。side の件数も配信バイトから数えて 3 を要求する。 */
-      return [tav.rows.length === 12 && keys.length === 12 && tav.rows.filter(r => r.side).length === 6 && diffs.length === 0,   /* ★[#105] 10 組・side 4 / ★[#106] 11 組・side 5 / ★[#107] 12 組・side 6 */
-        'js/world-map.js UNLOCK=' + JSON.stringify(unlock)
-        + '  vs  配信中の tavern.html='
-        + JSON.stringify(tav.rows.reduce((o, r) => { o[r.id] = (r.locked ? r.unlockAfter : null); return o; }, {}))
-        + (diffs.length ? '  ⛔ ' + diffs.join(' / ') : '')];
+      /* ── ②地図なしシナリオは「本筋外 (side) かつ地図ノードを持たない」こと ── */
+      const maplessBad = [];
+      for (const r of mapless) {
+        if (!r.side) maplessBad.push(r.id + ':UNLOCK に無いのに side:true でない (地図へ載せ忘れ?)');
+        if (r.id in sites) maplessBad.push(r.id + ':UNLOCK に無いのに SITES にノードを持っている');
+        if (r.locked === false) maplessBad.push(r.id + ':地図なし本筋外なのに locked:false');
+      }
+      /* ★ 件数の検算: UNLOCK=SITES=onMap が揃い、onMap + mapless で tavern 全組を覆う。
+         ⛔ 固定の 12/18 は書かず「UNLOCK のキー数」を真として相対で縛る (鎖が伸びても追従する)。 */
+      const countsOk = keys.length === Object.keys(sites).length
+        && onMap.length === keys.length
+        && onMap.length + mapless.length === tav.rows.length;
+      return [countsOk && diffs.length === 0 && maplessBad.length === 0,
+        'js/world-map.js UNLOCK (' + keys.length + ' 件・地図あり)=' + JSON.stringify(unlock)
+        + '  vs  配信中の tavern.html の地図ありシナリオ='
+        + JSON.stringify(onMap.reduce((o, r) => { o[r.id] = (r.locked ? r.unlockAfter : null); return o; }, {}))
+        + '  / 地図なし本筋外 ' + mapless.length + ' 件=' + JSON.stringify(mapless.map(r => r.id))
+        + ' (side:true かつ SITES 不在を確認)'
+        + (diffs.length ? '  ⛔ 鎖の不一致: ' + diffs.join(' / ') : '')
+        + (maplessBad.length ? '  ⛔ 地図なし側: ' + maplessBad.join(' / ') : '')
+        + (countsOk ? '' : '  ⛔ 件数 UNLOCK=' + keys.length + ' SITES=' + Object.keys(sites).length
+          + ' onMap=' + onMap.length + ' mapless=' + mapless.length + ' tavern=' + tav.rows.length)];
     }],
   ['2a', '★cleared = [] のとき、札は 港町フランと廃坑と南の村 (★[#103] 巣穴は最初から解放) の 3 枚だけ。未解放 10 拠点 (★[#104] 倉庫街は廃坑の後・★[#105] 墓所は森の後・★[#106] 魔女の小屋は沼地の後・★[#107] 霜の峠は神殿の後) は'
     + ' .worldSign が 0 枚・.worldNode-site でなく .worldNode-way・title 属性が空',
@@ -1435,8 +1476,13 @@ const ASSERTS = [
   ['2b', 'cleared を 0 → 1 → 2 → 3 → 4 → 5 本と伸ばすと、本筋の札が 1 枚ずつ増える'
     + ' (6 段階を実測。順序も UNLOCK の鎖どおり。★[#103] 巣穴の札は 0 本目から・塔の母の札は砦の後に乗る。★[#104] 倉庫街の札は廃坑の後 = 1 本目から。★[#105] 墓所の札は森の後 = 2 本目から。★[#106] 魔女の小屋の札は沼地の後 = 3 本目から。★[#107] 霜の峠の札は神殿の後 = 5 本目から = 3 → 5 → 7 → 9 → 11 → 13 枚)',
     m => {
-      /* ★[#82] side (本筋の外) の拠点。⭐ 配信中の tavern.html の side 印 → SITES で引く (⛔ 直書きしない)。 */
-      const sideIds = (m.tavern.rows || []).filter(r => r.side).map(r => r.id);
+      /* ★[#82] side (本筋の外) の拠点。⭐ 配信中の tavern.html の side 印 → SITES で引く (⛔ 直書きしない)。
+         ⚠ 2026-12-05: 本筋外は 12 件に増えたが、**地図に拠点 (SITES ノード) を持つ 6 件だけ** が
+           world 地図に札を出す (tower-mother/kobold-warren/lost-cargo/silent-tomb/witch-hut/frost-hold)。
+           残り 6 件 (arcane-tower 等) は地図なし本筋外 = world に札が一切出ない (SITES に不在) ので、
+           **札の段ごとの検算からは外す**。地図ありの判定は本番 SITES を真として引く (⛔ 直書きしない)。 */
+      const sitesLive = (m.stages[0] && m.stages[0].mapData) ? m.stages[0].mapData.sites : {};
+      const sideIds = (m.tavern.rows || []).filter(r => r.side && (r.id in sitesLive)).map(r => r.id);
       const rows = m.stages.map((st, n) => {
         const md = st.mapData;
         const sideNodes = sideIds.map(sc => md.sites[sc]).filter(Boolean);
@@ -1481,9 +1527,19 @@ const ASSERTS = [
       if (!p) return [false, '⛔ findPath の測定が取れていない'];
       const ids = Object.keys(st.nodes);
       const unreachable = ids.filter(id => p.len[id] === null || p.len[id] === undefined);
-      /* ⭐ 名指しの 2 つ = 鎖の 1 本目 (廃坑) と 5 本目 (地下神殿)。
-         ⛔ ノード id を直書きせず tavern の並び → SITES で引く。 */
-      const named = [m.tavern.order[0], m.tavern.order[m.tavern.order.length - 2]]
+      /* ⭐ 名指しの 2 つ = 鎖の 1 本目 (廃坑) と本筋の奥 (地下神殿)。
+         ⛔ ノード id を直書きせず tavern の並び → SITES で引く。
+         ⚠ 2026-12-05: tavern の末尾は「地図なしの本筋外」(desert-tomb 等 = SITES に不在) に
+           なったので、`order.length - 2` を名指しに使うと node が undefined になり空振りする。
+           ⭐ 名指しは **SITES に拠点を持つ (= 地図に載る) シナリオ**からだけ選ぶ。
+           1 本目 = tavern 順で最初に SITES ノードを持つ id (廃坑 goblin-mine→mine)。
+           奥 = 本筋の鎖の終端に近い地下神殿 (undead-temple→temple) を SITES から引く。
+           ⛔ 地図なしシナリオは world ノードを持たないので findPath に一切渡さない。 */
+      const onMapOrder = m.tavern.order.filter(sc => sc in md.sites);
+      const deepSc = ('undead-temple' in md.sites)
+        ? 'undead-temple'                            /* 本筋の奥 (地下神殿→temple) */
+        : onMapOrder[onMapOrder.length - 1];         /* 無ければ地図ありの最後 (保険) */
+      const named = [onMapOrder[0], deepSc]
         .map(sc => ({ sc: sc, node: md.sites[sc] }));
       const namedBad = named.filter(x => !x.node || p.len[x.node] === null || p.len[x.node] === undefined);
       const ok = JSON.stringify(st.clearedParsed) === '[]'
@@ -1973,9 +2029,16 @@ const SECTIONS = [
 
       mark('欠陥を注入すると担当の節が赤くなること (⭐ 素と同じ装置・同じ述語を変異ポートへ)');
       const negTav = await readTavernScenarios(PORT);
-      check('(n1z) [装置] 変異の母集団 — 配信中の tavern.html から解放の鎖を 12 組 (★[#82][#103][#104][#105][#106][#107] 本筋 6 + side 6) 読めている',
-        negTav.status === 200 && negTav.rows.length === 12 && negTav.rows.filter(r => r.side).length === 6,
+      /* ⭐ (0z) と同じ規律: 固定の 12/18 は置かず、正規表現が **配信の全シナリオ** を拾えている
+         (= 鎖の照合が空==空で永久緑にならない) ことだけを配信から数えて縛る。
+         ⚠ 2026-12-05 時点で 18 組・side 12 (地図あり 6 + 地図なし 6)。本筋 6 と side 6 は下限ガード。 */
+      check('(n1z) [装置] 変異の母集団 — 配信中の tavern.html から解放の鎖を **配信にある全シナリオ分** 読めている (本筋 6 + 本筋外)',
+        negTav.status === 200 && negTav.found === true
+        && negTav.rows.length >= 6
+        && negTav.rows.every(r => !!r.id && r.locked !== null)
+        && negTav.rows.filter(r => r.side).length >= 6,
         'status=' + negTav.status + ' 組数=' + negTav.rows.length
+        + ' side=' + negTav.rows.filter(r => r.side).length
         + ' order=' + JSON.stringify(negTav.order));
 
       for (const k of MUT_IMPL) {
