@@ -29,7 +29,9 @@
  *   - (6a) は git BASE_REV (= #106 項目2 の前の commit) の index.html を同じ origin で配り (?__base=1)、
  *     同じ種の乱数で spawnTraps を 1 回だけ回して、罠の座標・種類・Math.random の呼び出し回数・その次の乱数を比べる。
  *   - (6b) は写し元の関数 (沼の若い司祭の 2 択の器・showCharChoice・シャドウステップ・傷を腐らせる手・クリア判定) の
- *     ソースを BASE_REV と現在で突き合わせる (⭐ verify_swamp_novice は (4b) が項目4 の言い直し待ちで赤 = 代わりに写し元の不変を縛る)。
+ *     ソースを「それぞれの基準の版 (KEEP_BASE[n] || BASE_REV)」と現在で突き合わせる (⭐ verify_swamp_novice は (4b) が
+ *     項目4 の言い直し待ちで赤 = 代わりに写し元の不変を縛る)。★[2026-12-07] BASE_REV 以降、別チケットで正当に drift した
+ *     3 本 (showCharChoice / allyShadowStep / checkDungeonClear) だけ基準をその「最後に変えたコミット」へ前倒しした。
  *   - 強さ (⑤) は assert にしない (別の道具で記録する。依頼書 §12-3 用)。
  *
  * ■ 依頼書 §8 からの言い直し (実装と項目1・2 の実測に合わせた点)
@@ -349,6 +351,25 @@ if (!PLACE_OF(PRISTINE[F_TAVERN])) vetFail('tavern.html の配信バイトに id
 /* (6b) 写し元の関数のソース (宣言の頭から中括弧の対応で切り出す。BASE と現在で同じ切り出し方 = 比べる限り公平) */
 const SOURCE_FNS = ['initSwampNovice', 'tryApproachNovice', 'runNoviceDialog', 'applyNoviceResult', 'showCharChoice',
   'pickShadowStepTile', 'allyShadowStep', 'spawnShadowPuff', 'inflictWoundsTouch', 'checkDungeonClear'];
+/* ★[2026-12-07 取り直し] (6b) の基準の版。BASE_REV (5651eb6 = #106 項目1 の着手前) 以降、魔女の小屋の実装とは
+   別のチケットで「触らない約束」の写し元関数のうち 3 本が正当に drift した (= 魔女の小屋が触ったのではない。(6b) は
+   正しく drift を捕まえた)。各関数を「最後に変えたコミット」へ基準を取り直す (どれも現在の配信バイトと一致 = (6b) 緑)。
+   残り 7 関数 (initSwampNovice / tryApproachNovice / runNoviceDialog / applyNoviceResult / pickShadowStepTile /
+   spawnShadowPuff / inflictWoundsTouch) は 5651eb6=current で不変 ⇒ BASE_REV のまま:
+   ・showCharChoice    1c8e000 (2026-11-24 バッチ1 表示系3件の不具合修正 — showChoice が共有 #choiceDialog を作り直す直し)
+   ・allyShadowStep    9034fc7 (2026-11-10 #114 項目2 不意打ちの第 1 ラウンド無防備)
+   ・checkDungeonClear 122db67 (2026-12-04 クリア締めナレが汎用に上書きされる不具合の修正。導入は ba20f77 11-30 クリア DM 締めナレ)
+   ⛔ (6b) から関数を外して通さない (番人が 1 人減る)。理由の分かる drift だけ基準を前倒しする (理由不明なら赤のまま報告)。 */
+const KEEP_BASE = { showCharChoice: '1c8e000', allyShadowStep: '9034fc7', checkDungeonClear: '122db67' };
+const _gitShowCache = {};
+function gitShowAt(rev, file) {
+  const ck = rev + ':' + file;
+  if (ck in _gitShowCache) return _gitShowCache[ck];
+  let s = null;
+  try { s = execFileSync('git', ['-C', ROOT, 'show', rev + ':' + file], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+  catch (e) { s = null; }
+  return (_gitShowCache[ck] = s);
+}
 function fnSource(src, name) {
   const re = new RegExp('\\n[ \\t]*(?:async\\s+)?function\\s+' + name + '\\s*\\(');
   const m = re.exec(src);
@@ -1007,16 +1028,28 @@ async function runSuite(browser, port, mutKey, label) {
     const A1 = (s, w) => {
       const t = whOf(s);
       if (!t || !s.sites || !s.unlock || !w || !w.sites) return { ok: false, why: '魔女の小屋が scenarios / SITES に無い (scenarios に ' + (t ? '在る' : '無い') + ')' };
-      const ids = s.scen.map((x) => x.id).sort().join('|');
       const why = [];
       if (!(t.side === true && t.locked === true && typeof t.unlockAfter === 'string' && t.place === PLACE)) why.push('scenarios の魔女の小屋 ' + J(t) + ' / 配信バイトの place ' + PLACE);
-      if (Object.keys(s.sites).sort().join('|') !== ids) why.push('tavern の SITES の id 集合 ≠ scenarios');
-      if (Object.keys(w.sites).sort().join('|') !== ids) why.push('world.html の SITES の id 集合 ≠ scenarios');
+      /* ★[2026-12-07 取り直し] 行き先が 12→18 に増え、本筋外の「地図無し」6 本 (arcane-tower / raider-camp /
+         sea-wreck / misty-manor / desert-tomb / crater-shrine) は世界地図に札を出さない = SITES / UNLOCK に居ない。
+         SITES のキー集合 (= 地図に札を出すシナリオ) は tavern ⇔ world.html どうしの一致と scenarios の部分集合で検め、
+         地図無しは別途「side:true かつ SITES にも UNLOCK にも居ない」を検める (12・18 を直書きせず live SITES から導く。
+         verify_frost_hold a2fbeea / verify_silent_tomb 098ddbc に揃えた)。 */
+      const siteKeys = Object.keys(s.sites).sort();
+      if (siteKeys.join('|') !== Object.keys(w.sites).sort().join('|')) why.push('tavern の SITES の id 集合 ≠ world.html の SITES');
+      const scenIds = s.scen.map((x) => x.id);
+      for (const id of siteKeys) if (scenIds.indexOf(id) < 0) why.push('SITES に scenarios 外の id ' + id);
+      const onMap = new Set(siteKeys);
       if (s.sites[WH] !== WH_SITE || w.sites[WH] !== WH_SITE) why.push('SITES[魔女の小屋] ' + s.sites[WH] + '/' + w.sites[WH]);
       for (const x of s.scen) {
         const u = x.locked ? x.unlockAfter : null;
-        if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
-        if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        if (onMap.has(x.id)) {
+          if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
+          if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        } else {
+          if (x.side !== true) why.push('地図無し ' + x.id + ' が side でない');
+          if (s.unlock[x.id] !== undefined || w.unlock[x.id] !== undefined) why.push('地図無し ' + x.id + ' が UNLOCK に居る (tavern=' + s.unlock[x.id] + '/world=' + w.unlock[x.id] + ')');
+        }
       }
       if (!s.node || s.node.kind !== 'site' || s.node.label !== PLACE || !w.node || w.node.kind !== 'site' || w.node.label !== PLACE) why.push(WH_SITE + ' が拠点「' + PLACE + '」でない ' + J([s.node, w.node]));
       if (!/\bworldNode-site\b/.test(w.cls || '') || !w.sign || w.sign.indexOf(PLACE) < 0) why.push('world.html の DOM の札 ' + J([w.cls, w.sign]));
@@ -1076,7 +1109,8 @@ async function runSuite(browser, port, mutKey, label) {
         && !!G.start2 && G.start2.hero === PORT_TOWN && G.start2.ask === false
         && lakeIn(g2) && (g2.askAt || []).length === 1 && g2.askAt[0].h === MINE_SITE && g2.askAt[0].t.indexOf(PLACE) < 0,
       G);
-    /* (4b) = 配列から消え・lakeside が中継点・cleared=[廃坑, 森, 沼地] の解放済みが −1・(1a)(1d) の条件が ON/OFF で反転 */
+    /* (4b) = 配列から消え・lakeside が中継点・cleared=[廃坑, 森, 沼地] の解放済みが −1・(1a)(1d) の条件が ON/OFF で反転
+       ★[2026-12-07] onPair[0]/offPair[0] は A1 を再利用するので、行き先 12→18 の取り直し ((1a) の A1 修正) で一緒に緑へ戻る */
     const offOk = !whOf(off3) && !(off3.sites && off3.sites[WH]) && !!off3.node && off3.node.kind === 'way'
       && !!off3.facts && (off3.facts.unlocked || []).indexOf(WH) < 0 && !!on3.facts && (on3.facts.unlocked || []).length === (off3.facts.unlocked || []).length + 1
       && !!w3off.node && w3off.node.kind === 'way' && wayLook(w3off) && !(w3off.sites && w3off.sites[WH]);
@@ -1511,8 +1545,15 @@ async function runSuite(browser, port, mutKey, label) {
         && ten.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: tenRows });
     const curIndex = servedFile(F_INDEX, mutKey);
-    const srcRows = SOURCE_FNS.map((n) => { const a = fnSource(BASE_INDEX, n), b = fnSource(curIndex, n); return { n, base: a ? a.length : null, cur: b ? b.length : null, same: !!a && a === b }; });
-    R.check('(6b)', '写し元の関数 (' + SOURCE_FNS.join(' / ') + ') のソースが ' + BASE_REV + ' と同じ (沼の若い司祭の 2 択の器・showCharChoice・シャドウステップ・傷を腐らせる手・クリア判定を触っていない)',
+    /* ★[2026-12-07] 基準は関数ごとに KEEP_BASE[n] || BASE_REV (別チケットで正当に drift した 3 本だけ前倒し。版ごとの index.html は gitShowAt のキャッシュで 1 回だけ) */
+    const srcRows = SOURCE_FNS.map((n) => {
+      const baseSrc = KEEP_BASE[n] ? gitShowAt(KEEP_BASE[n], F_INDEX) : BASE_INDEX;
+      const a = baseSrc === null ? null : fnSource(baseSrc, n), b = fnSource(curIndex, n);
+      return { n, rev: KEEP_BASE[n] || BASE_REV, base: a ? a.length : null, cur: b ? b.length : null, same: !!a && a === b };
+    });
+    R.check('(6b)', '写し元の関数 (' + SOURCE_FNS.join(' / ') + ') のソースがそれぞれの基準の版 (既定 ' + BASE_REV
+      + '・showCharChoice だけ ' + KEEP_BASE.showCharChoice + '・allyShadowStep だけ ' + KEEP_BASE.allyShadowStep + '・checkDungeonClear だけ ' + KEEP_BASE.checkDungeonClear
+      + ') と同じ (沼の若い司祭の 2 択の器・シャドウステップ・傷を腐らせる手・クリア判定を触っていない)',
       srcRows.every((r) => r.same && r.cur > 100), srcRows);
     /* ══════════ (0d) ══════════ */
     R.check('(0d)', '[装置] 全ページで pageerror 0 件 (段の例外は記録だけ: 例外の出た段の節が赤になる)', ctx.booted > 0 && ctx.errs.length === 0, '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)) + ' / 段の例外 ' + J(STAGE_ERRS));
