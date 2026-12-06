@@ -72,6 +72,13 @@ const MUTATIONS = {
     ['world.html',
      '          if (isQuestMarkOn() && !questWalkOff && questDest && WM.scenarioOfNode(id) === questDest) {',
      '          if (isQuestMarkOn() && !questWalkOff && readActiveQuest() && WM.scenarioOfNode(id) === (readActiveQuest() || {}).id) {  /* \u2605\u5909\u7570sealfromvessel */'],
+    /* \u2b50 [2026-12-07 \u53d6\u308a\u76f4\u3057] #109 \u3067\u672d\u306e\u51fa\u3057\u5206\u3051 isSignShown() \u304c\u8db3\u3055\u308c\u3001\u305d\u308c\u3082 questDest \u3092\u8aad\u3080
+       (\u53d7\u6ce8\u4e2d\u306e\u884c\u304d\u5148\u3068\u8857\u306e\u672d\u3060\u3051\u51fa\u3059)\u3002\u5c01\u874b\u306f\u300c\u51fa\u3066\u3044\u308b\u672d\u306e\u5b50\u300d\u306a\u306e\u3067\u3001\u5668\u3060\u3051\u3067 questDest \u7121\u3057\u306e (3c) \u3067\u306f
+       \u305d\u3082\u305d\u3082\u53d7\u6ce8\u5730\u306e\u672d\u304c\u7d44\u307e\u308c\u305a\u3001\u5185\u5074\u306e\u5c01\u874b\u30b2\u30fc\u30c8\u3092\u5668\u3078\u4ed8\u3051\u66ff\u3048\u305f\u3060\u3051\u3067\u306f\u5c01\u874b\u304c\u7acb\u305f\u305a\u7a7a\u632f\u308a\u3057\u3066\u3044\u305f\u3002
+       \u7f60 B (\u5c01\u874b\u3092\u5668\u304b\u3089\u51fa\u3059) \u3092\u5fe0\u5b9f\u306b\u518d\u73fe\u3059\u308b\u306b\u306f\u3001\u672d\u306e\u51fa\u3057\u5206\u3051\u3082\u5668\u304b\u3089\u8aad\u3080\u3088\u3046\u4e21\u65b9\u3092\u4ed8\u3051\u66ff\u3048\u308b\u3002 */
+    ['world.html',
+     '      return !!questDest && sc === questDest;',
+     '      return !!readActiveQuest() && sc === (readActiveQuest() || {}).id;  /* \u2605\u5909\u7570sealfromvessel b */'],
   ],
   /* ⭐ 依頼書 §2-11 の再現: 副行を差し替えでなく **足す**。#worldTitle の offsetHeight が動く。
      ⚠ 既存の <small> はそのまま差し替えたままにしてある = (2a) は緑のまま (3d) も動かない。
@@ -84,10 +91,15 @@ const MUTATIONS = {
   /* ⭐ 罠 C (依頼書 §2-5) の再現: 戻るボタンの器に **worldHud** という予約 id を付ける。
      insets() が拾って bottom が 0 から動き、地図の幾何が引き直される。→ (4d)。
      ⚠ ボタン自身は残す = (4a)「押せる」は緑のまま。 */
+  /* \u26a0 2026-12-07: \u672c\u756a\u306e #worldBack \u306b data-ui-turn \u5c5e\u6027\u304c\u4ed8\u3044\u305f (js/ui-feel.js \u306e
+       \u3081\u304f\u308a\u97f3\u30c8\u30ea\u30ac) \u305f\u3081\u3001\u65e7\u30a2\u30f3\u30ab\u30fc (\u5c5e\u6027\u306a\u3057) \u304c 0 \u7b87\u6240\u306b\u306a\u308a exit 3 \u3067\u6b62\u307e\u3063\u3066\u3044\u305f\u3002
+       \u73fe world.html:624 \u306e\u5b9f\u30c6\u30ad\u30b9\u30c8\u3078\u66f4\u65b0 (FROZEN \u3067 1 \u7b87\u6240\u3068\u5b9f\u6e2c\u6e08)\u3002\u610f\u5473\u306f\u4e0d\u5909 =
+       \u30dc\u30bf\u30f3\u3092\u4e88\u7d04 id worldHud \u306e <div> \u3067\u5305\u307f insets().bottom \u3092 0 \u304b\u3089\u52d5\u304b\u3059 \u2192 (4d) \u304c\u8d64\u3002
+       \u26a0 \u30dc\u30bf\u30f3\u81ea\u8eab (data-ui-turn \u3054\u3068) \u306f\u6b8b\u3059 = (4a)\u300c\u62bc\u305b\u308b\u300d\u306f\u7dd1\u306e\u307e\u307e\u3002 */
   hudid: [
     ['world.html',
-     '  <button type="button" id="worldBack">\u2190 \u306f\u3058\u3081\u306e\u753b\u9762\u3078</button>',
-     '  <div id="worldHud" style="height:44px"><button type="button" id="worldBack">\u2190 \u306f\u3058\u3081\u306e\u753b\u9762\u3078</button></div>  <!-- \u2605\u5909\u7570hudid -->'],
+     '  <button type="button" id="worldBack" data-ui-turn>\u2190 \u306f\u3058\u3081\u306e\u753b\u9762\u3078</button>',
+     '  <div id="worldHud" style="height:44px"><button type="button" id="worldBack" data-ui-turn>\u2190 \u306f\u3058\u3081\u306e\u753b\u9762\u3078</button></div>  <!-- \u2605\u5909\u7570hudid -->'],
   ],
   /* ⭐ 罠 E (依頼書 §2-7) の再現: __world に窓を 1 つ足す。→ (5a)。 */
   seamwindow: [
@@ -726,6 +738,14 @@ function runNegative(audit) {
        ★[#107] + frost-hold (side・unlockAfter = 本筋の 5 番目 = 神殿 = CLEARED に含まれるので解放) で 12 件・札は本筋 6 + side 6 + 港町 1 = **13 枚**。 */
     const MAIN_N = (T.scenarios || []).filter(s => !s.side).length;
     const SIDE_N = (T.scenarios || []).filter(s => s.side).length;
+    /* ⚠ 2026-12-07: 行き先が 12 → 18 件に増えた (2026-12-05 掃引)。本筋 6 本は不変だが、
+       side が 6 → 12 本に増えた。増えた 6 本 (arcane-tower / raider-camp / sea-wreck /
+       misty-manor / desert-tomb / crater-shrine) は **世界地図に点を持たない**
+       (js/world-map.js の NODES / SITES にも UNLOCK にも載らない) = 札にならない。
+       したがって (0c) の「札 13 枚」は WORLD_MAP.SITES(=12) + 港町 1 のまま不変で、
+       scenarios の総数とは直接結び付かない。
+       ⭐ 札になる side (= 地図上の拠点を持つ side) の件数は (0c) で算出する:
+         本筋 6 本はすべて SITES に載るので、地図拠点 side = SITES - 本筋 = 12 - 6 = 6。 */
 
     /* (0b) 写経していないことの静的検査。⭐ 自分のソースに place / title の
        リテラルが 1 つも無いことを機械的に落とす (verify_title_screen (6z0) と同型)。 */
@@ -739,15 +759,17 @@ function runNegative(audit) {
     const dfTown   = defaultSubline('town.html', 'townTitle');
     const dfTavern = defaultSubline('tavern.html', 'title');
     check('(0b) [装置] 期待文言を写経していない — place / title はブラウザの scenarios から引き、'
-      + '既定の副行は配信元 HTML から抜いている (ドライバのソースに実データのリテラルが 0 件)',
-      leaked.length === 0 && (T.scenarios || []).length === 12 && MAIN_N === 6 && SIDE_N === 6
+      + '既定の副行は配信元 HTML から抜いている (ドライバのソースに実データのリテラルが 0 件)'
+      + ' / 行き先の母集団は本筋 6 + side 12 = 18 件 (★2026-12-05 掃引で 12→18。side 6→12)',
+      leaked.length === 0 && (T.scenarios || []).length === 18 && MAIN_N === 6 && SIDE_N === 12
         && !!SC.place && !!SC.title
         && EXPECT.indexOf(SC.place) >= 0 && EXPECT.indexOf(SC.title) >= 0
         && !!dfWorld && !!dfTown && !!dfTavern
         && selfSrc.indexOf(dfWorld) < 0 && selfSrc.indexOf(dfTown) < 0 && selfSrc.indexOf(dfTavern) < 0,
       'ソースへの漏れ=' + J(leaked) + '  組み立てた期待文言=' + J(EXPECT)
         + '  既定の副行 (HTML から抜いた) world=' + J(dfWorld) + ' town=' + J(dfTown) + ' tavern=' + J(dfTavern)
-        + '  cleared に仕込む id=' + J(CLEARED) + '  本筋=' + MAIN_N + ' 件 / side=' + SIDE_N + ' 件');
+        + '  cleared に仕込む id=' + J(CLEARED) + '  本筋=' + MAIN_N + ' 件 / side=' + SIDE_N + ' 件 (計 '
+        + (T.scenarios || []).length + ' 件)');
 
     /* 世界地図の 2 状態 (素 / 器あり)。(0a) はこの 2 つが **違う値**を返すこと。 */
     const B0  = await openWorld(browser, base, '[B0 世界地図 素]',    { cleared: CLEARED, signOff: true });   /* ★[#109 項目3] 種 S */
@@ -762,12 +784,20 @@ function runNegative(audit) {
         && B0.small.length > 0 && B1.small.length > 0 && B0.small !== B1.small,
       '素=' + J(B0.small) + '  /  器あり=' + J(B1.small));
 
+    /* ⭐ 札の母集団は「地図に拠点を持つ行き先」だけ。本筋 6 本はすべて WORLD_MAP.SITES に
+       載る (SITES 12 件 = 本筋 6 + 地図拠点 side 6)。したがって地図拠点 side の数は
+       SITES - 本筋 = 6。★2026-12-05 掃引で増えた 6 本 (arcane-tower 等) は SITES に無く
+       札にならないので、札の枚数は side 総数 (12) ではなく **地図拠点 side (6)** で突き合わせる。 */
+    const ONMAP_SIDE_N = B0.wm.sites - MAIN_N;   // 地図に拠点を持つ side の件数 (= 12 - 6 = 6)
     check('(0c) [装置] 素の world.html で .worldSign が 13 枚ある (封蝋の母集団が立っている)'
       + ' — 直書きせず WORLD_MAP.SITES の件数 + 港町 1 枚からも導いて突き合わせる'
-      + ' (★[#82][#103][#104][#105][#106][#107] 本筋 6 + 本筋の外 6 + 港町 1。scenarios の本筋/side の件数とも突き合わせる)',
-      B0.signCount === 13 && B0.signCount === B0.wm.sites + 1 && B0.signCount === MAIN_N + SIDE_N + 1,
+      + ' (本筋 6 + 地図拠点 side 6 + 港町 1 = 13。★2026-12-05 掃引で増えた map-less な side 6 本は'
+      + ' SITES に無く札にならないので side 総数 12 ではなく地図拠点 side 6 で合わせる)',
+      B0.signCount === 13 && B0.signCount === B0.wm.sites + 1
+        && B0.signCount === MAIN_N + ONMAP_SIDE_N + 1 && ONMAP_SIDE_N <= SIDE_N && ONMAP_SIDE_N >= 0,
       '.worldSign=' + B0.signCount + ' 枚 [' + (B0.signNodes || []).join(',') + ']'
-        + '  SITES=' + B0.wm.sites + ' (+港町 1 = ' + (B0.wm.sites + 1) + ')');
+        + '  SITES=' + B0.wm.sites + ' (+港町 1 = ' + (B0.wm.sites + 1) + ')'
+        + '  本筋=' + MAIN_N + ' / 地図拠点 side=' + ONMAP_SIDE_N + ' / map-less side=' + (SIDE_N - ONMAP_SIDE_N));
 
     // ══════════════════════════════════════════════════════════════════
     // §1 器
