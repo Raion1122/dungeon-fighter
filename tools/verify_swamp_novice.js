@@ -53,8 +53,14 @@ const MUTATIONS = {
   density1: [['              rect: [3, 10, 23, 39], paint: "n4big", density: 0,',
               '              rect: [3, 10, 23, 39], paint: "n4big",   /* ★変異density1 */']],
   // (1c) 起点が既定 (36,13) に戻り、床保証がマスクへ穴を開ける
-  nostart: [['              start: { tx: 12, ty: 13 },',
-             '              /* ★変異nostart */']],
+  /* ★[2026-12-07 取り直し] 旧アンカー「start: { tx: 12, ty: 13 },」(14 字下げ) は行き先 12→18 で同じ起点を持つ舞台が
+   *   増え、index.html の 4 行に当たるようになった (prefix 一致。lizard-swamp n4 の start 行は、他 3 行では末尾に
+   *   コメントが付いた同じ行の接頭辞になるため、その行の文字だけでは 1 箇所に絞れない)。⇒ lizard-swamp n4big の
+   *   直後にある一意な slots 行 (rect [3,10,23,39] のブロック) を目印に取り直し、start 行の**後ろ**に (36,13) を注入する
+   *   (オブジェクトリテラルは後勝ち → 実効 start = (36,13) = 指定漏れ時の既定の起点と同値・マスク '.' の上)。
+   *   ⭐ 変異の意味は不変 = 「n4big の start が入場口+inset の (12,13) でない」= (1c2)(1e) が赤・(1c) は '.' なので緑のまま。 */
+  nostart: [['              slots: [[20, 12, "lizardRaider"], [21, 13, "lizardWarrior"],',
+             '              start: { tx: 36, ty: 13 }, slots: [[20, 12, "lizardRaider"], [21, 13, "lizardWarrior"],   /* ★変異nostart */']],
   // (0c)(2e) 罠 C の再現 — lizardPriest の def にフラグが立つ
   flagonpriest: [['        flavor: "ファラクサスを蛇神として崇める異教の祭祀",',
                   '        flavor: "ファラクサスを蛇神として崇める異教の祭祀", isSwampNovice: true,']],
@@ -742,6 +748,11 @@ async function runSuite(browser, port, label) {
     /* ★[A 2026-11-28] 近海の難破船を専用テーマへ昇格 (着手前 cdaaf91 に無いキー)。
      *   以前は themeId=lost-cargo 流用だったが「幽霊船」専用マップ 2 枚を起こし独自テーマ化。 */
     'sea-wreck': '#A (2026-11-28) 近海の難破船を専用化 (n0big 乗り上げた甲板 / n1big 海蝕洞の船尾・祭壇)',
+    /* ★[2026-12-07 取り直し] 行き先 12→18 で後から足した 3 テーマ (着手前 cdaaf91 に無いキー = (4b2) は「差分あり」と数える)。
+     *   全数走査 r1205 の素 (4b) で差分として出た = 魔女の司祭チケットが触ったのではなく、後続の新シナリオが正当に足した絵。 */
+    'misty-manor': '#候補② (2026-11-29 bc78323) 霧の湖畔の廃屋敷を新設 (n0big 霧の湖畔 / n1big 朽ちた大広間)',
+    'desert-tomb': '#候補① (2026-11-29 e5784f2) 砂漠の忘れられた墳墓を新設 (n0big 地上神殿 / n1big 地下第一層 / n2big 埋葬室)',
+    'crater-shrine': '#火口の社 (2026-12-04 f2bc493) 火口の社/溶岩の鍛冶を新設 (n0big 火口の社 / n1big 溶岩の鍛冶)',
   };
   const otherThemes = Object.keys(cat).filter(t => t !== 'lizard-swamp' && !THEME_EXCEPTIONS[t]);
   const themeDiff = baseCat ? otherThemes.filter(t => JSON.stringify(cat[t]) !== JSON.stringify(baseCat[t])) : null;
