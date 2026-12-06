@@ -1411,6 +1411,25 @@ const hypot = (ax, ay, bx, by) => Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * 
 const siteIds = (m) => Object.keys(m.map.nodes).filter(id => m.map.nodes[id].kind === 'site');
 const enterIds = (m) => Object.keys(m.map.nodes).filter(id => m.map.nodes[id].enter !== undefined);
 
+/* ★[2026-12-05 棚卸し] 行き先が 12 → 18 に増えた。増えた 6 つは **「地図に札を出さない」
+ *   本筋外の行き先** (崩れた塔 / 街道の野営地 / 近海の難破船 / 霧の湖畔の廃屋敷 / 砂漠の墳墓 /
+ *   火口の社)。設計上 world-map に **ノードも WORLD_MAP.SITES のキーも持たない** (受注は酒場の卓札のみ)。
+ *   ⭐⭐⭐ だから §4 の「地図へ再入場する」系の assert ((4s-1)(4s-3)(4z)(4a)) の母集団は
+ *     **18 本全部ではなく、地図に居る 12 本 (= WORLD_MAP.SITES のキー = world-map.js の UNLOCK キー)**。
+ *   ⛔ この 6 本をドライバに写経で縛る ≠ 「地図に居るか」を実データで決める、が本旨なので、
+ *     判定は **WORLD_MAP.SITES に現れないこと** = `onMapScenIds()` で動的に切り分ける。
+ *     下の MAP_LESS は「配信から抜いた 6 本が今もこの顔ぶれであること」を (4s-1) で突き合わせる
+ *     ための台帳 (完全一致を 1 回だけ縛る = 地図に出すべきものが黙って落ちても気づける)。
+ *   ⚠ ここは本番 js/world-map.js の SITES を書き換えたら (4s-1) が赤くなって気づく = 写経ではない。 */
+const MAP_LESS = ['arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb', 'crater-shrine'];
+/* tavern.html の全シナリオ順 (tav.order) から **地図に札が出る = WORLD_MAP.SITES にキーがある** 12 本だけを
+ *   残す。⛔ ドライバの 12/18 の数字を直書きしない — sites (= 配信から読んだ WORLD_MAP.SITES) にキーが
+ *   在るかどうかだけで決める。sites を渡せないとき (未測定) は MAP_LESS を引いた補集合でフォールバック。 */
+function onMapScenIds(tavOrder, sites) {
+  if (sites) return tavOrder.filter(id => Object.prototype.hasOwnProperty.call(sites, id));
+  return tavOrder.filter(id => MAP_LESS.indexOf(id) < 0);
+}
+
 const ASSERTS = [
   // ── §0 装置 ────────────────────────────────────────────────────────────────
   ['0a', '[装置] WORLD_MAP.NODES / EDGES が 0 件でない (これが無いと以降の全 assert が空振りで永久緑)',
@@ -1561,12 +1580,22 @@ const ASSERTS = [
     }],
 
   // ── §4 立ち位置 / SITES の健全性 ───────────────────────────────────────────
-  ['4s-1', 'WORLD_MAP.SITES のキー集合が tavern.html のシナリオ id 集合と完全一致 (⛔ ドライバに写経しない)',
+  ['4s-1', 'WORLD_MAP.SITES のキー集合が tavern.html の **地図に札を出すシナリオ** (= 全 id から本筋外の '
+    + '地図無し 6 本を除いた分) と完全一致 (⛔ ドライバに写経しない / ⛔ 12・18 の数字を直書きしない)',
     m => {
-      const a = Object.keys(m.map.sites).slice().sort();
-      const b = Object.keys(m.tavern.map).slice().sort();
-      return [a.length > 0 && JSON.stringify(a) === JSON.stringify(b),
-        'world=' + JSON.stringify(a) + ' tavern=' + JSON.stringify(b)];
+      /* ★ SITES のキー = 地図に居る拠点。これが tavern の全 id から MAP_LESS を除いた補集合と
+       *   一致すること (= 地図に出すべき札が黙って落ちていない / 地図無しが紛れ込んでいない) を見る。 */
+      const sitesKeys = Object.keys(m.map.sites).slice().sort();
+      const tavAll = Object.keys(m.tavern.map).slice();
+      const onMap = onMapScenIds(tavAll, m.map.sites).slice().sort();     // tavern id のうち SITES に在るもの
+      const absent = tavAll.filter(id => !Object.prototype.hasOwnProperty.call(m.map.sites, id)).slice().sort();
+      const ok = sitesKeys.length > 0
+        && JSON.stringify(sitesKeys) === JSON.stringify(onMap)             // SITES ⊆ tavern かつ地図組と一致
+        && JSON.stringify(absent) === JSON.stringify(MAP_LESS.slice().sort()); // 札の無い 6 本が台帳どおり
+      return [ok, 'SITES(地図)=' + JSON.stringify(sitesKeys)
+        + ' / tavern地図組=' + JSON.stringify(onMap)
+        + ' / tavern地図無し=' + JSON.stringify(absent)
+        + ' (台帳 MAP_LESS=' + JSON.stringify(MAP_LESS.slice().sort()) + ')'];
     }],
   ['4s-2', 'SITES の値が全部 NODES に実在し、かつ kind === "site" (依頼書 §5-3 の存在しない id の訂正)',
     m => {
@@ -1577,14 +1606,26 @@ const ASSERTS = [
       return [Object.keys(m.map.sites).length > 0 && bad.length === 0,
         bad.length ? '⛔ ' + bad.join(' ') : JSON.stringify(m.map.sites)];
     }],
-  ['4s-3', 'spawnFor の fail-safe: 未知の via / 欠損 / 未知のシナリオ id は phlan、title は pier',
+  ['4s-3', 'spawnFor の fail-safe: 未知の via / 欠損 / 未知のシナリオ id は phlan、title は pier。'
+    + 'さらに **地図に居るシナリオは SITES のノード / 地図無しのシナリオは phlan (= 未知 id の fail-safe)**',
     m => {
       const s = m.spawn;
+      /* ★ byScen は tavern の全 id (18) を spawnFor('dungeon', id) に通した結果。
+       *   地図に居る 12 本は SITES[id] のノードへ、地図の無い 6 本は SITES にキーが無いので
+       *   spawnFor の「未知シナリオ → phlan」fail-safe が返る (= 地図へ再入場しない正しい挙動)。 */
+      const onMap = onMapScenIds(Object.keys(s.byScen), m.map.sites);
+      const badOnMap = onMap.filter(k => s.byScen[k] !== m.map.sites[k])
+        .map(k => k + '=' + s.byScen[k] + '(期待 ' + m.map.sites[k] + ')');
+      const badMapLess = Object.keys(s.byScen).filter(k => !Object.prototype.hasOwnProperty.call(m.map.sites, k))
+        .filter(k => s.byScen[k] !== 'phlan')
+        .map(k => k + '=' + s.byScen[k] + '(期待 phlan)');
       const ok = s.title === 'pier' && s.unknownVia === 'phlan' && s.missingVia === 'phlan'
         && s.dungeonUnknownScen === 'phlan'
-        && Object.keys(s.byScen).length > 0
-        && Object.keys(s.byScen).every(k => s.byScen[k] === m.map.sites[k]);
-      return [ok, JSON.stringify(s)];
+        && onMap.length > 0
+        && badOnMap.length === 0 && badMapLess.length === 0;
+      return [ok, (badOnMap.length || badMapLess.length
+          ? '⛔ 地図組=' + JSON.stringify(badOnMap) + ' 地図無し組=' + JSON.stringify(badMapLess) + ' / '
+          : '') + JSON.stringify(s)];
     }],
 
   ['4z', '[装置] (4a) の母集団が空でない — 6 シナリオ全部で world.html を再入場できている',
@@ -2034,7 +2075,10 @@ for (const a of ASSERTS) ASSERT_OF[a[0]] = a;
       const m = await measure(browser, PORT, errs, { scenIds: tav.order });
       m.tavern = tav;
       m.walk = await measureWalk(browser, PORT, errs, {});
-      m.keys = await measureKeys(browser, PORT, errs, tav.order);
+      /* ★[2026-12-05] (4a)/(4z) は「ダンジョンから **地図へ** 再入場する」ことを測るので、
+       *   母集団は地図に札が出る 12 本だけ (= WORLD_MAP.SITES のキー)。地図の無い本筋外 6 本は
+       *   world-map に戻らず酒場の卓札から受ける設計なので、ここに入れると駒が phlan に居て永久に赤くなる。 */
+      m.keys = await measureKeys(browser, PORT, errs, onMapScenIds(tav.order, m.map.sites));
       m.views = await measureViewports(browser, PORT, errs,
         [{ w: 390, h: 844, mobile: true }, { w: 1440, h: 900 }]);
       m.dest = {};
@@ -2145,12 +2189,13 @@ for (const a of ASSERTS) ASSERT_OF[a[0]] = a;
         if (k === 'maskdrift') m.walk = await measureWalk(browser, port, negErrs, { ids: ['forest', 'swamp', 'lakeside'] });
         /* ⭐⭐⭐ eatvia は「(4a) だけ赤 / (4b) は緑のまま」まで実測する = 罠 A の機械証明。
          *   両方赤なら変異が効きすぎ (peek より前で消している) = 変異点が誤り。 */
-        if (k === 'eatvia') m.keys = await measureKeys(browser, port, negErrs, tav.order);
+        /* ★[2026-12-05] (4a)/(4z) の母集団は地図に居る 12 本だけ (地図無し本筋外 6 本は再入場しない)。 */
+        if (k === 'eatvia') m.keys = await measureKeys(browser, port, negErrs, onMapScenIds(tav.order, m.map.sites));
         /* ⭐⭐⭐ eatresult は「(4c) だけ赤 / (4a)(4b) は緑のまま」まで実測する。
          *   食うのは lastResult だけで exitVia には触れない = 壊れ方の切り分けを機械で示す。 */
         if (k === 'eatresult') {
           m.result = await measureResultChannel(browser, port, negErrs);
-          m.keys = await measureKeys(browser, port, negErrs, tav.order);
+          m.keys = await measureKeys(browser, port, negErrs, onMapScenIds(tav.order, m.map.sites));
         }
         /* ⭐⭐⭐ earlyworld は罠 B の機械証明。index.html だけを差し替えるので
          *   world.html 側の本体 assert は全部緑のまま = 巻き込み検査がそれを見る。 */
