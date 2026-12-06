@@ -237,9 +237,14 @@ const MUTATIONS = {
     { file: F_INDEX, from: '      t["silent-tomb"] = { n0: ["search", "loot"], n1: ["search"] };',
       to: '      t["silent-tomb"] = (' + HIT('nosearch') + ', { n0: ["search", "loot"] });   /* ★変異nosearch */' }],
   /* ⭐ 墓所の slots の tombArmor / tombGargoyle を元の animatedArmor / gargoyle (砦の守護者 = 第三勢力 + 休眠) に戻す */
+  /* ⚠ [2026-12-07 取り直し] n0 の tombArmor 行 `[37, 12, "tombArmor"], [37, 14, "tombArmor"]],` は、
+     12→18 で増えた arcane-tower の n0 が墓所の slots を流用したため index.html に 2 箇所 = 注入点が一意でなく exit3。
+     複数行アンカーは servedFile が拒否するので、墓所 n0 だけに在る一意な skeleton 行を錨にし、同じ行で
+     tombArmor×2 → animatedArmor×2 を宣言し直したうえで、原本の次行 (共有の tombArmor 行) は無視される
+     __dead 配列へ park する (ゲームは slots だけを読む・行数不変・意味 = 墓所 n0 を砦の守護者へ戻す は不変)。 */
   useguardian: [
-    { file: F_INDEX, from: '                [37, 12, "tombArmor"], [37, 14, "tombArmor"]],',
-      to: '                [37, 12, (' + HIT('useguardian') + ', "animatedArmor")], [37, 14, "animatedArmor"]],   /* ★変異useguardian */' },
+    { file: F_INDEX, from: '        slots: [[21, 9, "skeleton"], [22, 9, "skeleton"], [22, 10, "skeleton"],',
+      to: '        slots: [[21, 9, "skeleton"], [22, 9, "skeleton"], [22, 10, "skeleton"], [37, 12, (' + HIT('useguardian') + ', "animatedArmor")], [37, 14, "animatedArmor"]], __dead: [   /* ★変異useguardian: 次行の共有 tombArmor は __dead へ park */' },
     { file: F_INDEX, from: '        slots: [[31, 15, "tombArmor"], [31, 10, "tombGargoyle"], [31, 16, "tombGargoyle"]],',
       to: '        slots: [[31, 15, "animatedArmor"], [31, 10, "gargoyle"], [31, 16, "gargoyle"]],   /* ★変異useguardian */' }],
 };
@@ -825,16 +830,27 @@ async function runSuite(browser, port, mutKey, label) {
     const A1 = (s, w) => {
       const t = stOf(s);
       if (!t || !s.sites || !s.unlock || !w || !w.sites) return { ok: false, why: '墓所が scenarios / SITES に無い (scenarios に ' + (t ? '在る' : '無い') + ')' };
-      const ids = s.scen.map((x) => x.id).sort().join('|');
       const why = [];
       if (!(t.side === true && t.locked === true && typeof t.unlockAfter === 'string' && t.place === PLACE)) why.push('scenarios の墓所 ' + J(t) + ' / 配信バイトの place ' + PLACE);
-      if (Object.keys(s.sites).sort().join('|') !== ids) why.push('tavern の SITES の id 集合 ≠ scenarios');
-      if (Object.keys(w.sites).sort().join('|') !== ids) why.push('world.html の SITES の id 集合 ≠ scenarios');
+      /* ★[2026-12-07 取り直し] 行き先が 12→18 に増え、本筋外の「地図無し」6 本 (arcane-tower / raider-camp /
+         sea-wreck / misty-manor / desert-tomb / crater-shrine) は世界地図に札を出さない = SITES / UNLOCK に居ない。
+         SITES / UNLOCK は「地図に札を出すシナリオ」= SITES のキー集合とだけ 1 文字一致で突き合わせ、地図無しは
+         別途「side:true かつ SITES にも UNLOCK にも居ない」を検める (12・18 を直書きせず live SITES から導く)。 */
+      const siteKeys = Object.keys(s.sites).sort();
+      if (siteKeys.join('|') !== Object.keys(w.sites).sort().join('|')) why.push('tavern の SITES の id 集合 ≠ world.html の SITES');
+      const scenIds = s.scen.map((x) => x.id);
+      for (const id of siteKeys) if (scenIds.indexOf(id) < 0) why.push('SITES に scenarios 外の id ' + id);
+      const onMap = new Set(siteKeys);
       if (s.sites[ST] !== ST_SITE || w.sites[ST] !== ST_SITE) why.push('SITES[墓所] ' + s.sites[ST] + '/' + w.sites[ST]);
       for (const x of s.scen) {
         const u = x.locked ? x.unlockAfter : null;
-        if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
-        if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        if (onMap.has(x.id)) {
+          if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
+          if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        } else {
+          if (x.side !== true) why.push('地図無し ' + x.id + ' が side でない');
+          if (s.unlock[x.id] !== undefined || w.unlock[x.id] !== undefined) why.push('地図無し ' + x.id + ' が UNLOCK に居る (tavern=' + s.unlock[x.id] + '/world=' + w.unlock[x.id] + ')');
+        }
       }
       if (!s.node || s.node.kind !== 'site' || s.node.label !== PLACE || !w.node || w.node.kind !== 'site' || w.node.label !== PLACE) why.push(ST_SITE + ' が拠点「' + PLACE + '」でない ' + J([s.node, w.node]));
       if (!/\bworldNode-site\b/.test(w.cls || '') || !w.sign || w.sign.indexOf(PLACE) < 0) why.push('world.html の DOM の札 ' + J([w.cls, w.sign]));
