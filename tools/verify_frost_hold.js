@@ -146,7 +146,15 @@ const BASE_REV = '0298eca';          // #107 の着手前 (素材の受け取り
    ⭐ 足すときは「どのチケットのどのコミットで何を足したか」を必ず書く。
    ⛔ BASE_REV を丸ごと動かさない (罠 A: (6a)(1b)(1d)(4b)(0b) などの基準でもある。変異 basemove で装置に内蔵)。
    ⛔ (6b) から関数を外して通さない (番人が 1 人減る)。 */
-const KEEP_BASE = { defeatEnemy: '614270e' };   // #108 項目3: markHiddenFoeSlain を 1 行足した
+/* ★[2026-12-07 取り直し] (6b) の基準の版。BASE_REV (0298eca) 以降、frost-hold の実装とは別のチケットで
+   触らない約束の関数のうち 3 本が正当に変わった (= frost-hold が触ったのではない。(6b) は正しく drift を捕まえた)。
+   各関数を「最後に変えたコミット」へ基準を取り直す (どれも現在の配信バイトと一致 = (6b) 緑)。残り 7 関数
+   (pickBossAction / tryReflectEnemySpell / tryCounterEnemySpell / counterspellWanted / resolveElementDefense /
+   hagMistPassage / checkTrapTrigger) は 0298eca=614270e=current で不変 ⇒ BASE_REV のまま:
+   ・defeatEnemy       429e46a (11-24 B2 魔物図鑑の段階開示。以前は #108 項目3 614270e) — markHiddenFoeSlain 在中 ⇒ (0e) 継続
+   ・checkDungeonClear 122db67 (12-04 クリア締めナレが汎用に上書きされる不具合の修正。導入は ba20f77 11-30 クリア DM 締めナレ)
+   ・runEncounter      cee74c8 (11-29 #88 で廃止した mp3 BGM 層の復旧。他 a0e70c3 / d086678 / 429e46a 等も経由) */
+const KEEP_BASE = { defeatEnemy: '429e46a', checkDungeonClear: '122db67', runEncounter: 'cee74c8' };
 const BASE_MOVE_REV = '614270e';     // 変異 basemove (罠 A) で BASE_REV の代わりに使う版
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。
  *   既定 = 項目2 (0fe80e2) の後の既定の地図 (依頼書 §12-2 (3) の実測)。1 段目 (retireGiant 後) = 241c718 (#106 完了) の既定。
@@ -284,7 +292,11 @@ const MUTATIONS = {
     { file: F_INDEX, from: A_SEAM, to: A_SEAM + ' ' + HIT('keepdrift') + ';   /* ★変異keepdrift */' }],
 };
 /* 変異 → 基準の差し替え (本番ファイルではなくドライバ自身の基準を動かす変異)。⛔ ここに無い変異は BASE_REV + KEEP_BASE */
-const MUT_BASE = { basemove: { rev: BASE_MOVE_REV, keepBase: {} } };
+/* ★[2026-12-07] basemove は既定版を 614270e へ丸ごと動かすが、上の 3 関数 (defeatEnemy / checkDungeonClear /
+   runEncounter) は BASE_REV と無関係に別チケットで drift したので、関数ごとの基準は同じ前倒し (KEEP_BASE) を使う。
+   こうすると basemove 下でも (6b) は緑のまま (NEG_EXPECT.basemove = (0b)(4b) のみ = 変異の意味は不変)。残り 7 関数は
+   614270e=current なので rev=614270e で一致する。⛔ keepBase:{} に戻すと 3 関数が 614270e と食い違い (6b) が担当外で赤くなる。 */
+const MUT_BASE = { basemove: { rev: BASE_MOVE_REV, keepBase: KEEP_BASE } };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で 1 本ずつ実走し、実際に赤くなった集合で決めた
  *   (項目3・2026-11-04 = r107/item3/mut/*.log。4 本ずつ並走 + ⑤ の 2 本と同時に走らせた負荷の下)。予想との差の理由:
  *   - keepsteps: 座標を予備案へずらすと刻み点が 1 個生える ⇒ 刻み点の数 (1b)・findWalkPath の最後の 2 手 (1d)・既定の地図の sha1 (4c) も赤。
@@ -1034,16 +1046,27 @@ async function runSuite(browser, port, mutKey, label) {
     const A1 = (s, w) => {
       const t = fhOf(s);
       if (!t || !s.sites || !s.unlock || !w || !w.sites) return { ok: false, why: '霜の巨人の砦が scenarios / SITES に無い (scenarios に ' + (t ? '在る' : '無い') + ')' };
-      const ids = s.scen.map((x) => x.id).sort().join('|');
       const why = [];
       if (!(t.side === true && t.locked === true && typeof t.unlockAfter === 'string' && t.place === PLACE)) why.push('scenarios の霜の巨人の砦 ' + J(t) + ' / 配信バイトの place ' + PLACE);
-      if (Object.keys(s.sites).sort().join('|') !== ids) why.push('tavern の SITES の id 集合 ≠ scenarios');
-      if (Object.keys(w.sites).sort().join('|') !== ids) why.push('world.html の SITES の id 集合 ≠ scenarios');
+      /* ★[2026-12-07 取り直し] 行き先が 12→18 に増え、本筋外の「地図無し」6 本 (arcane-tower / raider-camp /
+         sea-wreck / misty-manor / desert-tomb / crater-shrine) は世界地図に札を出さない = SITES / UNLOCK に居ない。
+         SITES のキー集合 (= 地図に札を出すシナリオ) は tavern ⇔ world.html どうしの一致と scenarios の部分集合で検め、
+         地図無しは別途「side:true かつ SITES にも UNLOCK にも居ない」を検める (12・18 を直書きせず live SITES から導く)。 */
+      const siteKeys = Object.keys(s.sites).sort();
+      if (siteKeys.join('|') !== Object.keys(w.sites).sort().join('|')) why.push('tavern の SITES の id 集合 ≠ world.html の SITES');
+      const scenIds = s.scen.map((x) => x.id);
+      for (const id of siteKeys) if (scenIds.indexOf(id) < 0) why.push('SITES に scenarios 外の id ' + id);
+      const onMap = new Set(siteKeys);
       if (s.sites[FH] !== FH_SITE || w.sites[FH] !== FH_SITE) why.push('SITES[霜の巨人の砦] ' + s.sites[FH] + '/' + w.sites[FH]);
       for (const x of s.scen) {
         const u = x.locked ? x.unlockAfter : null;
-        if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
-        if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        if (onMap.has(x.id)) {
+          if ((s.unlock[x.id] || null) !== u) why.push('UNLOCK[' + x.id + ']=' + s.unlock[x.id] + ' ≠ unlockAfter ' + u);
+          if ((w.unlock[x.id] || null) !== u) why.push('world.html UNLOCK[' + x.id + ']=' + w.unlock[x.id] + ' ≠ unlockAfter ' + u);
+        } else {
+          if (x.side !== true) why.push('地図無し ' + x.id + ' が side でない');
+          if (s.unlock[x.id] !== undefined || w.unlock[x.id] !== undefined) why.push('地図無し ' + x.id + ' が UNLOCK に居る (tavern=' + s.unlock[x.id] + '/world=' + w.unlock[x.id] + ')');
+        }
       }
       if (!s.node || s.node.kind !== 'site' || s.node.label !== PLACE || !w.node || w.node.kind !== 'site' || w.node.label !== PLACE) why.push(FH_SITE + ' が拠点「' + PLACE + '」でない ' + J([s.node, w.node]));
       const fpE = (s.edges || []).filter((e) => e.split('__').indexOf(FH_SITE) >= 0);
