@@ -55,8 +55,10 @@
  *   §3 (3a) 設定モーダル: 素 = 「語り 音量」あり・「ボイス音量」なし / off = 逆 (index / tavern の実ページ)
  *      (3b) そのつまみを動かすと GameSettings.get().voice が変わり、他の音量は変わらない
  *   §4 (4a) off の narration が 0e8370d の audio.js (git show で配信スナップショットへ) と **サンプル単位で完全一致** (差 0・2 種)・無音でない
- *      (4b) narration 以外の全レシピが両版で最大差 ≤ 1e-6 (素・off 両腕 / 2 種)。⚠ 厳密一致にできない = Chrome のオフライン描画は
+ *           (⭐ #73 の off の落とし口 = 880Hz 正弦は 0e8370d と逐語一致なので 0e8370d を基準に残す)
+ *      (4b) narration 以外で **0e8370d から変わっていない** レシピが両版で最大差 ≤ 1e-6 (素・off 両腕 / 2 種)。⚠ 厳密一致にできない = Chrome のオフライン描画は
  *           同じ版・同じ種の自己比較でも多音源レシピが ~6e-8 揺れる ⇒ 自己比較の揺れも同じ走行で実測して併記・同じ許容で縛る
+ *           ★[2026-12-07] cb63daa (画面めくりの音) で button を『トッ』へ変え pageTurn を足した = 0e8370d と一致しない → 母集団から外し「本当に別物/新規」で縛る (CHANGED_SINCE_OLD)
  *   §5 (5a) index?penvoice=0 / tavern?penvoice=0 (+ 軽量ページ off) で §1〜§3 の従来側の期待が全部成り立つ
  *
  * ■ ⚠ 計測機構
@@ -113,6 +115,14 @@ const WAVE_SEEDS_ON = 200;            // (2a) 素の種の数 (項目2b で山�
 const WAVE_SEEDS_OFF = 5;
 const EQ_SEEDS = [7, 12345];          // (4a)(4b) の種
 const EQ_TOL = 1e-6;                  // (4b) の許容 (自己比較の揺れ ~6e-8 の約 17 倍)
+/* ★[2026-12-07] OLD_REV (0e8370d) の後に audio.js の SFX レシピを **正当に** 変えた/足したチケット。
+ *   0e8370d とはサンプル一致しないので (4b) の恒等照合の母集団から外し、代わりに「本当に別物 / 本当に新規」で縛る
+ *   (⛔ 消して緑にはしない)。sweep1205 の (2a)(4a)(4b)(0f) 赤は、この追加レシピ (pageTurn) を 0e8370d で描こうとして
+ *   WAVE ユニットが例外 → WV.err でまとめて落ちていたのが真因 (全数走査の報告どおり)。
+ *   cb63daa "UIの重厚感 Phase3-D 実装: 画面めくりの動きと音 (js/ui-feel.js)" =
+ *     pageTurn (羊皮紙をめくる擦過音) を **追加** + button を『トッ』(triangle 300→190) へ **変更**。
+ *   ⭐ narration は #73 で off の落とし口が 880Hz 正弦のまま (0e8370d と逐語一致) なので (4a) の母集団に残す。 */
+const CHANGED_SINCE_OLD = { button: 'cb63daa', pageTurn: 'cb63daa' };
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 配信スナップショット (起動時に 1 回だけ読んで凍結)
@@ -691,6 +701,7 @@ const UNITS = {
         for (const n of names) {
           window.__seed(seed);
           const a = await GameAudio.__renderSfxOffline(n);
+          if (!a) continue;   // ★ その版に無いレシピ (= 他版で追加された) はスキップ (⛔ undefined.buffer で例外にしない)
           const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
           let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
           out[n] = btoa(s);
@@ -716,20 +727,31 @@ const UNITS = {
       O.names = await pOn.evaluate(() => GameAudio.sfxNames());
       O.oldNames = await pOld.evaluate(() => GameAudio.sfxNames());
       const others = O.names.filter((n) => n !== 'narration');
-      O.nar = []; O.cross = []; O.self = [];
+      /* ★[2026-12-07] narration 以外のレシピの恒等照合 (4b)。OLD_REV (0e8370d) の後に cb63daa が
+       *   button を『トッ』へ変え pageTurn を足した (どちらも正当)。この 2 本は 0e8370d と一致しないので
+       *   サンプル恒等の母集団から外し (CHANGED_SINCE_OLD)、代わりに changedDiff / newNames で「本当に別物/新規」と縛る。
+       *   ⛔ pageTurn を 0e8370d (pOld) で描くと undefined → 旧来はここで WAVE が例外 = (2a)(4a) まで巻き添え赤。 */
+      O.newNames = others.filter((n) => O.oldNames.indexOf(n) < 0);                                 // HEAD にあり OLD に無い (追加)
+      O.changedNames = others.filter((n) => CHANGED_SINCE_OLD[n] && O.oldNames.indexOf(n) >= 0);    // 両版にあるが変わった
+      const compare = others.filter((n) => O.oldNames.indexOf(n) >= 0 && !CHANGED_SINCE_OLD[n]);     // 恒等を縛る対象 (変わっていない)
+      O.compareNames = compare;
+      O.nar = []; O.cross = []; O.self = []; O.changedDiff = [];
       for (const seed of EQ_SEEDS) {
         const wOff = await render(pOff, O.names, seed), wOn = await render(pOn, O.names, seed);
-        const wOld = await render(pOld, O.names, seed), wOldOn = await render(pOldOn, ['narration'], seed);
-        const wOn2 = await render(pOn, others, seed), wOld2 = await render(pOld, others, seed);
+        /* 旧版 (pOld) は OLD に在るものだけ描く = compare + narration + 変わったレシピ (button は OLD にも在る)。pageTurn は OLD に無いので渡さない。 */
+        const wOld = await render(pOld, compare.concat(['narration']).concat(O.changedNames), seed), wOldOn = await render(pOldOn, ['narration'], seed);
+        const wOn2 = await render(pOn, compare, seed), wOld2 = await render(pOld, compare, seed);
         let nz = false; for (let i = 0; i < wOff.narration.length && !nz; i++) if (wOff.narration[i] !== 0) nz = true;
         O.nar.push({ seed, offVsOld: maxDiff(wOff.narration, wOld.narration), oldOnVsOff: maxDiff(wOldOn.narration, wOff.narration), nonSilent: nz,
           onVsOld: maxDiff(wOn.narration, wOld.narration) });
-        for (const n of others) {
+        for (const n of compare) {
           O.cross.push({ n, seed, arm: 'off', d: maxDiff(wOff[n], wOld[n]) });
           O.cross.push({ n, seed, arm: 'on', d: maxDiff(wOn[n], wOld[n]) });
           O.self.push({ n, seed, arm: 'cur-on', d: maxDiff(wOn[n], wOn2[n]) });
           O.self.push({ n, seed, arm: 'old', d: maxDiff(wOld[n], wOld2[n]) });
         }
+        /* cb63daa で変わったレシピ (button) は 0e8370d と **本当に別物** であること = 黙って一致してすり抜けていない。 */
+        for (const n of O.changedNames) O.changedDiff.push({ n, seed, d: maxDiff(wOn[n], wOld[n]) });
       }
     } catch (e) { O.err = String((e && e.stack) || e).slice(0, 400); }
     for (const p of [pOn, pOff, pOld, pOldOn]) await closePage(ctx, p);
@@ -910,11 +932,21 @@ function judge(ctx, R) {
     const exact = cross.filter((r) => r.d === 0).length;
     const bad = cross.filter((r) => !(r.d <= EQ_TOL));
     const selfNz = self.filter((r) => r.d > 0).map((r) => r.n + '@' + r.arm);
-    R.check('(4b)', '★ narration 以外の全 ' + ((WV.names || []).length - 1) + ' レシピが両版で最大差 ≤ ' + EQ_TOL + ' (素・off 両腕 / 種 ' + EQ_SEEDS.join(',') + ') + sfxNames が両版で同一 /'
-      + ' ⚠ 許容の根拠 = 同じ走行で測った自己比較 (同じ版・同じ種の 2 回描画) の揺れも ≤ ' + EQ_TOL,
-      !WV.err && J(WV.names) === J(WV.oldNames) && cross.length === ((WV.names || []).length - 1) * 2 * EQ_SEEDS.length && bad.length === 0 && worst(self) <= EQ_TOL,
-      '比較 ' + cross.length + ' 件 (完全一致 ' + exact + ') 最大差 ' + worst(cross).toExponential(2) + (bad.length ? ' ⛔超過 ' + J(bad.slice(0, 6).map((r) => r.n + '@' + r.arm + '/' + r.seed + '=' + r.d)) : '')
-      + ' ‖ 自己比較 ' + self.length + ' 件 最大 ' + worst(self).toExponential(2) + ' 揺れたレシピ ' + J(Array.from(new Set(selfNz))));
+    const cmpN = (WV.compareNames || []).length;
+    /* OLD のレシピは 1 つも消えていない + HEAD の増分 (newNames) はすべて CHANGED_SINCE_OLD に記録済 (= 黙って増えていない)。 */
+    const noneRemoved = (WV.oldNames || []).length > 0 && (WV.oldNames || []).every((n) => (WV.names || []).indexOf(n) >= 0);
+    const newDocumented = (WV.newNames || []).every((n) => !!CHANGED_SINCE_OLD[n]);
+    /* ★ 母集団から外した「変わったレシピ」(button) は 0e8370d と本当に別物であること = 一致してすり抜けていない。 */
+    const changedReallyDiffer = (WV.changedDiff || []).length > 0 && (WV.changedDiff || []).every((r) => r.d > 0);
+    R.check('(4b)', '★ narration 以外で 0e8370d から変わっていない ' + cmpN + ' レシピが両版でサンプル最大差 ≤ ' + EQ_TOL + ' (素・off 両腕 / 種 ' + EQ_SEEDS.join(',') + ')'
+      + ' + OLD のレシピは 1 つも消えていない / ★ cb63daa (画面めくりの音) で正当に変えた button・足した pageTurn は 0e8370d と一致しないので母集団から外し「本当に別物/新規」で縛る'
+      + ' / ⚠ 許容の根拠 = 同じ走行で測った自己比較 (同じ版・同じ種の 2 回描画) の揺れも ≤ ' + EQ_TOL,
+      !WV.err && noneRemoved && newDocumented && changedReallyDiffer
+        && cross.length === cmpN * 2 * EQ_SEEDS.length && bad.length === 0 && worst(self) <= EQ_TOL,
+      '恒等照合 ' + cross.length + ' 件 (完全一致 ' + exact + ') 最大差 ' + worst(cross).toExponential(2) + (bad.length ? ' ⛔超過 ' + J(bad.slice(0, 6).map((r) => r.n + '@' + r.arm + '/' + r.seed + '=' + r.d)) : '')
+      + ' ‖ 自己比較 ' + self.length + ' 件 最大 ' + worst(self).toExponential(2) + ' 揺れたレシピ ' + J(Array.from(new Set(selfNz)))
+      + ' ‖ cb63daa 変更 ' + J(WV.changedNames) + ' 差 ' + J((WV.changedDiff || []).map((r) => r.n + '=' + (+r.d).toExponential(1))) + ' / 新規 ' + J(WV.newNames)
+      + ' / 消えた ' + J((WV.oldNames || []).filter((n) => (WV.names || []).indexOf(n) < 0)));
   }
 
   /* ── §5 撤退 ────────────────────────────────────────────────────────────────── */
