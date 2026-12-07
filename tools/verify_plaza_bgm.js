@@ -2,12 +2,18 @@
 /*
  * verify_plaza_bgm.js — ①闇市ダークアンビエント (2026-11-26 開発会議) の受入
  *
- * 測るもの (実 Chrome + OfflineAudioContext・経路 B = __bgmTrack で「実際に鳴っている合成曲」):
+ * 測るもの (実 Chrome + OfflineAudioContext・経路 B = 実際に鳴っている層):
+ *   ⚠ 2026-11-29 (cee74c8) で #88 が廃した mp3 BGM 層を復旧した。酒場 (tavern.html) 自身の BGM は
+ *     合成 'tavern' ではなく **mp3 'tavern_room' (assets/bgm/酒場.mp3)** を鳴らす。闇市 (plaza) だけは
+ *     mp3 が無く合成のまま (依頼者指定)。だから「今鳴っている曲」は mp3 層 (__bgmFileState().id) と
+ *     合成層 (__bgmTrack().name) の **どちらか**を見る = playing() ヘルパで両層を畳んで測る。
  *   §0 方針P  (0a) __bgmTrackIds() に 'plaza' が在る (12 曲) / (0b) __renderBgmOffline('plaza',12) が resolve・無音でない
- *             (-40dBFS 超) / (0c) plaza の lead が他の全曲と不一致 (流用取り違え検出) / (0d) /assets/bgm/ を要求しない
- *   §1 切替   tavern.html で pointerdown → (1a) tavern / __plazaTV.openPlazaScreen() → (1b) plaza /
- *             __plazaTV.closePlaza() → (1c) tavern (経路 B __bgmTrack().name)
- *   §2 撤退   ?plazabgm=0 で開いても (2a) 闇市でも tavern のまま (メタルバラードへ戻す)
+ *             (-40dBFS 超) / (0c) plaza の lead が他の全曲と不一致 (流用取り違え検出) /
+ *             (0d) 闇市は合成 = __bgmFileIds() に 'plaza' が無く、闇市を開いても /assets/bgm/ を新たに要求しない
+ *             (⚠ 酒場自身の mp3 'tavern_room' = 酒場.mp3 は正当に要求する。旧「全要求 0 件」は #88 当時の姿)
+ *   §1 切替   tavern.html で pointerdown → (1a) 酒場 mp3 (tavern_room) / __plazaTV.openPlazaScreen() → (1b) plaza (合成) /
+ *             __plazaTV.closePlaza() → (1c) 酒場 mp3 (tavern_room) へ戻る (経路 B = playing())
+ *   §2 撤退   ?plazabgm=0 で開いても (2a) 闇市でも酒場 mp3 (tavern_room) のまま (mp3 の酒場曲へ戻す)
  *   §9        (9a) pageerror 0
  *
  * ⚠ headless で経路 B を取るため autoplay 解除 + mute (index の既存ドライバと同じ)。
@@ -111,6 +117,7 @@ async function openTavern(browser, sv, query) {
     const tracks = await page.evaluate(async () => {
       const ga = window.GameAudio;
       const ids = ga.__bgmTrackIds();
+      const fileIds = ga.__bgmFileIds();           // ★ mp3 層の在庫 (plaza が居ないこと = 闇市は合成)
       const leads = {}; for (const id of ids) leads[id] = ga.__bgmTrackLead(id);
       let render = { ok: false };
       try {
@@ -120,20 +127,32 @@ async function openTavern(browser, sv, query) {
         const rms = Math.sqrt(ss / Math.max(1, d.length - s0));
         render = { ok: true, len: d.length, rmsDb: rms > 0 ? +(20 * Math.log10(rms)).toFixed(2) : -999 };
       } catch (e) { render = { ok: false, err: String(e) }; }
-      return { ids, leads, render };
+      return { ids, fileIds, leads, render };
     });
-    // pointerdown → tavern、openPlazaScreen → plaza、closePlaza → tavern
+    /* ★ playing() = 実際に鳴っている層を畳む。mp3 が鳴っていれば 'mp3:<id>'、合成なら 'synth:<name>'、
+     *   どちらも無ければ null。酒場は mp3 'tavern_room'、闇市は合成 'plaza' なので両層を見ないと測れない。 */
+    // ── §1-a: pointerdown → 酒場 mp3 (tavern_room) ──
+    const downState = await page.evaluate(async () => {
+      const w = (ms) => new Promise(r => setTimeout(r, ms));
+      const ga = window.GameAudio;
+      const playing = () => { const f = ga.__bgmFileState(); if (f && f.id) return 'mp3:' + f.id; const t = ga.__bgmTrack() || {}; return t.name ? 'synth:' + t.name : null; };
+      document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      await w(900);
+      return { afterDown: playing() };
+    });
+    // ★ 闇市を開く直前に mp3 要求ログへ印をつける = 開いて以降に /assets/bgm/ を足さない (闇市は合成) ことを測る
+    const reqMark = sv.bgmReqs.length;
+    // ── §1-b: openPlazaScreen → plaza (合成)、closePlaza → 酒場 mp3 ──
     const seq = await page.evaluate(async () => {
       const w = (ms) => new Promise(r => setTimeout(r, ms));
       const ga = window.GameAudio;
-      const name = () => (ga.__bgmTrack() || {}).name;
-      document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-      await w(900); const afterDown = name();
-      window.__plazaTV.openPlazaScreen(); await w(900); const afterOpen = name();
+      const playing = () => { const f = ga.__bgmFileState(); if (f && f.id) return 'mp3:' + f.id; const t = ga.__bgmTrack() || {}; return t.name ? 'synth:' + t.name : null; };
+      window.__plazaTV.openPlazaScreen(); await w(900); const afterOpen = playing();
       const plazaOpen = window.__plazaTV.plazaOpen();
-      window.__plazaTV.closePlaza(); await w(900); const afterClose = name();
-      return { afterDown, afterOpen, afterClose, plazaOpen };
+      window.__plazaTV.closePlaza(); await w(900); const afterClose = playing();
+      return { afterOpen, afterClose, plazaOpen };
     });
+    const plazaOpenReqs = sv.bgmReqs.slice(reqMark);   // 闇市を開いて以降の /assets/bgm/ 要求 (合成なら 0 件)
     await page.close();
 
     // ── §2: 撤退 ?plazabgm=0 ──
@@ -141,10 +160,10 @@ async function openTavern(browser, sv, query) {
     const seq2 = await r2.page.evaluate(async () => {
       const w = (ms) => new Promise(r => setTimeout(r, ms));
       const ga = window.GameAudio;
-      const name = () => (ga.__bgmTrack() || {}).name;
+      const playing = () => { const f = ga.__bgmFileState(); if (f && f.id) return 'mp3:' + f.id; const t = ga.__bgmTrack() || {}; return t.name ? 'synth:' + t.name : null; };
       document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
       await w(900);
-      window.__plazaTV.openPlazaScreen(); await w(900); const afterOpen = name();
+      window.__plazaTV.openPlazaScreen(); await w(900); const afterOpen = playing();
       return { afterOpen };
     });
     await r2.page.close();
@@ -160,13 +179,15 @@ async function openTavern(browser, sv, query) {
       for (const id of Object.keys(L)) if (id !== 'plaza' && J(L[id]) === J(p)) dup.push(id);
       check('(0c) plaza の lead が他の全曲と不一致 (流用の取り違え検出)', Array.isArray(p) && p.length > 0 && dup.length === 0, '一致=' + J(dup));
     }
-    check('(0d) 合成なので /assets/bgm/ を要求しない', sv.bgmReqs.length === 0, J(sv.bgmReqs));
-    console.log('\n── §1 闇市の開閉で切り替わる (経路 B __bgmTrack)');
-    check('(1a) pointerdown 直後は tavern (メタルバラード)', seq.afterDown === 'tavern', 'name=' + seq.afterDown);
-    check('(1b) 闇市を開くと plaza (ダークアンビエント) へ切替', seq.afterOpen === 'plaza' && seq.plazaOpen === true, 'name=' + seq.afterOpen + ' open=' + seq.plazaOpen);
-    check('(1c) 闇市を閉じると tavern へ戻る', seq.afterClose === 'tavern', 'name=' + seq.afterClose);
+    check('(0d) 闇市は合成 = __bgmFileIds() に plaza が無く、闇市を開いても /assets/bgm/ を新たに要求しない (酒場自身の mp3 は正当)',
+      tracks.fileIds.indexOf('plaza') < 0 && plazaOpenReqs.length === 0,
+      'mp3 在庫=' + J(tracks.fileIds) + ' / 闇市を開いて以降の mp3 要求=' + J(plazaOpenReqs) + ' / 全 mp3 要求=' + J(sv.bgmReqs));
+    console.log('\n── §1 闇市の開閉で切り替わる (経路 B = playing() で両層を畳む)');
+    check('(1a) pointerdown 直後は酒場 mp3 (tavern_room)', downState.afterDown === 'mp3:tavern_room', 'playing=' + downState.afterDown);
+    check('(1b) 闇市を開くと plaza (合成ダークアンビエント) へ切替', seq.afterOpen === 'synth:plaza' && seq.plazaOpen === true, 'playing=' + seq.afterOpen + ' open=' + seq.plazaOpen);
+    check('(1c) 闇市を閉じると酒場 mp3 (tavern_room) へ戻る', seq.afterClose === 'mp3:tavern_room', 'playing=' + seq.afterClose);
     console.log('\n── §2 撤退 ?plazabgm=0');
-    check('(2a) ?plazabgm=0 では闇市でも tavern のまま', seq2.afterOpen === 'tavern', 'name=' + seq2.afterOpen);
+    check('(2a) ?plazabgm=0 では闇市でも酒場 mp3 (tavern_room) のまま', seq2.afterOpen === 'mp3:tavern_room', 'playing=' + seq2.afterOpen);
     console.log('\n── §9 ページエラー');
     check('(9a) pageerror 0 件', errs.length === 0 && r2.errs.length === 0, [...errs, ...r2.errs].slice(0, 6).join(' | '));
     console.log('\n       [記録] plaza RMS = ' + (tracks.render.rmsDb) + ' dBFS');
