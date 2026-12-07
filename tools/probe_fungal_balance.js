@@ -127,13 +127,19 @@ const TICK = () => {
     await page.goto('http://localhost:' + PORT + TAVURL, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.waitForFunction("typeof scenarios !== 'undefined' && typeof departToScenario === 'function' && typeof regeneratePartyMembers === 'function'", { timeout: 30000 });
     await sleep(200);
-    const kick = await page.evaluate(() => {
+    const kick = await page.evaluate((xp, cleared) => {
       try {
+        // ★[2026-12-07] 各回を同じ Lv から始める (xp の持ち越しを止める)。SEED は __dfFungalBalPurged の
+        //   ガードで初回しか purge しないため、クリアで貯まった localStorage.xp が次の回へ繰り越され Lv が上がっていた。
+        //   出発の直前に xp と cleared を既定値へ戻す (localStorage = index 着地が読む / inventory.xp = regenerate が読む)。
+        localStorage.setItem('dragonfighters.xp', String(xp));
+        localStorage.setItem('dragonfighters.cleared', JSON.stringify(cleared));
+        if (typeof inventory !== 'undefined' && inventory) inventory.xp = xp;
         const sc = scenarios.find(s => s.id === 'fungal-cave');
         prepScenario = sc; regeneratePartyMembers(); departToScenario();
         return { ok: true, lvl: (typeof getLevelFromXP === 'function' ? getLevelFromXP(inventory.xp) : null), party: (selection.partyMembers || []).length + 1 };
       } catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
-    });
+    }, XP, CLEARED);
     if (!kick.ok) console.log('  [' + attempt + '/' + TRIES + '] kick 失敗: ' + kick.err);
     if (reportedLvl == null && kick.lvl != null) reportedLvl = kick.lvl;
     try { await page.waitForFunction("typeof mapData !== 'undefined' && typeof heroAI === 'function'", { timeout: 60000 }); }
