@@ -31,7 +31,7 @@
 
 - **舞台**: 発光キノコの生える地底の洞。屋内(霧あり)・**2 ノード**。
   - n0「光る菌糸の回廊」: グリック 3 + 中ボスのシャンブリング・マウンド。胞子の罠。
-  - n1「鍾乳洞の地底湖」: グリック 2 + ローパー(ボス・鍾乳石に化けている)。
+  - n1「鍾乳洞の地底湖」: グリック 1([34,14]) + ローパー(ボス・鍾乳石に化けている)。⭐ 当初グリック 2 だったが強さの直し(依頼者決定 2026-12-08・§12-3)で 1 へ。
 - **依頼主**: 港町フランの薬師(光苔の薬の材料を採りに行った採集人が戻らない)。名前・台詞は §4-STEP1 で決める。
 - **報酬 / clearXp / clearGold**: 同じ帯(frost-hold Lv8・crater-shrine Lv7)の間に収める。数値は §2-3 の実測値から決める。
 - **撤退**: `?fungal=0`。
@@ -213,7 +213,7 @@
 ### STEP3 — buildFungalCaveRun(index.html)
 
 - `buildScenarioRun` の振り分けに `if (scenId==="fungal-cave") return buildFungalCaveRun();`(:45041 の隣。⚠ 縦揃えし直さない)。
-- `buildFungalCaveRun()`(`buildCraterShrineRun` :46719 を写す):2 ノード・`p6Node` 直呼び。n0 = 光る菌糸の回廊(グリック 3 + マウンド)。n1 = 鍾乳洞の地底湖(グリック 2 + ローパー・boss)。⚠ 入場に最も近い群れも全員 melee(入場即交戦しない = A2 が先に開く)。⚠ 敵タイルは MASK で全部 `.`。出口 hint は `always:true`(n1 が boss ノードで知覚ゲートに負けて汎用文に落ちるのを避ける = crater/misty/sea-wreck と同型)。
+- `buildFungalCaveRun()`(`buildCraterShrineRun` :46719 を写す):2 ノード・`p6Node` 直呼び。n0 = 光る菌糸の回廊(グリック 3 + マウンド)。n1 = 鍾乳洞の地底湖(グリック 1([34,14]) + ローパー・boss。⭐ 強さの直しで 2→1・§12-3)。⚠ 入場に最も近い群れも全員 melee(入場即交戦しない = A2 が先に開く)。⚠ 敵タイルは MASK で全部 `.`。出口 hint は `always:true`(n1 が boss ノードで知覚ゲートに負けて汎用文に落ちるのを避ける = crater/misty/sea-wreck と同型)。
 - 罠A の先制:n1 入場で `fungalForewarned` が真なら `applySurpriseStun(<n1 のグリックの idx>)`(§2-2 罠A)。
 - **擬態演出の配線(§2-2 罠B)**:セットアップ末尾(`spawnCages` / `initGuardians` / `initCaelum` を呼ぶ並び・:42209 付近)に `initFungalReveal()` を**別関数として**足す(roper を `inactive:true` + 擬態ビジュアル・`FUNGAL_REVEAL_ON` でゲート)。接近 tick は `setInterval(tryRevealRoper, 400)`(`tryAwakenGuardian` の :29680 と同じ寿命・⛔ 砦の関数は呼ばない)。reveal 時に `fungalForewarned` で語りを出し分ける。⛔ `initGuardians` / `tryAwakenGuardian` 本体は 1 バイトも触らない。
 
@@ -422,7 +422,7 @@ py tools/add_changelog.py "<b>新しい行き先「地底の菌糸洞」</b> —
   - 塞ぐ(`#`)= **上部の地底湖(水面)= col 1-14 × row 0-4**(歩けない)+ 岸のキノコ / 上辺右の石筍(col 16-18 の row 1-2・col 21-22 の row 1)/ 下半分 rows 9-15 の石筍クラスタ(col 1-2・4-6・8-11・13-15・17-19・21-23 の各所)+ 散在キノコ。
   - 開き(床)= **中央 rows 6-8 の横断路(full width)** + 上辺右の床(col 15-23 の row 2-5)+ 下半分の床ポケット(石筍の間)。
   - **row 7 = 全マス床で確認済**(col 1-23・緑枠で目視)。
-  - **ボス(ローパー)の空き床** = 下半分〜中央の床ポケット(例 local (16,10) 付近・石筍に囲まれて「鍾乳石に化ける」のに合う)= `.`。手下グリック 2 はその近くの床ポケット。⚠ 正確な slot 座標 + MASK 文字列は項目2 の buildFungalCaveRun で確定(敵タイルは全部 `.`)。
+  - **ボス(ローパー)の空き床** = 下半分〜中央の床ポケット(例 local (16,10) 付近・石筍に囲まれて「鍾乳石に化ける」のに合う)= `.`。手下グリック 1([34,14]・強さの直しで 2→1・§12-3)はその近くの床ポケット。⚠ 正確な slot 座標 + MASK 文字列は項目2 の buildFungalCaveRun で確定(敵タイルは全部 `.`)。
 
 #### (c) スプライト 3 体 — 取り込み + 検査
 
@@ -535,10 +535,23 @@ py tools/add_changelog.py "<b>新しい行き先「地底の菌糸洞」</b> —
 
 | 検証 | 結果 |
 |---|---|
-| verify_fungal_cave(新規・詰み直し後) | **43/43 PASS** × 3 回 |
+| verify_fungal_cave(新規・詰み直し後) | **43/43 PASS** × 3 回 → n1 手下 2→1 後は **44/44 PASS** × 3 回(新チェック (2d-n1minion) を追加・§12-3(d)) |
 | verify_lore_check(菌糸洞 3 体を SRD 一覧へ追加・`7906c70`) | **26/26 PASS**(本窓前段で実測) |
-| smoke_fungal_cave(回帰) | §12-3(d) に記録 |
-| smoke_crater_shrine(回帰) | §12-3(d) に記録 |
+| smoke_fungal_cave(回帰) | **21/21 PASS** |
+| smoke_crater_shrine(回帰) | **17/17 PASS** |
+
+#### (d) 強さの直し(依頼者決定 2026-12-08: n1 の手下を 2→1)
+
+- **詰み直し(c3b5928)後の再実測(N=10・Lv8・4 人)**:クリア **1** / 敗北 **9** / 時間切れ **0**。
+  敗北はすべて n1 の擬態バレ後 = 詰みは消えたが、**擬態バレ後の n1 が重すぎる**(ローパー + グリック 2 が一気に来る)。
+- **依頼者の決定(2026-12-08)**:**最後の戦い(n1 鍾乳洞の地底湖)の手下を減らす。ローパーの数値と n0 は変えない。**
+- **直し(本回実装・`index.html` buildFungalCaveRun)**:n1 の `slots` を **グリック 2 → 1**(残すのは入場から遠い `[34, 14]`・`[32, 12]` を外した)。
+  ローパーの def(HP/AC/atk/ropeDC)と n0 の顔ぶれ(グリック 3 + マウンド)は 1 ビットも変えない。近くのコメントも 1 体へ直した。
+  - ⭐ 1 体でも成り立つことをコードで確認(`verify_fungal_cave` (2d-n1minion)):入場 (18,13) から最も近い**生きた**敵(グリック [34,14])は
+    **16.03 タイル ≥ 13**(ボスは inactive で交戦しない)= 入場即交戦しない。先制(`tryFungalForewarnSurprise`・(3b-surprise))と
+    手下全滅の自己バレ(`tryRevealRoper` の minionsCleared・(3c-cleared)/(3c-minionblock))は 1 体でも成立(受入が緑)。
+  - 更新情報:既存の菌糸洞の行に「(最後の戦いの手応えを調整)」を 1 か所だけ足した(新しい行は足さない)。
+- ⚠ **直し後の N=10 の再測はブリッジ窓**(⛔ 本窓では強さ実測 probe_fungal_balance と `--negative` を流さない)。
 
 ### 12-4 残った宿題(項目4・実機・強さ再測)
 
