@@ -611,11 +611,16 @@ function installProbe() {
 
   try {
     /* ══ §0 装置 + §1 頭上札 (酒場) ═══════════════════════════════════════ */
-    const tv      = await openTavern(browser, '');
+    /* ★#121 (B3): 既定の酒場は相性ペアを必ず同席させる (= 同職ペアが 2 席に座る) ので
+       4 職が相異にならない (実測 ["rogue","rogue","cleric","elf"])。(0b) の装置は
+       (1a) の母集団に職の多様性を要求するものなので、?cast=0 で #117/#121 前の
+       「6 職から重複なしで 4 職」の座らせ方へ戻す (= 今の仕様の撤退スイッチで 4 職が揃う盤面を作る)。
+       ⭐ 頭上札の描画コードは cast に依らず同一なので §1 の札 assert はそのまま成り立つ。 */
+    const tv      = await openTavern(browser, '?cast=0');
     const S       = await tv.evaluate(readSeats);
-    const tvOff   = await openTavern(browser, '?patronlabel=0');
+    const tvOff   = await openTavern(browser, '?cast=0&patronlabel=0');
     const SOff    = await tvOff.evaluate(readSeats);
-    const tvNoTk  = await openTavern(browser, '?recruittalk=0');
+    const tvNoTk  = await openTavern(browser, '?cast=0&recruittalk=0');
     const SNoTk   = await tvNoTk.evaluate(readSeats);
 
     const seatKeys = S.seatKeys || [];
