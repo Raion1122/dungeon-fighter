@@ -55,7 +55,8 @@
  *   §4 (4a) 傾向を全部 arcane-eye にして apTryPreferred(魔法使いの仲間) ⇒ false・枠 1 のまま・executeSkillOn まで届かない (#78 K9)
  *      (4b) executeSkillOn(ally, "mage", "arcane-eye", -1) ⇒ false・枠 1 のまま
  *      (4c) 主人公 (魔法使い) の技の候補 (pickLeaderAction の choices) に arcane-eye が無い・対照 fireball は在る・outOfCombat === true
- *   §5 (5a) 開発モード: 棚に「巻物・アーケインアイ」=「購入 1G」・1G で買える (金貨 0・所持 1)・透明化も並ぶ・common は「購入 <価格>G」
+ *   §5 (5a) 開発モード: 棚に「巻物・アーケインアイ」=「購入 <rare 正価>G」・その額で買える (金貨 0 残・所持 1)・透明化も並ぶ・common は「購入 <価格>G」
+ *           ⚠ 2026-11-30 項目3 で開発陳列も 1G をやめ rarity 準拠の正価 (uncommon 240 / rare 640) にした。価格は SCROLL_RARITY_PRICE_TV から引く
  *      (5b) 開発モードでない: 並ばない・shopBuyScroll = noitem
  *      (5c) learnScroll ⇒ knownSpellsTV.mage に arcane-eye・引き出しの呪文一覧に「アーケインアイ」(主人公 Lv1 では [Lv7 必要])
  *      (5d) 枠に置くと傾向の「全般 / 雑魚 / ボス」の <option> (引き出し + 準備画面) に出ない (対照スリープは出る)・カードの「技」行には出る
@@ -171,6 +172,17 @@ const UNCOMMON_IDX = CAT_IDX.filter((c) => c.rarity === 'uncommon').map((c) => c
 const PRICE_M = PRISTINE[F_TAVERN].match(/const SCROLL_SHELF_PRICE = (\d+);/);
 if (!PRICE_M) vetFail('ソースに const SCROLL_SHELF_PRICE = <n>; が無い');
 const PRICE = parseInt(PRICE_M[1], 10);
+/* ★[テストプレイ修正 2026-11-30 項目3] 開発陳列の巻物は 1G をやめ rarity 準拠の正価 (common 80 / uncommon 240 / rare 640)。
+ *   価格は配信中のソース SCROLL_RARITY_PRICE_TV から引く (⛔ ページの答えから作らない)。 */
+const RARITY_PRICE_M = PRISTINE[F_TAVERN].match(/const SCROLL_RARITY_PRICE_TV = \{([^}]*)\};/);
+if (!RARITY_PRICE_M) vetFail('ソースに const SCROLL_RARITY_PRICE_TV = {...}; が無い');
+const rarityPriceOf = (rarity) => {
+  if (rarity === 'common') return PRICE;
+  const mm = RARITY_PRICE_M[1].match(new RegExp('\\b' + rarity + ':\\s*(\\d+)'));
+  return mm ? parseInt(mm[1], 10) : null;
+};
+const EYE_PRICE = rarityPriceOf(EYE_SCROLL.rarity);
+if (!EYE_PRICE) vetFail('(5a) ソースからアーケインアイ (' + EYE_SCROLL.rarity + ') の rarity 価格を引けない');
 const COMMON_TV = CAT_TV.filter((c) => c.rarity === 'common');
 
 /* (0d) 罠E の基準: 他ドライバのアンカー文字列と要求回数を、そのドライバのソースから引く (⛔ git は読まない)。
@@ -934,16 +946,16 @@ async function runSuite(browser, port, mutKey, label) {
     await bootTavern('', true);
     const tvAns = await tv.evaluate(() => ({ dev: DF_DEV_MAGIC_SHOP, spell: (MAGE_SKILLS_UI.find((s) => s.id === 'arcane-eye') || null), scroll: SCROLL_CATALOG_TV['scroll-arcane-eye'] || null }));
     {
-      await tv.evaluate(() => __equipTV.setGold(1));
+      await tv.evaluate((g) => __equipTV.setGold(g), EYE_PRICE);
       const rows = await shelfRows();
       const eye = rows.filter((x) => x.name === EYE_SCROLL.name);
       const inv = rows.filter((x) => x.name === INV_SCROLL_TV.name);
       const commons = COMMON_TV.map((c) => rows.filter((x) => x.name === c.name)[0] || null);
       const buy = await tv.evaluate((id) => { const r = __equipTV.shopBuyScroll(id); return { r, gold: __equipTV.gold(), stock: __equipTV.scrollStock()[id] || 0 }; }, EYE_SCROLL_ID);
-      const ok = tvAns.dev === true && eye.length === 1 && eye[0].btn === '購入 1G' && inv.length === 1
+      const ok = tvAns.dev === true && eye.length === 1 && eye[0].btn === '購入 ' + EYE_PRICE + 'G' && inv.length === 1
         && commons.every((x) => x && (x.btn === null || x.btn === '購入 ' + PRICE + 'G')) && commons.some((x) => x && x.btn === '購入 ' + PRICE + 'G')
-        && buy.r.ok === true && buy.r.price === 1 && buy.gold === 0 && buy.stock === 1;
-      R.check('(5a)', '開発モード: 棚に「' + EYE_SCROLL.name + '」=「購入 1G」・1G で買える (金貨 0・所持 1)・透明化も並ぶ・common は「購入 ' + PRICE + 'G」', ok,
+        && buy.r.ok === true && buy.r.price === EYE_PRICE && buy.gold === 0 && buy.stock === 1;
+      R.check('(5a)', '開発モード: 棚に「' + EYE_SCROLL.name + '」=「購入 ' + EYE_PRICE + 'G」(rare の正価)・' + EYE_PRICE + 'G で買える (金貨 ' + EYE_PRICE + '→0・所持 1)・透明化も並ぶ・common は「購入 ' + PRICE + 'G」', ok,
         { dev: tvAns.dev, rows, buy });
     }
     {
