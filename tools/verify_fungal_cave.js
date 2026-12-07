@@ -300,10 +300,27 @@ function mapCheckOK(outRel) {
         clearNar: g(() => (typeof currentScenario.clearNarration === 'string' && currentScenario.clearNarration.length > 20), false),
         cry: g(() => (Array.isArray(SPEECH_LINES['enemy.cry.grick']) && Array.isArray(SPEECH_LINES['enemy.cry.roper']) && Array.isArray(SPEECH_LINES['enemy.cry.shamblingMound'])), false),
         guardiansAwakened: g(() => guardiansAwakened, null),
+        // n1 の盤面 (手下の数・位置・入場から最も近い生きた敵の距離)。強さの直し (2026-12-08: グリック 2→1) の回帰ガード。
+        n1geo: (function () {
+          try {
+            const md = RUN.byId.n1 && RUN.byId.n1.mapDef;
+            const room = md && md.rooms && md.rooms[0];
+            if (!room) return null;
+            const slots = room.enemySlots || [];
+            const boss = room.bossSlot || null;
+            const start = md.start || { tx: 18, ty: 13 };
+            const grickSlots = slots.filter(s => s && s[2] === 'grick');
+            let nearest = Infinity;   // 入場から最も近い「生きた」敵 = 非ボス (ローパーは inactive で交戦しない)
+            for (const s of slots) { if (!s || s[2] === 'roper') continue; const d = Math.hypot(s[0] - start.tx, s[1] - start.ty); if (d < nearest) nearest = d; }
+            return { nSlots: slots.length, nGrick: grickSlots.length, grickAt: grickSlots.map(s => s[0] + ',' + s[1]).join(';'),
+                     boss: boss ? boss[2] : null, nearestActive: Math.round(nearest * 100) / 100 };
+          } catch (e) { return null; }
+        })(),
       };
     });
     check('(0b) index 着地 / 2 ノード / entry n0 / ボス roper / 敵 > 0', /\/index\.html/.test(String(landed)) && gE.scen === 'fungal-cave' && gE.nodeCount === 2 && gE.entry === 'n0' && gE.bossKind === 'roper' && gE.enemyN > 0, 'landed=' + landed + ' nodes=' + gE.nodeCount + ' boss=' + gE.bossKind + ' enemies=' + gE.enemyN);
     check('(0c) SCENARIO_TEX / SCENARIO_AMBIENT (C-2 青緑) が解決', gE.tex === true && gE.ambient === true, 'tex=' + gE.tex + ' ambient=' + gE.ambient);
+    check('(2d-n1minion) n1 の手下 = グリック 1 体 [34,14] / ボス roper / 入場から最も近い生きた敵 ≥ 13 タイル (入場即交戦しない)', !!gE.n1geo && gE.n1geo.nSlots === 1 && gE.n1geo.nGrick === 1 && gE.n1geo.grickAt === '34,14' && gE.n1geo.boss === 'roper' && gE.n1geo.nearestActive >= 13, JSON.stringify(gE.n1geo));
     check('(2c) 罠 trapCount 1 / n0 sporeBurst / n1 slimeSlip', gE.trapCount === 1 && gE.trapN0 === 'sporeBurst' && gE.trapN1 === 'slimeSlip', 'count=' + gE.trapCount + ' n0=' + gE.trapN0 + ' n1=' + gE.trapN1);
     check('(3-flags) roper=ropeDC のみ / mound=engulfDC+lightningAbsorb のみ / grick=どちらも持たない', !!gE.roper && !!gE.mound && !!gE.grick && gE.roper.rope && !gE.roper.engulf && gE.mound.engulf && gE.mound.absorb && !gE.mound.rope && !gE.grick.rope && !gE.grick.engulf && gE.grick.phys, 'roper=' + JSON.stringify(gE.roper) + ' mound=' + JSON.stringify(gE.mound) + ' grick=' + JSON.stringify(gE.grick));
     check('(3c-static) roper に startsDormant が無い (Sce4 機構不使用) / 砦の guardiansAwakened が false', gE.roper && gE.roper.dormant === false && gE.guardiansAwakened === false, 'dormant=' + (gE.roper && gE.roper.dormant) + ' guardiansAwakened=' + gE.guardiansAwakened);
