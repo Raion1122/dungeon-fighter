@@ -63,6 +63,17 @@ const PRISTINE = {
 };
 const INJECTED = [];
 
+/* ★[テストプレイ修正 2026-11-30 項目3] 開発陳列は 1G をやめ rarity 準拠の正価 (common 80 / uncommon 240 / rare 640)。
+ *   価格は配信中のソース SCROLL_RARITY_PRICE_TV から引く (⛔ ページの答えから作らない)。 */
+const _TAVSRC = PRISTINE['/tavern.html'];
+const _SHELF_PRICE_M = _TAVSRC.match(/const SCROLL_SHELF_PRICE = (\d+);/);
+const _RARITY_PRICE_M = _TAVSRC.match(/const SCROLL_RARITY_PRICE_TV = \{([^}]*)\};/);
+const _SC_RARITY_M = _TAVSRC.match(/"scroll-counterspell":\s*\{[^}]*rarity:\s*"([a-z]+)"/);
+if (!_SHELF_PRICE_M || !_RARITY_PRICE_M || !_SC_RARITY_M) { console.error('[driver] ⛔ (5c) ソースから巻物の rarity 価格を引けない'); process.exit(3); }
+const _rarityPriceOf = (r) => r === 'common' ? parseInt(_SHELF_PRICE_M[1], 10) : parseInt((_RARITY_PRICE_M[1].match(new RegExp('\\b' + r + ':\\s*(\\d+)')) || [])[1], 10);
+const SC_PRICE = _rarityPriceOf(_SC_RARITY_M[1]);   // counterspell = uncommon → 240
+const SC_BTN = '購入 ' + SC_PRICE + 'G';
+
 /* edits = [[anchor, patch], ...]。⚠ アンカーも置換も 1 行に収める (改行を作らない = 行末に依存しない) */
 function mutate(file, label, edits) {
   const tag = label.split(' ')[0];
@@ -930,8 +941,8 @@ function countHpWrites(src) {
     const tvOff = await openTavern(browser, '?dev=1&counterspell=0');
     const sOff = await shelfRows(tvOff); await tvOff.close();
     const NAME = '巻物・カウンタースペル';
-    check('(5c) tavern.html?counterspell=0 → 開発用の棚に巻物が無い (他の開発用の巻物は在る)。素の開発モードでは「購入 1G」で並ぶ',
-      sOn.dev === true && sOn.on === true && sOn.ids.includes(SC) && sOn.rows.some((r) => r.name === NAME && r.btn === '購入 1G')
+    check('(5c) tavern.html?counterspell=0 → 開発用の棚に巻物が無い (他の開発用の巻物は在る)。素の開発モードでは「' + SC_BTN + '」(uncommon の正価) で並ぶ',
+      sOn.dev === true && sOn.on === true && sOn.ids.includes(SC) && sOn.rows.some((r) => r.name === NAME && r.btn === SC_BTN)
       && sOff.dev === true && sOff.on === false && !sOff.ids.includes(SC) && !sOff.rows.some((r) => r.name === NAME) && sOff.ids.includes('scroll-invisibility'),
       { on: { ids: sOn.ids, rows: sOn.rows.filter((r) => r.name === NAME) }, off: { ids: sOff.ids, rows: sOff.rows.filter((r) => r.name === NAME) } });
 
