@@ -20,7 +20,10 @@
  *   ・修正前 (HEAD の index.html を --index で配ると再現できる): 戦闘中は誰も評価しないので
  *     latched は false のまま = **RED**
  *   ・修正後: runEncounter の手番ループが latchBossApproachIfReached() を回すので
- *     latched=true / GameAudio.playBgm に boss が渡る = **GREEN** (#88 で mp3 の mine_boss から合成 boss へ言い直し)
+ *     latched=true / GameAudio.playBgm にシナリオのボス曲が渡る = **GREEN**
+ *     ★[2026-12-07] #88 で mp3 の mine_boss→合成 boss へ言い直したが、cee74c8 で mp3 層を復旧したので
+ *     廃坑のボス曲は再び mp3 の mine_boss。期待値は literal を写経せず、ゲームの選曲
+ *     (latch 呼び口と同じ currentBgmId() || sceneBgmTrack("boss") = SCENARIO_BOSS_BGM 由来) から導く。
  *
  * 使い方:
  *   node tools/probe_boss_latch.js                       (作業ツリーの index.html)
@@ -194,6 +197,19 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       }, 50);
     });
 
+    /* ★[2026-12-07] このシナリオのボス曲をゲームの配信データから導く (⛔ 'mine_boss' を写経しない)。
+     *   currentBgmId() のボス部屋分岐と同じ = (MINE_BGM_OFF ? null : SCENARIO_BOSS_BGM[scenarioId]) を先に、
+     *   無ければ latch 呼び口の外側フォールバック sceneBgmTrack("boss") へ落ちる。#88 当時は 'boss' / cee74c8 後は 'mine_boss'。 */
+    const bossSong = await page.evaluate(() => {
+      try {
+        const scen = (typeof scenarioId !== 'undefined') ? scenarioId : null;
+        const off = (typeof MINE_BGM_OFF !== 'undefined') ? MINE_BGM_OFF : false;
+        const byScen = (!off && typeof SCENARIO_BOSS_BGM !== 'undefined' && scen) ? SCENARIO_BOSS_BGM[scen] : null;
+        return byScen || (typeof sceneBgmTrack === 'function' ? sceneBgmTrack('boss') : 'boss');
+      } catch (e) { return 'boss'; }
+    });
+    console.log('[prb]   このシナリオのボス曲 (配信データ由来) = ' + bossSong);
+
     // ── 帯の外で戦闘が始まるのを待つ ──
     console.log('[prb] 2 帯の外で戦闘が始まるのを待つ (パーティが自分から交戦する)');
     let pre = null;
@@ -222,8 +238,8 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     if (!pre) { hardFail = '「帯の外で戦闘中」の状態を 90 秒作れなかった'; throw new Error(hardFail); }
     console.log('[prb]   戦闘開始 ' + JSON.stringify(pre));
     check('(a) 装置: 帯の外で戦闘が始まっており、まだラッチもボス曲も立っていない',
-      pre.enc && !pre.reached && !pre.latched && pre.bigRoom && pre.bgm !== 'boss',
-      JSON.stringify(pre));
+      pre.enc && !pre.reached && !pre.latched && pre.bigRoom && pre.bgm !== bossSong,
+      JSON.stringify(pre) + ' (ボス曲=' + bossSong + ')');
 
     // ── 戦闘中のまま帯の中へ押し込む ──
     console.log('[prb] 3 **戦闘中のまま** パーティを玉座の隣 (帯の中) へ動かす');
@@ -318,9 +334,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
      *     勝利の bgm("rest") が標本の間に全部済み、flip には rest が写る (2026-10-12 実測・素 1/3)。
      *   latchEv = 押し込んだ戦闘の中で、ラッチが立った状態で最初に呼ばれた playBgm。 */
     const latchEv = (post.bgmEv || []).find((e) => e.latched && e.startedAt === moved.startedAt) || null;
-    check('(d) ★★★そのとき実際に鳴らす曲がボス曲になる (bgm.id / playBgm の 2 経路)',
-      !!(sameEnc && latchEv && latchEv.seamBgm === 'boss' && latchEv.n === 'boss'),
-      (latchEv ? ('ラッチ時の playBgm=' + latchEv.n + ' seamBgm=' + latchEv.seamBgm) : 'ラッチ後の playBgm 無し') +
+    check('(d) ★★★そのとき実際に鳴らす曲がシナリオのボス曲 (' + bossSong + ') になる (bgm.id / playBgm の 2 経路)',
+      !!(sameEnc && latchEv && latchEv.seamBgm === bossSong && latchEv.n === bossSong),
+      (latchEv ? ('ラッチ時の playBgm=' + latchEv.n + ' seamBgm=' + latchEv.seamBgm + ' 期待ボス曲=' + bossSong) : 'ラッチ後の playBgm 無し') +
       (post.flip ? (' / 標本 seamBgm=' + post.flip.seamBgm + ' played=' + post.flip.played) : ' / ラッチが立たない') +
       ' log=' + JSON.stringify(post.log));
     check('(e) 戦闘中はボス到達ナレを出さない (narrate は heroAI 側のまま)',
