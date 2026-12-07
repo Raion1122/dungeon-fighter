@@ -817,9 +817,26 @@ async function captiveDom(page) {
    *   **「廃坑の間取りとイベントが他のシナリオへ漏れないこと」**。P6 後もそのまま
    *   意味を持つ形へ書き直す:
    *     (9a-*) そのシナリオは**自分の**グラフで立つ (ノードの mapDef.id が "<sid>/…")
-   *     (9b-*) 廃坑の EV-2/5/9 (NODE_EVENTS) が**1 件も載らない**
+   *     (9b-*) 廃坑の EV-2/5/9 (mine_watch / captive_servant / grix_parley) が**1 件も載らない**
    *     (9c-*) ★装置: ?graph=0 なら従来の 2 部屋へ戻る ← 旧 assert の中身をここへ保存
-   *   ⚠ assert は 1 つも消していない (5 ケース x 1 件 → 5 ケース x 3 件へ増やした)。 */
+   *   ⚠ assert は 1 つも消していない (5 ケース x 1 件 → 5 ケース x 3 件へ増やした)。
+   *
+   * ⚠ 基準取り直し (2026-12-07・全数走査後): (9b-orc-fort)(9b-undead-temple)(9b-dragon-lair)
+   *   が nodeEvents=1 で赤。真因 = e68b638 (2026-11-24「A2 技能判定イベントの拡充 — 砦(知識)/
+   *   神殿(運動)/竜の巣(知覚)の入口に判定を追加」) で、この 3 シナリオの入口へ A2 の技能判定
+   *   イベントが**1 つずつ正しく足された** (砦=a2_fort_lore / 神殿=a2_temple_gap /
+   *   竜の巣=a2_dragon_cache)。これは廃坑のイベントではない = 漏れていない。旧 assert は
+   *   「NODE_EVENTS.length === 0」という**件数**で漏れを測っていたが、A2 で件数が 0→1 になった。
+   *   この節の本来の意味は「**廃坑のイベント id が他所へ載らない**」なので、件数でなく id で測る形へ
+   *   取り直す: 廃坑の 3 キーが 1 つも含まれないこと + 載っている key がそのシナリオの想定どおり
+   *   (森/沼=無・砦/神殿/竜の巣=A2 の 1 つ) であること。想定外の key が現れたら赤になる
+   *   (A2 以外が勝手に載る退行も拾える)。⛔ 廃坑キーが混ざれば本体の漏れとして即赤。 */
+  const MINE_EVENT_KEYS = ['mine_watch', 'captive_servant', 'grix_parley'];
+  // 各シナリオの入口に載ってよい node-event の key (e68b638 の A2 判定。森/沼は従来どおり無し)。
+  const A2_EXPECT = {
+    'bandits-forest': [], 'lizard-swamp': [],
+    'orc-fort': ['a2_fort_lore'], 'undead-temple': ['a2_temple_gap'], 'dragon-lair': ['a2_dragon_cache'],
+  };
   mark('内蔵グラフが他所へ漏れていない (各シナリオは自分のグラフで立つ)');
   for (const sid of ['bandits-forest', 'lizard-swamp', 'orc-fort', 'undead-temple', 'dragon-lair']) {
     const p = await bootPage(browser, PORT, '?diag=1&intel=0', errs, { scen: sid });
@@ -827,14 +844,21 @@ async function captiveDom(page) {
       const g = window.__graphRun.graph();
       return { active: window.__graphRun.active(), scen: scenarioId, rooms: ROOMS.length,
                ids: g ? g.nodes.map(n => (n.mapDef && n.mapDef.id) || '?') : [],
-               nodeEvents: NODE_EVENTS.length };
+               nodeEvents: NODE_EVENTS.length,
+               eventKeys: NODE_EVENTS.map(e => (e && e.key) || '?') };
     });
     check('(9a-' + sid + ') 自分の内蔵グラフで立つ (ノードの mapDef.id が "' + sid + '/…")',
       r.active === true && r.scen === sid && r.ids.length > 0 &&
       r.ids.every(x => x.indexOf(sid + '/') === 0),
       'active=' + r.active + ' scen=' + r.scen + ' ids=' + r.ids.slice(0, 3).join(',') + '…');
-    check('(9b-' + sid + ') ★廃坑の EV-2/5/9 が載らない (NODE_EVENTS=0)',
-      r.nodeEvents === 0, 'nodeEvents=' + r.nodeEvents);
+    const mineLeak = r.eventKeys.filter(k => MINE_EVENT_KEYS.indexOf(k) >= 0);
+    const want = A2_EXPECT[sid] || [];
+    const keysOk = r.eventKeys.length === want.length &&
+      want.every(k => r.eventKeys.indexOf(k) >= 0);
+    check('(9b-' + sid + ') ★廃坑の EV-2/5/9 (mine_watch/captive_servant/grix_parley) が載らない',
+      mineLeak.length === 0 && keysOk,
+      'eventKeys=[' + r.eventKeys.join(',') + '] 廃坑漏れ=[' + mineLeak.join(',') +
+      '] 想定=[' + want.join(',') + ']');
     await p.close();
 
     const p0 = await bootPage(browser, PORT, '?diag=1&intel=0&graph=0', errs, { scen: sid });
