@@ -88,6 +88,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SC_ID = 'bandits-forest';     // recommendedLevel 4 = tier1。⛔ 帯そのものは測らない (依頼書 §8 ⛔)
 const HERO_XP = 21000;              // 盤面の仕込み。主人公 Lv はページの getLevelFromXP で読む (⛔ 7 を写経しない)
+/* ★[2026-12-07 取り直し 5] §2 の「判定 Lv で呪文が封じられる」盤面だけ主人公 Lv4 (xp 6000) にする。
+ *   938d72e で仲間 Lv が主人公 Lv ±2 連動になり (clampCompanionLevel = [max(1,h-2), min(10,h+2)])、
+ *   主人公 Lv7 では clamp 下限 = h-2 = 5。仲間に Lv2 を仕込んでも実効 Lv5 へ底上げされ、
+ *   levelReq 3 の呪文 (LB) が一度も封じられない = 「+ が無効になる (locked)」盤面が作れない。
+ *   主人公 Lv4 なら clamp 下限 = max(1, 4-2) = 2 ⇒ 実効 Lv2 < levelReq 3 で封じられる。
+ *   ⚠ 表示 (§1)・名前 (§3)・恒等 (§4)・寸法 (4b) の盤面は従来どおり Lv7 のまま
+ *     ((4a)③ は A0 の判定 Lv が max 呪文 levelReq 7 以上でないと「(α) なしの空バッジ集合」と合わない)。 */
+const HERO_XP_LO = 6000;            // Lv4 (XP_THRESHOLDS[3])。clamp 下限 = max(1, 4-2) = 2 = 実効 Lv < LB の levelReq 3
 const DIMS_XP = 45000;              // (4b) の最悪の見出し用 (Lv が 2 桁)
 const ARM = {
   A1: '?drawerlv=0&namejob=0',
@@ -754,9 +762,12 @@ const UNITS = {
     ctx.D.P0 = Object.assign({ party, play, cards, selAtMatch, drawers, mageUi, clericTruth, names, setupA, genA, dep }, D);
   },
 
-  /* P2 — §2 判定 Lv (A2)。名簿の魔法使い / 僧侶 / エルフ いずれも Lv2。 */
+  /* P2 — §2 判定 Lv (A2)。名簿の魔法使い / 僧侶 / エルフ いずれも Lv2。
+   *   ★ 主人公 Lv4 (HERO_XP_LO): 仲間 Lv2 の clamp 後の実効 Lv = clampCompanionLevel(2,4) = 2 < LB の levelReq 3
+   *     ⇒ 封じられる (locked) 盤面になる。Lv7 だと clamp 下限 5 で封じられない (取り直し 5 の根因 = 938d72e)。
+   *     A0 の対照 (P0) は Lv7 のまま = 判定が主人公 Lv7 ≥ 3 で封じられない (欠陥の再現) ことを見る。 */
   async P2(ctx) {
-    const p = await openTavern(ctx, 'P2', baseLs(ctx, HERO_XP), ARM.A2);
+    const p = await openTavern(ctx, 'P2', baseLs(ctx, HERO_XP_LO), ARM.A2);
     const party = [HERO('warrior'), ROSTER('mage', 'ロルフ', 2, 9001), ROSTER('cleric', 'リタ', 2, 9002), ROSTER('elf', 'エル', 2, 9003)];
     const play = await playForced(ctx, p, party, { psm: PSM });
     const D = await clericElfMageProbe(ctx, p);
@@ -793,13 +804,16 @@ const UNITS = {
     ctx.D.P2d = out;
   },
 
-  /* P2f — 同職の判定 (A2: 主人公の魔法使い + 仲間 Lv2) と注記の逐語 (N: 2 人 / 3 人・A1: 撤退の文面)。 */
+  /* P2f — 同職の判定 (A2: 主人公の魔法使い + 仲間 Lv2) と注記の逐語 (N: 2 人 / 3 人・A1: 撤退の文面)。
+   *   ★ 主人公 Lv4 (HERO_XP_LO): 魔法使いの最も低い実効 Lv = clampCompanionLevel(2,4) = 2 < LB の levelReq 3
+   *     ⇒ 同職全員 (主人公も) の LB が封じられ、注記が「判定は低い方の Lv2」になる。Lv7 だと clamp で底上げされ
+   *     lowest = 5 ≥ 3 で封じられず注記も「Lv5」になって逐語が合わない (取り直し 5 の根因 = 938d72e)。 */
   async P2f(ctx) {
     const two = [HERO('mage'), ROSTER('mage', 'ロルフ', 2, 9001), ROSTER('warrior', 'ガイ', 2, 9201), ROSTER('cleric', 'リタ', 2, 9002)];
     const three = [HERO('mage'), ROSTER('mage', 'ロルフ', 2, 9001), ROSTER('mage', 'ミラ', 4, 9004), ROSTER('warrior', 'ガイ', 2, 9201)];
     const out = {};
     for (const [k, qs, party] of [['A2', ARM.A2, two], ['N2', ARM.N, two], ['N3', ARM.N, three], ['A1', ARM.A1, two]]) {
-      const p = await openTavern(ctx, 'P2f_' + k, baseLs(ctx, HERO_XP), qs);
+      const p = await openTavern(ctx, 'P2f_' + k, baseLs(ctx, HERO_XP_LO), qs);
       const play = await playForced(ctx, p, party, { psm: PSM });
       const idxs = await p.evaluate(() => pmOrdered.map((m, i) => (m.classKey === 'mage' ? i : -1)).filter((i) => i >= 0));
       const drawers = [];
@@ -840,11 +854,17 @@ const UNITS = {
     ctx.D.P2i = { party, play, cards, truth };
   },
 
-  /* P2j — 保存済みの僧侶の傾向が消えない (A2)。M = マッチング → 僧侶の引き出し / H = 本番の openPrep (主人公が僧侶 + 名簿の僧侶 Lv2)。 */
+  /* P2j — 保存済みの僧侶の傾向が消えない (A2)。M = マッチング → 僧侶の引き出し / H = 本番の openPrep (主人公が僧侶 + 名簿の僧侶 Lv2)。
+   *   ★ 主人公 Lv4 (HERO_XP_LO): 名簿の僧侶 Lv2 の clamp 後の実効 Lv = clampCompanionLevel(2,4) = 2。hold-person は
+   *     CLERIC_SLOTS_TABLE で Lv3 解禁 ⇒ 実効 Lv2 の自動配分には無い = 「絞れば消える」盤面。
+   *     ⚠ これは負のコントロール apclamp (傾向段を lowestLevelOfClass に絞る) が (2j) を赤にするのに必須。
+   *       Lv7 だと clamp で底上げされ lowest = 5 ≥ 3 ⇒ getClericSlotsTV(5) に hold-person が在り、絞っても消えず
+   *       apclamp が空振りした (938d72e の副作用)。素の判定 (apEquippedIdsFor の auto = 主人公 Lv) は Lv4 でも
+   *       hold-person を含む (table[4]=1 > 0) ので (2j) 素は従来どおり緑。 */
   async P2j(ctx) {
     const AP = J({ cleric: { general: 'hold-person', mob: null, boss: 'hold-person', travel: null } });
     const out = {};
-    { const p = await openTavern(ctx, 'P2j_M', baseLs(ctx, HERO_XP, { 'dragonfighters.actionPriority': AP }), ARM.A2);
+    { const p = await openTavern(ctx, 'P2j_M', baseLs(ctx, HERO_XP_LO, { 'dragonfighters.actionPriority': AP }), ARM.A2);
       const t0 = await p.evaluate(READ_AP);
       const party = [HERO('warrior'), ROSTER('cleric', 'リタ', 2, 9101), ROSTER('mage', 'ロルフ', 3, 9001), ROSTER('elf', 'エル', 2, 9102)];
       const play = await playForced(ctx, p, party, { psm: PSM });
@@ -859,7 +879,7 @@ const UNITS = {
       await closePage(ctx, p);
       out.M = { play, t0, t1, t2, t3, apVals: dr.apVals, holdAt }; }
     { const RC = [Object.assign({ zone: 'mid' }, ROSTER('cleric', 'リタ', 2, 9101))];
-      const p = await openTavern(ctx, 'P2j_H', baseLs(ctx, HERO_XP, { 'dragonfighters.actionPriority': AP,
+      const p = await openTavern(ctx, 'P2j_H', baseLs(ctx, HERO_XP_LO, { 'dragonfighters.actionPriority': AP,
         'dragonfighters.partyComposition': J(['cleric']), 'dragonfighters.recruitCandidates': J(RC) }), ARM.A2);
       const t0 = await p.evaluate(READ_AP);
       const reached = await driveOpenPrep(p, SC_ID);
@@ -1030,7 +1050,9 @@ async function clericElfMageProbe(ctx, p) {
   out.cap = await p.evaluate(() => {
     const m = pmOrdered.find((x) => x.classKey === 'mage');
     const heroLv = getLevelFromXP(inventory.xp);
-    const npcLv = (typeof m.level === 'number') ? Math.min(m.level, heroLv) : null;
+    /* ★[取り直し 5] 仲間の実効 Lv は 938d72e の ±2 連動 clamp で求める = ページの levelOfMember(m)
+       (= clampCompanionLevel(m.level, 主人公 Lv))。⛔ 旧 Math.min(level, hero) は下限連動を写せていなかった。 */
+    const npcLv = (typeof m.level === 'number') ? levelOfMember(m) : null;
     const capLow = getMaxSpellSlotsForClassTV('mage', npcLv), capHero = getMaxSpellSlotsForClassTV('mage', heroLv);
     const psm = ['sleep']; while (psm.length < capLow) psm.push('magic-missile');
     selection.partySkills.mage = psm;
@@ -1049,7 +1071,10 @@ const CLERIC_TRUTH = () => {
   const viaFn = (lv) => { const a = getClericSlotsTV(lv); return slot.skillPool.filter((sk) => (a[sk.id] || 0) > 0 && isSpellKnownTV('cleric', sk.id)).map((sk) => sk.name).join('・'); };
   const viaTbl = (lv) => slot.skillPool.filter((sk) => ((CLERIC_SLOTS_TABLE[sk.id] || [])[Math.max(0, Math.min(10, lv))] || 0) > 0 && isSpellKnownTV('cleric', sk.id) && off.indexOf(sk.id) < 0).map((sk) => sk.name).join('・');
   return { heroLv, per: pmOrdered.map((m, i) => {
-    const lv = m.isHero ? heroLv : (typeof m.level === 'number' ? Math.min(m.level, heroLv) : null);
+    /* ★[取り直し 5] 本人の Lv は 938d72e の ±2 連動 clamp を通す = ページの levelOfMember
+       (主人公=主人公 Lv / NPC=clampCompanionLevel(level, 主人公 Lv))。カードの ownLv もこの関数を使うので一致する。
+       ⛔ 旧 Math.min(level, hero) は下限連動を写せず、Lv7 で保存 Lv2 の僧侶が実効 Lv5 になる所を Lv2 と誤読していた。 */
+    const lv = (m.isHero || (typeof m.level === 'number' && m.level > 0)) ? levelOfMember(m) : null;
     return { i, cls: m.classKey, hero: !!m.isHero, lv, fn: (m.classKey === 'cleric' && lv) ? viaFn(lv) : null, tbl: (m.classKey === 'cleric' && lv) ? viaTbl(lv) : null, heroFn: viaFn(heroLv) };
   }) };
 };
@@ -1091,6 +1116,18 @@ const sortJ = (a) => J((a || []).slice().sort());
 const rowOf = (dr, id) => ((dr && dr.rows) || []).find((r) => r.id === id) || null;
 const badged = (dr) => ((dr && dr.rows) || []).filter((r) => r.badge).map((r) => r.id).sort();
 const rowBrief = (r) => r ? (r.id + (r.badge ? ' ' + r.badge : '') + (r.full ? ' .full' : '') + (r.plusDisabled ? ' +無効' : ' +有効')) : '(行なし)';
+/* ★[2026-12-07 取り直し 5] 仲間の実効 Lv の期待値を 938d72e の ±2 連動から **導く** (⛔ 期待 Lv を数値で焼き込まない)。
+ *   配信コード tavern.html clampCompanionLevel と同じ式: [max(1, h-2), min(10, h+2)] に収める。
+ *   level が数値でない / 0 以下は主人公 Lv へフォールバック (levelOfMember と同じ)。
+ *   旧ドライバは Math.min(level, hero) で頭打ちだけしていた (下限連動なし) ため、保存 Lv < hero-2 や > hero で
+ *   ページの表示 (clamp) と食い違った = 取り直し 5 の 9 件の赤の原因 (本体の不具合ではない)。 */
+const clampLv = (level, heroLevel) => {
+  const h = Math.max(1, Math.min(10, (heroLevel | 0) || 1));
+  const lo = Math.max(1, h - 2), hi = Math.min(10, h + 2);
+  const lv = Math.floor(Number(level));
+  const base = (isFinite(lv) && lv > 0) ? lv : h;
+  return Math.max(lo, Math.min(hi, base));
+};
 
 function judge(ctx, R, isPlain) {
   const D = ctx.D, M = D.meta;
@@ -1142,7 +1179,7 @@ function judge(ctx, R, isPlain) {
       'マッチング ' + ctx.plays.length + ' 回 / 崩れ ' + J(pl.slice(0, 2)) + ' / 声掛け番兵が残った ' + J(dl)); }
 
   /* ── §1 表示 (A1 / 撤退側は A0) ─────────────────────────────────────────────── */
-  const expLv = (m, rolled) => m.isHero ? heroLv : (typeof m.level === 'number' ? Math.min(m.level, heroLv) : rolled);
+  const expLv = (m, rolled) => m.isHero ? heroLv : (typeof m.level === 'number' ? clampLv(m.level, heroLv) : rolled);
   const who = (m) => m.isHero ? 'あなた' : m.name;
   if (ran('P1') && ran('P0') && ran('meta')) {
     const P1 = D.P1 || { party: [] }, P0 = D.P0 || { party: [] };
@@ -1180,8 +1217,10 @@ function judge(ctx, R, isPlain) {
     const full = (G.A1full || {}).dlg || { seats: [] }, empty = (G.A1empty || {}).dlg || { seats: [] }, off = (G.A0full || {}).dlg || { seats: [] };
     const cl = (G.A1full || {}).clamp || {};
     const rosterSeat = (s) => typeof s.mercId === 'number' && typeof s.level === 'number';
-    const okFull = full.seats.length === 4 && full.seats.every((s) => rosterSeat(s) && s.role === s.label + ' Lv' + Math.min(s.level, heroLv) + ' — ' + s.trait && s.lom === Math.min(s.level, heroLv));
-    const okClamp = !cl.notFound && cl.level > heroLv && cl.role === cl.label + ' Lv' + heroLv + ' — ' + cl.trait && cl.lom === heroLv;
+    /* ★[取り直し 5] 名簿の顔の表示 Lv は 938d72e の ±2 連動 clamp (clampLv)。保存 Lv が主人公 Lv を超える顔は
+       min(10, h+2) まで頭打ち (= 旧「主人公 Lv ちょうど」ではない)、下回る顔は max(1, h-2) まで底上げ。 */
+    const okFull = full.seats.length === 4 && full.seats.every((s) => rosterSeat(s) && s.role === s.label + ' Lv' + clampLv(s.level, heroLv) + ' — ' + s.trait && s.lom === clampLv(s.level, heroLv));
+    const okClamp = !cl.notFound && cl.level > heroLv && cl.role === cl.label + ' Lv' + clampLv(cl.level, heroLv) + ' — ' + cl.trait && cl.lom === clampLv(cl.level, heroLv);
     const okEmpty = empty.seats.length === 4 && empty.seats.every((s) => s.level === null && s.mercId === null && s.role === s.label + ' — ' + s.trait && !/Lv\d/.test(s.role));
     const okOff = off.seats.length === 4 && off.seats.every((s) => rosterSeat(s) && s.role === s.label + ' — ' + s.trait);
     R.check('(1c)', '★ 声掛けダイアログ #recruitRole: 名簿の顔 (mercId + 数値の level) =「職名 LvN — 性格」(N = 保存 Lv を主人公 Lv で clamp = levelOfMember の 2 経路・'
@@ -1205,8 +1244,9 @@ function judge(ctx, R, isPlain) {
     const lbUi = (P2.mageUi || []).find((s) => s.id === 'lightning-bolt') || {};
     const on = rowOf(P2.mage, 'lightning-bolt'), off = rowOf(P0.mage, 'lightning-bolt');
     const npcLv = P2.cap ? P2.cap.npcLv : null;
-    R.check('(2a)', '★★ 主人公 Lv' + heroLv + ' × 名簿の魔法使い Lv' + npcLv + ': LB の行に [Lv' + body + ' 必要] + .full (' + body + ' = 本体 index.html の levelReq をファイルから・酒場の表も同値)。'
-      + ' A0 (?drawerlv=0 を含む) では出ない = 依頼書 §2-2 の欠陥の再現',
+    const a2HeroLv = P2.cap ? P2.cap.heroLv : null;   // ★ A2 (P2) の主人公 Lv = HERO_XP_LO 由来の Lv4 (A0 の P0 は meta=Lv7)
+    R.check('(2a)', '★★ 主人公 Lv' + a2HeroLv + ' (A2) × 名簿の魔法使い 実効 Lv' + npcLv + ': LB の行に [Lv' + body + ' 必要] + .full (' + body + ' = 本体 index.html の levelReq をファイルから・酒場の表も同値)。'
+      + ' A0 (?drawerlv=0 を含む・主人公 Lv' + heroLv + ') では出ない = 依頼書 §2-2 の欠陥の再現',
       !!P2.play && P2.play.reached && typeof body === 'number' && body > npcLv && lbUi.levelReq === body
         && !!on && on.badge === '[Lv' + body + ' 必要]' && on.full === true && on.plusDisabled === true
         && !!off && off.badge === null && off.full === false,
@@ -1257,7 +1297,10 @@ function judge(ctx, R, isPlain) {
     const X = D.P2f || {};
     const nm = nameOf('mage');
     const lbA2 = ((X.A2 || {}).drawers || []).map((d) => rowOf(d, 'lightning-bolt'));
-    const low = 2;
+    const a2HeroLv = (X.A2 || {}).heroLv;   // ★ P2f の主人公 Lv = HERO_XP_LO 由来の Lv4
+    /* ★[取り直し 5] 「最も低い Lv」= 盤面の最も低い魔法使い (仲間 Lv2) を ±2 連動 clamp した実効 Lv。
+       主人公 Lv4 では clampLv(2,4)=2 (⛔ 数値 2 を直書きしない = 配信の clamp から導く)。 */
+    const low = clampLv(2, a2HeroLv);
     const newTxt = (n) => '⚠ ' + nm + ' ' + n + ' 人に共通・判定は' + (n === 2 ? '低い方の' : '最も低い') + ' Lv' + low;
     const oldTxt = (n) => '⚠ この設定は ' + nm + ' ' + n + ' 人に共通で適用されます';
     const notes = (k) => ((X[k] || {}).drawers || []).map((d) => d.note);
@@ -1267,7 +1310,7 @@ function judge(ctx, R, isPlain) {
       && notes('N2').length === 2 && notes('N2').every((t) => t === newTxt(2))
       && notes('N3').length === 3 && notes('N3').every((t) => t === newTxt(3))
       && notes('A1').length === 2 && notes('A1').every((t) => t === oldTxt(2));
-    R.check('(2f)', '★ 同職 2 人は最も低い Lv で判定: 主人公の魔法使い Lv' + heroLv + ' + 仲間 Lv2 で **両方** の引き出しの LB に [Lv' + body + ' 必要] + .full (A2)。'
+    R.check('(2f)', '★ 同職 2 人は最も低い Lv で判定: 主人公の魔法使い Lv' + a2HeroLv + ' + 仲間 Lv2 で **両方** の引き出しの LB に [Lv' + body + ' 必要] + .full (A2)。'
       + ' 注記の逐語 (表示と判定が両方生きている N の腕): 2 人 =「' + newTxt(2) + '」/ 3 人 =「' + newTxt(3) + '」。表示か判定が 0 (A2 / A1) なら従来の「' + oldTxt(2) + '」',
       ok, 'A2 LB ' + lbA2.map(rowBrief).join(' | ') + ' / 注記 A2 ' + J(notes('A2')) + ' N2 ' + J(notes('N2')) + ' N3 ' + J(notes('N3')) + ' A1 ' + J(notes('A1')) + E('P2f'));
   }
