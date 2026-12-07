@@ -16,6 +16,11 @@
  *   - 職業名の期待値はドライバが PARTY_SLOTS (酒場) / CLASS_DEFS (ダンジョン) の**データ**から自分で引く
  *     (⛔ 実装が使う recruitClassLabel を呼ばない)。色・字の大きさ・字間は縛らない。
  *   - 酒場: desktop 1280x900 / compact 390x844 × (素 / ?classline=0) の 4 腕。
+ *     ★[2026-12-07 取り直し] #121 (B3 相性ペア) で既定の酒場は相性ペアを必ず 2 席へ同席させる
+ *     ようになり、4 席の職が相異にならなくなった (実測 ["cleric","elf","dwarf","elf"] 等 / ?classline=0 も
+ *     cast とは別系統なので同じく重複する)。(0a) の装置は 4 職が揃う盤面を要るので、酒場の 4 腕すべてを
+ *     ?cast=0 (= #117/#121 前の「6 職から重複なしで 4 職」の座らせ方へ戻す今の仕様の撤退スイッチ) で開く。
+ *     頭上札の描画コードは cast に依らず同一なので §1/§2/§3 の札 assert はそのまま成り立つ (本体は無変更)。
  *   - ダンジョン (K10): sessionStorage の partyMembers で編成を自分で作る 2 編成 × (素 / ?classline=0) の 4 腕。
  *       N = [戦士 NPC イレーナ, 僧侶 NPC ヨナ, 魔法使い=主人公] … 頭が NPC・主人公が仲間の列 (「魔法使い（あなた）」)
  *       H = [戦士=主人公, ドワーフ NPC ダグ, 魔法使い NPC オズ] … 頭が主人公・NPC 仲間 2 人
@@ -428,12 +433,14 @@ async function newPage(browser, ctx, label) {
   return page;
 }
 async function tavernArm(browser, port, ctx, vp, vpName, q) {
-  const label = 'tavern/' + vpName + (q ? '?' + q : '');
+  /* ★[2026-12-07] 酒場は ?cast=0 で開く (上の方針コメント参照)。cast=0 は URL にだけ要るので、
+     classline=0 の腕 (= q が真) の分岐 (offPromise vs promise+worst の作り分け) は q のまま残す。 */
+  const label = 'tavern/' + vpName + '?cast=0' + (q ? '&' + q : '');
   const page = await newPage(browser, ctx, label);
   const out = { label };
   try {
     await page.setViewport(vp);
-    const url = 'http://127.0.0.1:' + port + '/tavern.html' + (q ? '?' + q : '');
+    const url = 'http://127.0.0.1:' + port + '/tavern.html?cast=0' + (q ? '&' + q : '');
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 40000 });
     await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear();
       localStorage.setItem('dragonfighters.prologueSeen', '1'); localStorage.setItem('dragonfighters.prepOnboardingSeen', '1'); } catch (e) {} });
