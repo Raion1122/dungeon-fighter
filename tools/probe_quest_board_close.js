@@ -54,7 +54,11 @@ function check(name, ok, detail) { (ok ? pass++ : fail++); console.log((ok ? '  
   page.on('pageerror', e => errs.push(String(e.message).slice(0, 160)));
   await page.setViewport({ width: 1280, height: 900 });
   // ?dev=1 を焼いて gated / 開発棚が店に出る状態にする。?tavernmap=0 で 1 枚絵にして掲示板を素直に触る。
-  await page.goto(BASE + I + '?dev=1&tavernmap=0', { waitUntil: 'domcontentloaded', timeout: 90000 });
+  // ★[2026-12-07 取り直し] 掲示板 (#questBoard /「依頼を引く」btnDrawQuest) は 0077992 (開発会議 2026-11-30 掲示板撤去) で
+  //   既定では setupQuestBoard() が DOM ごと remove する (受注は卓の札 + ワールドマップへ一本化)。本 probe は項目1 =
+  //   その掲示板の開閉を確かめるものなので、本体に用意された撤退スイッチ ?questboard=1 (dev/切り戻し用・tavern.html:3396) で
+  //   旧掲示板を復活させた腕で開く。これが無いと btnDrawQuest が null で即落ちていた (= 役目が消えたのではなく腕の付け替え)。
+  await page.goto(BASE + I + '?dev=1&tavernmap=0&questboard=1', { waitUntil: 'domcontentloaded', timeout: 90000 });
   await sleep(700);
 
   // ── 項目1: 掲示板の開閉 ──
