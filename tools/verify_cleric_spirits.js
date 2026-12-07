@@ -54,6 +54,19 @@ const PRISTINE = {
 };
 const INJECTED = [];
 
+/* ★[テストプレイ修正 2026-11-30 項目3] 開発陳列は 1G をやめ rarity 準拠の正価 (common 80 / uncommon 240 / rare 640)。
+ *   価格は配信中のソース SCROLL_RARITY_PRICE_TV から引く (⛔ ページの答えから作らない)。 */
+const _TAVSRC = PRISTINE['/tavern.html'];
+const _SHELF_PRICE_M = _TAVSRC.match(/const SCROLL_SHELF_PRICE = (\d+);/);
+const _RARITY_PRICE_M = _TAVSRC.match(/const SCROLL_RARITY_PRICE_TV = \{([^}]*)\};/);
+if (!_SHELF_PRICE_M || !_RARITY_PRICE_M) { console.error('[driver] ⛔ (5c) ソースから巻物の rarity 価格を引けない'); process.exit(3); }
+const _rarityPriceOf = (r) => r === 'common' ? parseInt(_SHELF_PRICE_M[1], 10) : parseInt((_RARITY_PRICE_M[1].match(new RegExp('\\b' + r + ':\\s*(\\d+)')) || [])[1], 10);
+const _scrollBtnTV = (id) => {   // id ごとに配信中の巻物行から rarity を引いて正価のボタン文字列を作る
+  const m = _TAVSRC.match(new RegExp('"' + id + '":\\s*\\{[^}]*rarity:\\s*"([a-z]+)"'));
+  if (!m) { console.error('[driver] ⛔ (5c) ' + id + ' の rarity を引けない'); process.exit(3); }
+  return '購入 ' + _rarityPriceOf(m[1]) + 'G';
+};
+
 function mutate(file, label, anchor, patch) {
   const tag  = label.split(' ')[0];
   const hits = PRISTINE[file].split(anchor).length - 1;
@@ -942,9 +955,10 @@ const cheb = (a, b) => Math.max(Math.abs(a.tx - b.tx), Math.abs(a.ty - b.ty));
     const sOn = await shelfRows(tvOn); await tvOn.close();
     const tvOff = await openTavern(browser, '?dev=1&clericspirit=0', KNOWN_BASE);
     const sOff = await shelfRows(tvOff); await tvOff.close();
-    const NAMES = ['聖典・スピリチュアルウェポン', '聖典・スピリットガーディアンズ'];
-    check('(5c) tavern.html?clericspirit=0 → 開発用の棚に 2 冊が無い (他の開発用の巻物は在る)。素の開発モードでは 2 冊が「購入 1G」で並ぶ',
-      sOn.dev === true && sOn.on === true && TOMES.every((t) => sOn.ids.includes(t)) && NAMES.every((n) => sOn.rows.some((r) => r.name === n && r.btn === '購入 1G'))
+    const NAMES = ['聖典・スピリチュアルウェポン', '聖典・スピリットガーディアンズ'];   // TOMES と並列: [0]=uncommon / [1]=rare
+    const WANT_BTNS = TOMES.map(_scrollBtnTV);   // 配信中の巻物行の rarity → 正価のボタン文字列 (例 240G / 640G)
+    check('(5c) tavern.html?clericspirit=0 → 開発用の棚に 2 冊が無い (他の開発用の巻物は在る)。素の開発モードでは 2 冊が rarity 準拠の正価 (' + WANT_BTNS.join(' / ') + ') で並ぶ',
+      sOn.dev === true && sOn.on === true && TOMES.every((t) => sOn.ids.includes(t)) && NAMES.every((n, i) => sOn.rows.some((r) => r.name === n && r.btn === WANT_BTNS[i]))
       && sOff.dev === true && sOff.on === false && TOMES.every((t) => !sOff.ids.includes(t)) && NAMES.every((n) => !sOff.rows.some((r) => r.name === n))
       && sOff.ids.includes('scroll-invisibility'),
       { on: { ids: sOn.ids, rows: sOn.rows.filter((r) => NAMES.includes(r.name)) }, off: { ids: sOff.ids, rows: sOff.rows.filter((r) => NAMES.includes(r.name)) } });
