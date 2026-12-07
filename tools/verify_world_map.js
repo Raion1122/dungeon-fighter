@@ -22,8 +22,9 @@
  *     (6b) 撤退     … index.html?world=0 の dfReturnPage() → town.html (⭐ 実際に飛ばして着地も見る)
  *     (6c-index)    … index.html?town=0 → tavern.html (?world=0 の有無によらず = 2 モードとも)
  *     (8a) 経路A    … ロード時に GameAudio.playBgm へ渡った ID が "world" (スパイ)
- *     (8b) 経路B    … 最初の pointerdown 後、__bgmTrack() が { name: "world", voice: true }、
- *                      かつ **「/assets/bgm/」への要求が 0 件** (リクエストログ = 別経路。#88 で mp3 層を廃止)
+ *     (8b) 経路B    … 最初の pointerdown 後、__bgmFileState() が { id: "world", paused: false } で実際に鳴り、
+ *                      かつ world の mp3 (BGM_FILES.world.src) が **「/assets/bgm/」から要求される**
+ *                      (リクエストログ = 別経路。#88 で廃した mp3 層を cee74c8 で復旧 = world は mp3 曲。旧「0 件」の逆)
  *     (8c) 表       … __bgmTrackIds() に world が在り、__renderBgmOffline("world", 0.5) が resolve する
  *                      (⛔ makeup / gain は縛らない)
  *
@@ -31,7 +32,7 @@
  *   audio.js の unlock() は `if (pendingBgm) { … playBgm(p); }` で **モジュール内部の**
  *   playBgm を呼ぶ。window.GameAudio.playBgm を包んだスパイは**この再生を永久に見られない**。
  *   逆に「鳴っているか」だけを見ると、ロード時の呼び口が 1 本死んでも緑のまま。
- *   ⭐ だから 経路A (渡した ID) と 経路B (__bgmTrack() = 実際に鳴っている合成曲) の両方が要る。
+ *   ⭐ だから 経路A (渡した ID) と 経路B (__bgmFileState() = 実際に鳴っている mp3。world は mp3 曲) の両方が要る。
  *     負のコントロール spyonly が「(8a) は緑のまま (8b) だけ赤」でこれを機械証明する。
  *
  * ■ 項目 3 で足したもの (遷移 / 一回性のキー / 画面 / 撤退 / 札)
@@ -1308,8 +1309,8 @@ async function measureResultChannel(browser, port, errs) {
  *   経路A は evaluateOnNewDocument で window.GameAudio に **setter を仕掛け**、audio.js 末尾の
  *   `global.GameAudio = GameAudio;` が走った瞬間に playBgm を包む
  *   (page.evaluate で後から包むと **ロード時の 1 本が原理的に見えない**)。
- *   経路B は __bgmTrack() (今鳴っている合成曲) を読み、別経路のリクエストログで
- *   **「/assets/bgm/」を 1 件も要求していない** (= mp3 層の消し残しが無い。#88) ことも見る。
+ *   経路B は __bgmFileState() (今鳴っている mp3。world は fierd.mp3) を読み、別経路のリクエストログで
+ *   **world の mp3 を「/assets/bgm/」から要求している** (= mp3 層が生きている。cee74c8 で復旧) ことも見る。
  * ⚠ ジェスチャは **実座標クリック**。ただし押す場所は「線もノードも無い所」を
  *   その場で実測してから押す (ノードを押すと駒が歩き出して測りたい経路と関係ない差が入る)。
  * ══════════════════════════════════════════════════════════════════════════════ */
@@ -1359,6 +1360,16 @@ async function measureBgm(browser, port, errs) {
   out.beforeState = await page.evaluate(() => {
     try { return window.GameAudio.__bgmTrack(); } catch (e) { return { err: String(e && e.message) }; }
   });
+  /* ★[2026-12-07] world は #88 で廃した mp3 層を cee74c8 で復旧した曲 (BGM_FILES.world = fierd.mp3)。
+   *   「実際に鳴っている」経路 B は合成曲の __bgmTrack() ではなく **mp3 の __bgmFileState()** で測る。
+   *   ⛔ 期待 src をドライバへ写経しない — __bgmFiles() の実体から world の src を引く。 */
+  out.beforeFileState = await page.evaluate(() => {
+    try { return window.GameAudio.__bgmFileState(); } catch (e) { return { err: String(e && e.message) }; }
+  });
+  out.worldSrc = await page.evaluate(() => {
+    try { const f = window.GameAudio.__bgmFiles().filter(x => x.id === 'world')[0]; return f ? f.src : null; }
+    catch (e) { return null; }
+  });
 
   /* ジェスチャの位置は「線もノードも無い所」を実測してから決める (⛔ 決め打ちで押さない)。 */
   const gp = await page.evaluate(() => {
@@ -1378,14 +1389,18 @@ async function measureBgm(browser, port, errs) {
   });
   out.gesture = gp;
   await page.mouse.click(Math.round(gp.c.x), Math.round(gp.c.y));
-  /* ⚠ 鳴り出すまでポーリング。鳴らなければ待ち切って、そのまま assert に落とす。 */
+  /* ⚠ 鳴り出すまでポーリング。鳴らなければ待ち切って、そのまま assert に落とす。
+   *   ★ world は mp3 曲 (cee74c8) なので「鳴り出した」= __bgmFileState().id が 'world' になること。 */
   await page.waitForFunction(() => {
-    try { const s = window.GameAudio.__bgmTrack(); return !!s && !!s.name && s.voice === true; }
+    try { const f = window.GameAudio.__bgmFileState(); return !!f && f.id === 'world'; }
     catch (e) { return false; }
   }, { timeout: 9000 }).catch(() => {});
   out.afterCalls = await page.evaluate(() => window.__bgmCalls.slice());
   out.state = await page.evaluate(() => {
     try { return window.GameAudio.__bgmTrack(); } catch (e) { return { err: String(e && e.message) }; }
+  });
+  out.fileState = await page.evaluate(() => {
+    try { return window.GameAudio.__bgmFileState(); } catch (e) { return { err: String(e && e.message) }; }
   });
   out.heroNode = await page.evaluate(() => window.__world.heroNode());
   await page.close();
@@ -1971,16 +1986,21 @@ const ASSERTS = [
       return [m.bgm.spyInstalled === true && c.length === 1 && c[0] === 'world',
         'ロード時の呼び=' + JSON.stringify(c) + ' / ジェスチャ後=' + JSON.stringify(m.bgm.afterCalls)];
     }],
-  ['8b', '★[経路B] 最初の pointerdown の後、__bgmTrack() が **{ name: "world", voice: true }** で、'
-    + 'かつ **/assets/bgm/ への要求が 0 件** (#88 で mp3 層を廃止) '
+  ['8b', '★[経路B] 最初の pointerdown の後、__bgmFileState() が **{ id: "world", paused: false }** で実際に鳴り、'
+    + 'かつ **world の mp3 (BGM_FILES.world.src) が /assets/bgm/ から要求される** '
+    + '(#88 で廃した mp3 層を cee74c8 で復旧 = world は mp3 曲。旧「0 件」の逆) '
     + '(⚠⚠⚠ (8a) だけでは足りない — unlock() はモジュール内部の playBgm を呼ぶので'
     + 'スパイからは pendingBgm 経由の再生が永久に見えない = #20 で実測)',
     m => {
       if (!m.bgm) return [false, 'bgm 未測定'];
-      const s = m.bgm.state || {};
-      const ok = s.name === 'world' && s.voice === true && m.bgm.bgmReqs.length === 0;
-      return [ok, 'ジェスチャ前=' + JSON.stringify(m.bgm.beforeState)
-        + ' / 後=' + JSON.stringify(s)
+      const f = m.bgm.fileState || {};
+      const srcName = (m.bgm.worldSrc || '').split('/').pop();
+      const reqHit = !!srcName && m.bgm.bgmReqs.some(p => p.indexOf(srcName) >= 0);
+      const ok = f.id === 'world' && f.paused === false && reqHit;
+      return [ok, 'ジェスチャ前(mp3)=' + JSON.stringify(m.bgm.beforeFileState)
+        + ' / 後(mp3)=' + JSON.stringify(f)
+        + ' / 合成track(参考)=' + JSON.stringify(m.bgm.state)
+        + ' / world src=' + m.bgm.worldSrc
         + ' / /assets/bgm/ への要求=' + JSON.stringify(m.bgm.bgmReqs)];
     }],
   ['8c', '合成曲の表 __bgmTrackIds() に world が在り、__renderBgmOffline("world", 0.5) が resolve する '
