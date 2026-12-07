@@ -1,16 +1,16 @@
 {
   "_note": "非退行 assert の基準値。固定コミット比較の自己失効を避けるための golden。更新は `node tools/driver_mapeditor_waterkit.js --update-golden` のみ。差分は必ず git diff でレビューしてから commit すること。",
   "capturedFrom": {
-    "rev": "d766a20",
-    "subject": "卓上グリッド P1: 1 枚絵の部屋にもマス目を引く (D&D セッション風味)",
+    "rev": "76d36a5",
+    "subject": "test(driver_mapeditor_railkit): §G 5シーンの SHA を廃坑の石壁リワーク後へ基準取り直し",
     "dirty": false
   },
   "values": {
-    "game-goblin-mine": "2965b90954151dfca0dda209d5705f875ec3069d0be6227c4603c7b38a30c3cb",
-    "canvas-V": "7d6ea1aa2933cd850b08509e9a8761fe6109b892a1464f8ef7cc4ed2cd006792",
-    "canvas-L": "ebe0e219d72b7981e1f9a2b9d49e64625485189eed8ddf1cee12544073f85f38",
-    "canvas-X": "e2796636c2f4e5f5fcbcba0bd5e2eba65ae6a7e3bcf7ea75714687dba2345ec3",
-    "canvas-T": "8628e58baa133f7ac271b3930c8f77ed7e7e054de33a2faad62994365cbb2d49",
-    "canvas-P6": "8b13bd445f48bbb8c47dd895ac2168ce29652c17db081c8cf28f789697bf9053"
+    "game-goblin-mine": "9031e7a2c41a4ef3a6cebb8242ba821f600a6e64c503dc50bdc24fb9b2093e45",
+    "canvas-V": "b47a9f7658e68f88c5d52bbd4edfb95cfacfdadd9d28e15c7c113cd0649853a5",
+    "canvas-L": "106b18699789389140a7857835d4accf5155134bdd12f6728cbe7125c947dd32",
+    "canvas-X": "4e47574b4907b452aa51157bbf485523fb5545e8300b51abb5c513830602b066",
+    "canvas-T": "e5ecbe3ec25421c6cca19254cdd16ffbbe988331c7aa654a41cf50da6f93ea4f",
+    "canvas-P6": "eeb838deaf2ca8ba7c3a328700bd73e3d3fd8a55ad9ffaad1b381938484c9e26"
   }
 }
