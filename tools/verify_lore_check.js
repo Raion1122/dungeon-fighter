@@ -136,6 +136,12 @@ DRV_SKILL.tombWarden = 'religion';
 /* ★[2026-12-04] 火口の社/溶岩の鍛冶のボス: サラマンダー = SRD salamander.md の creature_type: Elemental ⇒ 魔法学
    (5e の Arcana = 元素/異形界とその住人・脅威度を出す = 規則 ① salamander の CR 5)。 */
 DRV_SKILL.salamander = 'arcana';
+/* ★[2026-12-05] 地底の菌糸洞の 3 体: グリック grick = SRD grick.md の creature_type: Monstrosity / ローパー roper = Monstrosity /
+   シャンブリング・マウンド shamblingMound = SRD shambling-mound.md の creature_type: Plant ⇒ いずれも地底の異形 = 魔法学
+   (ゲーム本体 index.html:33571 LORE_SKILL_OF = grick/roper/shamblingMound すべて "arcana"・3 体とも LORE_CR 持ち = 規則 ①)。 */
+DRV_SKILL.grick = 'arcana';
+DRV_SKILL.roper = 'arcana';
+DRV_SKILL.shamblingMound = 'arcana';
 const DRV_NATURE =['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf'];
 const DRV_ELEMENT = { 'fire-bolt': 'fire', 'fireball': 'fire', 'burning-hands': 'fire', 'lightning-bolt': 'lightning',
   'lightning-arrow': 'lightning', 'cone-of-cold': 'cold', 'ice-storm': 'cold' };
@@ -159,6 +165,7 @@ const DRV_SLUG = {
   manorWraith: 'wraith',                    /* ★[候補② 2026-11-29] 規則 ① (wraith.md cr: 5.0・既存の wraith と同じ元 = 湖底館の亡霊はボス補正 HP のみ) */
   tombWarden: 'mummy',                      /* ★[候補① 2026-11-29 / sweep 未了分を合流] 規則 ① (mummy.md cr: 3.0・既存の mummy と同じ元 = 砂塗れの墓守はボス補正 HP のみ) */
   salamander: 'salamander',                 /* ★[2026-12-04] 規則 ① (salamander.md cr: 5.0・火口の社のボス = ボス補正 HP のみ) */
+  grick: 'grick', roper: 'roper', shamblingMound: 'shambling-mound',   /* ★[2026-12-05] 規則 ① (grick.md cr: 2.0 / roper.md cr: 5.0 / shambling-mound.md cr: 5.0・地底の菌糸洞の 3 体。ローパー/マウンドはボス補正 HP のみ) */
 };
 /* ★[#82 2026-10-03] 本数の期待値 = 着手時 (#76) の数 + 塔の母のワイバーン 2 キー。⛔ 緩めない (≥ にしない)。
    ★[#103 2026-10-28] + コボルドの族長 koboldChief 1 キー (技能あり = history / 脅威度は出さない = 規則 ③)。
@@ -182,8 +189,10 @@ const DRV_SLUG = {
    数え直し (2026-11-30 のページの ENEMY_TYPES) = 67 キー (技能あり 55 / 対象外 12・cr 45 / 出さない 22)。
    ★[候補① 2026-11-29 / sweep 未了分を合流] + 砂塗れの墓守 tombWarden 1 キー (技能あり = religion / 脅威度を出す = 規則 ① mummy.md の CR 3)。
    ★[2026-12-04] + サラマンダー salamander 1 キー (技能あり = arcana / 脅威度を出す = 規則 ① salamander.md の CR 5)。
-   数え直し (2026-12-04 のページの ENEMY_TYPES) = 69 キー (技能あり 57 / 対象外 12・cr 47 / 出さない 22)。 */
-const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1 + 1 + 2, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 2, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1 + 2, N_NOCR = 17 + 1 + 2 + 1 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) / ★[固有ボス 2026-11-30 その2] + 鉄面のガルド raiderCaptain (技能あり history・脅威度なし) / ★[候補① 2026-11-29 + 2026-12-04] + 砂塗れの墓守 tombWarden (宗教・CR 3) + サラマンダー salamander (魔法学・CR 5) = 技能あり 2・脅威度 2 ⇒ 69 キー (技能あり 57 / 対象外 12・cr 47 / 出さない 22) */
+   数え直し (2026-12-04 のページの ENEMY_TYPES) = 69 キー (技能あり 57 / 対象外 12・cr 47 / 出さない 22)。
+   ★[2026-12-05] + 地底の菌糸洞の 3 体 grick / roper / shamblingMound (3 つとも技能あり = arcana / 脅威度を出す = 規則 ① grick CR2・roper CR5・shambling-mound CR5)。
+   数え直し (2026-12-05 のページの ENEMY_TYPES) = 72 キー (技能あり 60 / 対象外 12・cr 50 / 出さない 22)。 */
+const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 3, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 2 + 3, N_NATURE = 11 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1 + 2 + 3, N_NOCR = 17 + 1 + 2 + 1 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) / ★[固有ボス 2026-11-30 その2] + 鉄面のガルド raiderCaptain (技能あり history・脅威度なし) / ★[候補① 2026-11-29 + 2026-12-04] + 砂塗れの墓守 tombWarden (宗教・CR 3) + サラマンダー salamander (魔法学・CR 5) / ★[2026-12-05] + 菌糸洞 grick/roper/shamblingMound 3 体 (技能あり arcana・脅威度 CR 2/5/5) ⇒ 72 キー (技能あり 60 / 対象外 12・cr 50 / 出さない 22) */
 /* 規則 ③ = 表に載せない (脅威度を出さない) 18 キー (★[#103] koboldChief = SRD に族長は無い) */
 const DRV_NO_CR = ['goblinShaman', 'goblinBrute', 'goblinKing', 'goblinChariot', 'orcShaman', 'orcBerserker', 'garrock', 'banditMage',
   'lizardPriest', 'swampNovice', 'lizardChieftain', 'stoneLegionary', 'sovereignEye', 'shadowBeast', 'direBear', 'umber_hulk', 'caravanWagon',
