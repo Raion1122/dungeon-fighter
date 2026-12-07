@@ -30019,32 +30019,56 @@
         }
       }
     }
-    // 接近tick: パーティが reveal 半径に入ったら 1 回だけ擬態を解く (戦闘外でのみ・tryAwakenGuardian の形だけ写し・⛔ 砦の関数は呼ばない)。
-    async function tryRevealRoper() {
-      if (!FUNGAL_REVEAL_ON || roperRevealed) return;
-      if (!gameStarted || gameOver) return;
-      if (encounterActive || encounterRunning) return;
-      if (hp <= 0) return;
-      const pCX = playerX + 48, pCY = playerY + 58;
-      let ri = -1;
-      for (let i = 0; i < enemies.length; i++) {
-        const e = enemies[i];
-        if (!e || !e.alive || !e.inactive || !e.def || !e.def.ropeDC) continue;
-        const ds = e.def.displaySize || TILE_SIZE;
-        const ecx = e.x + ds / 2, ecy = e.y + ds / 2;
-        if (Math.hypot(pCX - ecx, pCY - ecy) <= GUARDIAN_AWAKEN_RADIUS) { ri = i; break; }
-      }
-      if (ri < 0) return;
+    // 擬態を解く共有本体 (接近でも手下全滅でも同じ語り・演出を使う。cause で見破られ方の違いの一言だけ足す)。
+    //   ⛔ Math.random を 1 つも引かない (乱数列不変)。1 回だけ (roperRevealed)。
+    async function revealRoper(ri, cause) {
+      if (roperRevealed) return;
       roperRevealed = true;
       const e = enemies[ri];
       e.inactive = false;
       const el = enemyElements[ri];
       if (el) { el.classList.remove("fungal-petrified"); setEnemyVfx(ri, ""); }
       showBanner("👁 鍾乳石が蠢く 👁", 1800);
-      showDMMessage(fungalForewarned
+      // ★[2026-12-07] 手下全滅で自分から出てきたときは、その一言を頭に足す (詰み防止・依頼者決定)。
+      const lead = (cause === "cleared")
+        ? "手下の触手蟲がすべて斃れ、岩に化けている意味もなくなった——鍾乳石が、ぬるりと身じろぎした。"
+        : "";
+      showDMMessage(lead + (fungalForewarned
         ? "予期したとおりだ——濡れて光るあの鍾乳石が、ぬるりと身じろぎした。一つ目が見開き、幾条もの触手が鞭のようにしなる。ローパーだ!"
-        : "床から伸びた一本の鍾乳石が、ぬるりと身じろぎした。濡れた岩肌に一つ目が見開き、幾条もの触手が鞭のようにしなる——鍾乳石ではない。ローパーだ!", 4200);
+        : "床から伸びた一本の鍾乳石が、ぬるりと身じろぎした。濡れた岩肌に一つ目が見開き、幾条もの触手が鞭のようにしなる——鍾乳石ではない。ローパーだ!"), 4200);
       await sleepMs(600);
+    }
+    // tick: ① パーティが reveal 半径に入る ② 同じノードのローパー以外の生きている敵が 0 (手下全滅) の
+    //   どちらかで 1 回だけ擬態を解く (戦闘外でのみ・tryAwakenGuardian の形だけ写し・⛔ 砦の関数は呼ばない)。
+    //   ②は「手下を倒したのにローパーが岩のまま残り部屋が終わらない」詰みの防止 (依頼者決定 2026-12-07・依頼書 §2-2/§12-3)。
+    async function tryRevealRoper() {
+      if (!FUNGAL_REVEAL_ON || roperRevealed) return;
+      if (!gameStarted || gameOver) return;
+      if (encounterActive || encounterRunning) return;
+      if (hp <= 0) return;
+      // 擬態中 (inactive) のローパーを探す。いなければ何もしない (ropeDC を持つのは roper だけ = 他の行き先では常に return)。
+      let roperIdx = -1;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e && e.alive && e.inactive && e.def && e.def.ropeDC) { roperIdx = i; break; }
+      }
+      if (roperIdx < 0) return;
+      const rE = enemies[roperIdx];
+      // ① 接近 (既存)
+      const pCX = playerX + 48, pCY = playerY + 58;
+      const ds = rE.def.displaySize || TILE_SIZE;
+      const rcx = rE.x + ds / 2, rcy = rE.y + ds / 2;
+      const nearEnough = Math.hypot(pCX - rcx, pCY - rcy) <= GUARDIAN_AWAKEN_RADIUS;
+      // ② 手下全滅 (新・詰み防止): 擬態中のローパー自身を除く、生きている敵が 0 か
+      let otherAlive = 0;
+      for (let i = 0; i < enemies.length; i++) {
+        if (i === roperIdx) continue;
+        const o = enemies[i];
+        if (o && o.alive) otherAlive++;
+      }
+      const minionsCleared = otherAlive === 0;   // ★[fungal-cave] 手下が全滅 → ローパーが自分から正体を現す (詰み防止)
+      if (!nearEnough && !minionsCleared) return;
+      await revealRoper(roperIdx, nearEnough ? "approach" : "cleared");
     }
     setInterval(tryRevealRoper, 400);
 
