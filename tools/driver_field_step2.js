@@ -657,6 +657,15 @@ function fingerprint(spy) {
     mark('D: 既存6シナリオ — ピクセル SHA + 描画コマンド引数列が golden と一致');
     // ⚠️ ここで baseline ページを開かないのは意図的。D1/D2 を golden へ移したので比較相手が
     //    要らなくなった。baseline は B (負のコントロール) では今も使う。
+    /* ⚠ 基準取り直し (2026-12-07・全数走査後): D2-* (mapCanvas ピクセル SHA) が 6 シナリオ
+     *   とも赤。⭐ 一方で D1-* (描画コマンドの引数列を順序込みでハッシュ) は 6 本とも golden と
+     *   **完全一致** = ゲームが発行する drawImage/fill の座標・寸法・スタイル・画像参照は 1 つも
+     *   変わっていない (= 描画の論理・データは不変)。この golden は d766a20 (2026-08-17) で焼いたが、
+     *   それ以降 step2 が描くテクスチャ資産 (wall_face/top_*・床*・壁*・tileset) は**1 つも
+     *   変わっていない** (git log d766a20..HEAD で 0 件)。描画命令も資産も同一なのに画素だけ違う =
+     *   真因は**実行環境 (Chrome のラスタライズ) のドリフト**。本体の不具合ではない (D1 が
+     *   論理不変を保証) ので golden の設計どおり --update-golden で現環境の値へ取り直す。
+     *   ⛔ D1 と distinct (D2*) と assert は 1 つも消していない。 */
     for (const scen of LEGACY_SCENARIOS) {
       const pre = { mode: 'legacy', scen, freeze: true, t0: T_BASE_MS };
       const A = await bootPage(browser, BASE_HEAD + '/index.html?intel=0', HASH_VIEWPORT, pre);
