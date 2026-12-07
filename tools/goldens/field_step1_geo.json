@@ -1,8 +1,8 @@
 {
   "_note": "非退行 assert の基準値。固定コミット比較の自己失効を避けるための golden。更新は `node tools/driver_field_step1_geo.js --update-golden` のみ。差分は必ず git diff でレビューしてから commit すること。",
   "capturedFrom": {
-    "rev": "d766a20",
-    "subject": "卓上グリッド P1: 1 枚絵の部屋にもマス目を引く (D&D セッション風味)",
+    "rev": "e24bdad",
+    "subject": "test(driver_graph_sce1): (9b-*) を件数でなく廃坑イベント id の不在で測る形へ取り直し",
     "dirty": false
   },
   "values": {
@@ -30,7 +30,7 @@
       ],
       [
         2024,
-        480
+        408
       ]
     ],
     "4c-bandits-forest": "76f9b66eba1f44ef",
@@ -57,7 +57,7 @@
       ],
       [
         2024,
-        480
+        408
       ]
     ],
     "4c-lizard-swamp": "499153127ad1c6dd",
@@ -84,7 +84,7 @@
       ],
       [
         2024,
-        480
+        408
       ]
     ],
     "4c-orc-fort": "a7af5c374b3d1df6",
@@ -111,7 +111,7 @@
       ],
       [
         2024,
-        480
+        408
       ]
     ],
     "4c-undead-temple": "a5ae01a0c4c5a26d",
@@ -138,7 +138,7 @@
       ],
       [
         2024,
-        480
+        408
       ]
     ],
     "4c-dragon-lair": "a895d7bbb3fc5923",
@@ -165,7 +165,7 @@
       ],
       [
         2024,
-        480
+        408
       ]
     ],
     "7e-landscape": "144bcb4761881324"
