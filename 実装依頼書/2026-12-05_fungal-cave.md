@@ -1,7 +1,7 @@
 # 地底の菌糸洞(fungal-cave)の実装 — 本筋外の行き先 1 か所(発光キノコの地底洞・2 ノード・Lv8)
 
 - **起草**: 2026-12-05(計画窓) / **ステータス**: **承認済**(2026-12-05 依頼者承認「承認してノートに記載」)
-- **着手**: **項目2 済み(STEP1〜6)・次は項目3 から**(2026-12-07・ブリッジ branch `duet/20261207-184625`)。項目1(素材)= `03b30c4`(2026-12-05)。項目2 の全数走査前提は満たした(走査 323 本 12/06 完走 + 答え取り直し 35 本 12/07 完了・push 済み)。詳細は §12。
+- **着手**: **項目3 済み(受入ドライバ + 強さ実測で詰みを発見 → 依頼者決定で詰みを直した)・次は項目4(と強さ再測)から**(2026-12-07・ブリッジ branch `duet/20261207-184625`)。項目1(素材)= `03b30c4`(2026-12-05)。項目2(本体・STEP1〜6)済み。項目2 の全数走査前提は満たした(走査 323 本 12/06 完走 + 答え取り直し 35 本 12/07 完了・push 済み)。⚠ 項目3 の強さ再実測と `--negative` はブリッジ窓が流す。詳細は §12-3。
 - **番号**: 振らない(README の #120 以降は番号を振らない運用 = desert-tomb / misty-manor / sea-wreck / crater-shrine の 4 か所と同じ。詳細は §11)
 - **触るファイル(本実装で)**: `index.html` / `tavern.html` / `js/df-mapdef.js` / `tools/make_grid_map.py` / `tools/codex1_sprites.json` / `js/changelog.js` / `assets/`(焼き MAP 2 枚 + スプライト 3 体 + 受注帯 + クリア音声)/ `tools/verify_fungal_cave.js`(新規)
 - ⛔ **触らないファイル**: `js/world-map.js` / `world.html`(ワールドマップに点を置かない = crater-shrine と同じ。SITES 不在)・`town.html` / `title.html` / `audio.js`(クリア音声の配線が id キーで自動なら不要。§4-STEP6 で確認)・`js/save-slots.js` / `js/tavern-map.js` / `js/npc-crowd.js`・勝利判定 / `defeatEnemy()` / `runEncounter` の手番ループ / `checkTrapTrigger()`。
@@ -106,6 +106,7 @@
 - **動かない根拠(実測)**:`moveEnemies`(:22140)・`exploreEnemyTurn`・エンカ検出(:25767)・感知(:22708)・脅威(:28808)はすべて **`if (e.inactive) ... continue/return`** で inactive を飛ばす = roper は**動かず・交戦を起こさず・感知されない**(= 石筍のまま)。mimic / 封印ハイドラ / 檻の獣と同じ既存の作法。
 - **正体バレ** = 専用接近 tick `tryRevealRoper()`(400ms・`tryAwakenGuardian` の**形だけ**写し・⛔ 砦の関数は呼ばない)。戦闘外でパーティが reveal 半径(`GUARDIAN_AWAKEN_RADIUS` 相当)に入ったら **1 回だけ**:短いバナー + 語り「鍾乳石が身じろぎし、一つ目が開いた——」(⭐ `fungalForewarned` が真なら「予期したとおり、あの鍾乳石は——ローパーだ」へ差し替え)+ 擬態フィルタ解除 + **`e.inactive = false`**。⛔ `Math.random` を 1 つも引かない(乱数列不変)。`def.ropeDC` を持つ roper だけが対象(他の敵に触らない)。`roperRevealed` で 1 回に縛る。
 - **詰み防止**:inactive-only は倒すまでクリアしない(:23177)。reveal 半径を交戦間合い以上にして**戦闘が始まる前に**正体が出るようにし、roper は到達可能な目的地タイル(salamander の (32,13) 相当)へ置く = 取り残しで詰まない。`setInterval(tryRevealRoper, 400)` は crater/既存の tick と同じ寿命。
+  - ⚠⚠ **2026-12-07 追補(項目3 の強さ実測で詰みを発見 → 依頼者決定で直した)**:接近 reveal だけでは不十分だった。autoplay のパーティが岩に化けたローパーに近づかず、手下(グリック)を倒したあと reveal 半径に入らないまま部屋が終わらない**詰み**が N=10 中 6 回出た(§12-3(b))。**依頼者決定(2026-12-07)= 部屋のほかの敵が全部倒れたら、ローパーが自分から正体を現して襲ってくる**(接近 reveal はそのまま残す)。実装 = `tryRevealRoper` に第 2 トリガー「同じノードのローパー以外の生きている敵が 0(手下全滅)」を足し、接近/手下全滅の共通本体を `revealRoper(ri, cause)` に括り出した。手下全滅のときだけ語りの頭に一言足す(演出は同じ)。乱数不変・`?fungalreveal=0` 不変・他の行き先/敵に無影響。受入 = (3c-cleared)/(3c-minionblock)・負のコントロール `nocleared`。
 
 #### 罠C【決定 = 飲み込みは 1 戦闘 1 回・雷で回復は新設(単一シームに 1 分岐)】
 
@@ -502,8 +503,46 @@ py tools/add_changelog.py "<b>新しい行き先「地底の菌糸洞」</b> —
 - **罠B(擬態)**:`initFungalReveal`/`tryRevealRoper` を新設(`inactive:true`・⛔`passiveNpc` は立てない=倒すまでクリアしない・⛔Sce4 の `startsDormant`/`initGuardians`/`guardian-dormant`/砦バナーは不使用)。接近 tick で 1 回だけ reveal・`fungalForewarned` で語り出し分け・`Math.random` 不引。`?fungalreveal=0` で擬態なし。
 - **罠C(雷吸収)**:`resolveElementDefense`(:20462)冒頭に 1 分岐(`def.lightningAbsorb` && `element==="lightning"`・heal は `maxHp` クランプ・負 dmg を返す)。4 経路すべてこの choke を通ると §2-2 の実測どおり。表示は `showDmgAt` の負値=緑「+N 吸収」の小追加。`?enemytraits=0` で従来どおり減る。
 
-### 12-3 残った宿題(項目3・項目4・実機)
+### 12-3 項目3(受入・強さ実測・詰みの発見と直し)の結果(2026-12-07・ブリッジ branch)
 
-- **項目3**(本回未着手):`tools/verify_fungal_cave.js` 新規(port 10711・§8 の負のコントロール含む)+ 強さの実測(Lv8・4 人・N=10 のクリア率/全滅率/所要/残 HP・assert しない)。⚠ **フルクリアの end-to-end(ローパー擬態の接近バレ→撃破までの通し)は本回未確認**(スモークは初期戦闘 2.5s を回し pageerror 0 のみ)。
-- **項目4**(本回未着手):§7 の言い直し全部(verify_lore_check の SRD golden・driver_speech_v2 (A1) は既存欠けなので別途)+ 全数走査(約 13〜16 h)+ §12 の強さ判断。
-- **実機でしか確かめられない点**:青緑の明滅の iOS 発熱/酔い・引き寄せ/包み込み/正体バレの文が小画面で読めるか・グリックの触手の先の切れ(項目1 の依頼者判断④)・http 起動での音声再生。
+#### (a) 受入ドライバ + 強さ実測台
+
+- `tools/verify_fungal_cave.js`(新規・port base 10711・`025ece6`)= verify_crater_shrine.js 写し。負のコントロール 12 本内蔵
+  (absorbnone/absorbovermax/ropeall/engulfall/bossambush/noforewarn/startsdormant/revealguardian/revealstays/nokinds/nocry/**nocleared**)。
+  変異アンカーが本体に 1 箇所ずつ当たる起動時検算(ANCHOR:*)を素の実行でも通す。素の実行 **43/43 PASS**(2026-12-07 の詰み直し後)。
+- `tools/probe_fungal_balance.js`(新規・`025ece6`)= probe_crater_balance.js 写し。推奨 Lv8・4 人の autoplay を N 回回し
+  クリア率/残 HP/倒れ人数/擬態バレ到達を吐く(数値は一切変えない)。
+
+#### (b) ⚠ 最初の強さ実測で「詰み」を発見(依頼者が直し方を決定)
+
+- **最初の実測(N=10・Lv8・詰み直し前)**:クリア **2** / 全滅 **2** / **時間切れ 6**。
+  - 時間切れの 6 回はすべて n1 で「**擬態バレ=no・倒れ 0・HP 残り**」= パーティの自動の動きが岩に化けたローパーに近づかず、
+    **手下(グリック)を倒したあと部屋が終わらない詰み**。見破られた 4 回の内訳 = クリア 2・全滅 2(= 見破られさえすれば決着する)。
+  - ⚠ probe は回を重ねると xp が持ち越され Lv8→Lv10 に上がっていた(各回が同じ Lv から始まっていなかった)= 強さの数字としては不正確。
+- **依頼者の決定(2026-12-07)**:**部屋のほかの敵が全部倒れたら、ローパーが自分から正体を現して襲ってくる**
+  (近づいたら見破れる今の演出はそのまま残す)。
+- **直し(本回実装)**:
+  - `index.html` の `tryRevealRoper`(接近 tick)に **第 2 のトリガー**を足した = 「同じノードのローパー以外の生きている敵が 0(手下全滅)」で
+    擬態を解く。接近/手下全滅の共通本体を `revealRoper(ri, cause)` に括り出し、手下全滅のときだけ語りの頭に一言足す(演出は同じ)。
+    ⛔ `Math.random` は 1 つも引かない(乱数列不変)/ `?fungalreveal=0` は従来どおり(擬態中のローパーがいなければ常に return = 他の行き先・他の敵に無影響)。
+  - `tools/verify_fungal_cave.js` に (3c-cleared)「手下全滅で近づかなくても正体を現す」/ (3c-minionblock)「手下が残れば近づかない限り現さない」を追加し、
+    負のコントロール **nocleared**(手下全滅トリガーを殺す)を 1 本足した。
+  - `tools/probe_fungal_balance.js` の各回を**同じ Lv(--xp の値・既定 Lv8)から**始まるよう直した(出発直前に xp と cleared を既定値へ戻す)。
+- ⚠ **直し後の N=10 の再実測は本窓では未実施**(⛔ 強さ実測と --negative はこの窓では流さない運用 = ブリッジ窓が流す)。
+  直し後は時間切れの詰みが消え、クリア率が上がる見込み(手下全滅で必ず決着へ向かう)だが、数字は再測で確定する。
+
+#### (c) 本回の素の実行(⛔ --negative と probe はこの窓では流さない)
+
+| 検証 | 結果 |
+|---|---|
+| verify_fungal_cave(新規・詰み直し後) | **43/43 PASS** × 3 回 |
+| verify_lore_check(菌糸洞 3 体を SRD 一覧へ追加・`7906c70`) | **26/26 PASS**(本窓前段で実測) |
+| smoke_fungal_cave(回帰) | §12-3(d) に記録 |
+| smoke_crater_shrine(回帰) | §12-3(d) に記録 |
+
+### 12-4 残った宿題(項目4・実機・強さ再測)
+
+- **強さの再実測**(ブリッジ窓):詰み直し後の `probe_fungal_balance.js`(各回 Lv 固定)を N=10 で流し、クリア率/所要/倒れ人数を §12 に追記。
+- **--negative**(ブリッジ窓):`verify_fungal_cave.js --negative` で 12 本の変異(nocleared 含む)が予告どおり赤を出すことを確認。
+- **項目4**:§7 の言い直し全部(verify_lore_check は `7906c70` で済・driver_speech_v2 (A1) は既存欠けなので別途)+ 全数走査(約 13〜16 h)。
+- **実機でしか確かめられない点**:青緑の明滅の iOS 発熱/酔い・引き寄せ/包み込み/正体バレの文が小画面で読めるか・グリックの触手の先の切れ(項目1 の依頼者判断④)・http 起動での音声再生・手下全滅で自分から出てくる演出が自然に見えるか。
