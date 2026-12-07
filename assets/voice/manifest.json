@@ -678,5 +678,13 @@
     "speaker": 84,
     "durationSec": 26.272,
     "hash": "ac2fddb79015ece7"
+  },
+  "nar_clear_fungal-cave": {
+    "category": "event",
+    "file": "event/nar_clear_fungal-cave.mp3",
+    "text": "鍾乳石の正体——ローパーは幾条もの触手を力なく垂らし、濡れた岩肌の一つ目は、ゆっくりと閉じていった。発光菌糸の青緑の明かりが、地底湖の水面にまた静かに映りはじめる。採集人の持っていた光苔の袋が、崩れた菌糸の傘の陰に見つかった。——だが、この地の底はまだ深く、どこまで続いているのか、誰も知らない。",
+    "speaker": 84,
+    "durationSec": 26.251,
+    "hash": "64579985ea7f31e7"
   }
 }
