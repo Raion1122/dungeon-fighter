@@ -44,7 +44,8 @@
  *      (4b) executeSkillOn(ally, "mage", "invisibility", -1) ⇒ false・枠は減らない
  *      (4c) 主人公 (魔法使い) の技の候補に invisibility が入らない (playerAttackTurn の pickLeaderAction に渡る choices を捕まえる。
  *           同じ条件の fireball は入る = 対照) + MAGE_SKILLS.invisibility.outOfCombat === true
- *   §5 (5a) 開発モード: 棚に「巻物・インビジビリティ」・「購入 1G」・1G で買える (金貨 0・所持 1)・common は「購入 <SCROLL_SHELF_PRICE>G」
+ *   §5 (5a) 開発モード: 棚に「巻物・インビジビリティ」・「購入 <uncommon 正価>G」・その額で買える (金貨 0 残・所持 1)・common は「購入 <SCROLL_SHELF_PRICE>G」
+ *           ⚠ 2026-11-30 項目3 で開発陳列も 1G をやめ rarity 準拠の正価 (uncommon 240 / rare 640) にした。価格は SCROLL_RARITY_PRICE_TV から引く
  *      (5b) 開発モードでない: 並ばない・shopBuyScroll = noitem (罠D)
  *      (5c) learnScroll ⇒ knownSpellsTV.mage に invisibility・引き出しの呪文一覧に出る (主人公 Lv1 では [Lv<levelReq> 必要])
  *      (5d) 枠に置くと、傾向の「全般 / 雑魚 / ボス」の候補 (引き出し #pmDrawer と準備画面 #apRows の両方の <option>) に出ない
@@ -151,6 +152,17 @@ if (DCS.length < 6) vetFail('(2b) ソースの perceptionDC が 6 件未満 (' +
 const PRICE_M = PRISTINE[F_TAVERN].match(/const SCROLL_SHELF_PRICE = (\d+);/);
 if (!PRICE_M) vetFail('ソースに const SCROLL_SHELF_PRICE = <n>; が無い');
 const PRICE = parseInt(PRICE_M[1], 10);
+/* ★[テストプレイ修正 2026-11-30 項目3] 開発陳列の巻物は 1G をやめ rarity 準拠の正価 (common 80 / uncommon 240 / rare 640)。
+ *   価格は配信中のソース SCROLL_RARITY_PRICE_TV から引く (⛔ ページの答えから作らない)。 */
+const RARITY_PRICE_M = PRISTINE[F_TAVERN].match(/const SCROLL_RARITY_PRICE_TV = \{([^}]*)\};/);
+if (!RARITY_PRICE_M) vetFail('ソースに const SCROLL_RARITY_PRICE_TV = {...}; が無い');
+const rarityPriceOf = (rarity) => {
+  if (rarity === 'common') return PRICE;
+  const mm = RARITY_PRICE_M[1].match(new RegExp('\\b' + rarity + ':\\s*(\\d+)'));
+  return mm ? parseInt(mm[1], 10) : null;
+};
+const INV_PRICE = rarityPriceOf(INV_SCROLL.rarity);
+if (!INV_PRICE) vetFail('(5a) ソースから透明化 (' + INV_SCROLL.rarity + ') の rarity 価格を引けない');
 const COMMON_TV = CAT_TV.filter((c) => c.rarity === 'common');
 /* 依頼書 §2-3 の式 (ドライバ側の経路)。20 は常に成功・1 は常に失敗。修正値 = 盗賊入り +6 / 透明化・エルフなし +2 / エルフ入り +4 */
 const P23 = (b, dc) => { let n = 0; for (let r = 1; r <= 20; r++) if (r === 20 || (r !== 1 && r + b >= dc)) n++; return n; };
@@ -676,15 +688,15 @@ async function runSuite(browser, port, mutKey, label) {
     await bootTavern('', true);
     const tvAns = await page.evaluate(() => ({ dev: DF_DEV_MAGIC_SHOP, spell: (MAGE_SKILLS_UI.find((s) => s.id === 'invisibility') || null), scroll: SCROLL_CATALOG_TV['scroll-invisibility'] || null }));
     {
-      await page.evaluate(() => __equipTV.setGold(1));
+      await page.evaluate((g) => __equipTV.setGold(g), INV_PRICE);
       const rows = await shelfRows();
       const inv = rows.filter((x) => x.name === INV_SCROLL.name);
       const commons = COMMON_TV.map((c) => rows.filter((x) => x.name === c.name)[0] || null);
       const buy = await page.evaluate((id) => { const r = __equipTV.shopBuyScroll(id); return { r, gold: __equipTV.gold(), stock: __equipTV.scrollStock()[id] || 0 }; }, INV_SCROLL.id);
-      const ok = tvAns.dev === true && inv.length === 1 && inv[0].btn === '購入 1G'
+      const ok = tvAns.dev === true && inv.length === 1 && inv[0].btn === '購入 ' + INV_PRICE + 'G'
         && commons.every((x) => x && (x.btn === null || x.btn === '購入 ' + PRICE + 'G')) && commons.some((x) => x && x.btn === '購入 ' + PRICE + 'G')
-        && buy.r.ok === true && buy.r.price === 1 && buy.gold === 0 && buy.stock === 1;
-      R.check('(5a)', '開発モード: 棚に「' + INV_SCROLL.name + '」・「購入 1G」・1G で買える (金貨 0・所持 1)・common は「購入 ' + PRICE + 'G」', ok,
+        && buy.r.ok === true && buy.r.price === INV_PRICE && buy.gold === 0 && buy.stock === 1;
+      R.check('(5a)', '開発モード: 棚に「' + INV_SCROLL.name + '」・「購入 ' + INV_PRICE + 'G」(uncommon の正価)・' + INV_PRICE + 'G で買える (金貨 ' + INV_PRICE + '→0・所持 1)・common は「購入 ' + PRICE + 'G」', ok,
         { dev: tvAns.dev, rows, buy });
     }
     {
