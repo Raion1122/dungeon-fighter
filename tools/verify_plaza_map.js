@@ -102,6 +102,26 @@ for (const rel of ['tavern.html', 'js/tavern-map.js', 'js/town-map.js', 'town.ht
   catch (e) { console.error('[driver] git show ' + BASE_REV + ':' + rel + ' が読めません: ' + String(e.message || e).slice(0, 200)); process.exit(2); }
 }
 
+/* ★[2026-12-07 取り直し] (5a) initTavernMap と (5b) の town.html は「触らない約束の範囲」だが、c310d8c 以降
+   プラザとは別のチケットが多数、この 2 つの範囲を**正当に**書き換えた (= プラザの退行ではない)。代表例:
+     ・UI 重厚感 Phase1-3 (8bd009b / ac513ca / 9c480b3 / 6c5036e / ef4d657 / cb63daa 他)  … 羊皮紙テーマ・卓・めくり
+     ・新シナリオ/行き先 (b1c6474 arcane-tower / 07d2946 raider-camp / 60a1e96 sea-wreck / 8bd3080 misty-manor /
+       e5784f2 desert-tomb / f2bc493 火口の社) の SITES・UNLOCK・依頼票
+     ・仲間 Lv±2 連動 938d72e / 掲示板撤去 0077992 / 固有ボス化 1dac40e・4f9333b / D-1 推奨表示 6af15f1 /
+       cast (#117/#121) / 足音 7ebbe42 / タブ名統一 90842aa / mp3 BGM 復旧 cee74c8 / 起動画面 1ac64d0・ab515f5
+   (5c) の品の表 2 つ / refreshPlazaStock と (5b) のプラザ由来 JS 3 本 (tavern-map / town-map / npc-crowd) は
+   c310d8c と今もバイト一致 = プラザ本体は無傷。⇒ ドリフトした 2 範囲の照合基準だけを、現在の正当な姿を持つ
+   最近のコミット SHELL_REV へ前倒しする (frost_hold a2fbeea / witch_hut 0445dc9 と同じ「基準を last-touch へ移す」手当て)。
+   00614bf = 全数走査 (sweep1205) の複製元。tavern.html / town.html とも作業ツリーと LF 正規化でバイト一致を確認済み
+   (= 将来この 2 範囲が動けば (5a)(5b) はまた赤 = 退行検知は生きている)。
+   ⛔ c310d8c (BASE) は (5c) とプラザ由来 JS 3 本の基準なので動かさない。 */
+const SHELL_REV = '00614bf';
+const SHELL = {};
+for (const rel of ['tavern.html', 'town.html']) {
+  try { SHELL[rel] = execFileSync('git', ['show', SHELL_REV + ':' + rel], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }); }
+  catch (e) { console.error('[driver] git show ' + SHELL_REV + ':' + rel + ' が読めません: ' + String(e.message || e).slice(0, 200)); process.exit(2); }
+}
+
 /* 変異 (依頼書 §8 の表)。edits = [[file, anchor, patch], ...]。⚠ アンカーも置換も 1 行に収める */
 const MUTATIONS = {
   filteridx: { expect: ['(2c)'], why: '⭐ 罠 B: renderPlazaShop が開いた露店の行だけを描き、data-idx を露店の中で 0 から振る (openStall で描き直す)',
@@ -770,8 +790,10 @@ async function mainFlow(browser, vpName) {
     };
     const tvNow = undo102(undo102(lf(frozen('tavern.html')), UNDO102_TV), UNDO103_TV), tvBase = lf(BASE['tavern.html']);
     const sliceTo = (s, startStr, endStr) => { const a = s.indexOf(startStr); if (a < 0) return null; const b = s.indexOf(endStr, a); return b < 0 ? null : s.slice(a, b + endStr.length); };
-    const itmNow = sliceTo(tvNow, '(function initTavernMap() {', '\n  })();'), itmBase = sliceTo(tvBase, '(function initTavernMap() {', '\n  })();');
-    check('(5a) 配信中の tavern.html の initTavernMap ("(function initTavernMap() {" 〜 次の "})();") が ' + BASE_REV + ' とバイト一致 (LF に揃えて・#102 の時刻の 1 行と #103 の卵の 2 ブロックを除いて)',
+    /* ★[2026-12-07] (5a) は initTavernMap を SHELL_REV (現在の正当な姿) と直に比べる (c310d8c 以降の非プラザの
+       正当な書き換えを拾わないため・上の SHELL_REV のコメント参照)。SHELL は既に #102/#103 を含むので undo は当てない。 */
+    const itmNow = sliceTo(lf(frozen('tavern.html')), '(function initTavernMap() {', '\n  })();'), itmBase = sliceTo(lf(SHELL['tavern.html']), '(function initTavernMap() {', '\n  })();');
+    check('(5a) 配信中の tavern.html の initTavernMap ("(function initTavernMap() {" 〜 次の "})();") が ' + SHELL_REV + ' (現在の正当な姿・全数走査の複製元) とバイト一致 (LF に揃えて)',
       !!itmNow && itmNow.length > 20000 && itmNow === itmBase,
       { now: itmNow && itmNow.length, base: itmBase && itmBase.length, lines: itmNow && itmNow.split('\n').length, crlfServed: (frozen('tavern.html').toString('utf8').match(/\r\n/g) || []).length });
     /* ★[#99] index.html は (5b) の対象から外した。理由 = #99 で装備の名前を変えた (独自品 19 品を SRD の名前へ・
@@ -799,11 +821,17 @@ async function mainFlow(browser, vpName) {
       return s;
     };
     const b5 = ['js/tavern-map.js', 'js/town-map.js', 'town.html', 'js/npc-crowd.js'].map((rel) => {
-      const now = frozen(rel), base = BASE[rel];
-      const n102 = (r, s) => r === 'town.html' ? undo102(s, UNDO102_TOWN) : s;   // ★[#102]
-      return { rel, same: n102(rel, drop101(rel, drop100(rel, lf(now)))) === lf(base), raw: Buffer.compare(now, base) === 0, bytes: now.length };
+      const now = frozen(rel);
+      if (rel === 'town.html') {
+        /* ★[2026-12-07] town.html は SHELL_REV (現在の正当な姿) と直に比べる (c310d8c 以降の UI 重厚感 Phase1-3 等の
+           正当な書き換えを拾わないため)。SHELL は既に #101/#102 を含むので drop101 / undo102 は当てない。
+           プラザ由来の JS 3 本は従来どおり c310d8c (BASE) と #100 の PLAZA だけ除いて比べる (いまもバイト一致)。 */
+        return { rel, same: lf(now) === lf(SHELL[rel]), raw: Buffer.compare(now, SHELL[rel]) === 0, bytes: now.length, base: SHELL_REV };
+      }
+      const base = BASE[rel];
+      return { rel, same: drop100(rel, lf(now)) === lf(base), raw: Buffer.compare(now, base) === 0, bytes: now.length, base: BASE_REV };
     });
-    check('(5b) js/tavern-map.js / js/town-map.js / town.html / js/npc-crowd.js (#100 の PLAZA・#101 の更新情報の窓・#102 の夜の関門を除いて) が ' + BASE_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
+    check('(5b) js/tavern-map.js / js/town-map.js / js/npc-crowd.js は ' + BASE_REV + ' (#100 の PLAZA を除いて)・town.html は ' + SHELL_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
     const parts5c = [['const PLAZA_ITEMS_TV = {', '\n  };'], ['const PLAZA_ITEMS_COMMON_TV = {', '\n  };'], ['function refreshPlazaStock(', '\n  }\n']].map(([a, z]) => {
       const n = sliceTo(tvNow, a, z), bb = sliceTo(tvBase, a, z);
       return { from: a, len: n && n.length, same: !!n && n.length > 200 && n === bb };
