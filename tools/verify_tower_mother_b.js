@@ -365,8 +365,33 @@ const TAV_PROBE = () => {
            mother: !!document.querySelector('#npcLayer .npcUnit[data-npc="towerMother"]'),
            mark: localStorage.getItem('dragonfighters.towerMotherHome'), cleared, facts };
 };
-/* 酒場: 母子を 1 人押す (要素の画面内の部分の中心 = K16) → 吹き出しと主人公 */
+/* 酒場: 母子を 1 人押す (要素の画面内の部分の中心 = K16) → 吹き出しと主人公
+ * ★[2026-12-07 取り直し] compact では卓面がカメラ追従 (applyCamera: 画面より広いとき camX は
+ *   主人公の px を中心に clamp) なので、主人公から離れた席 (harold=[4,7] は主人公の初期 (7,8) から
+ *   3 列左) が初期カメラで画面外に出る。全数走査 r1205 で harold の要素が完全に左外 (visW=-8/centerX=-47)
+ *   になり K16 の「画面内の部分を押す」が効かなくなった (息子の席が「中心だけ外」から「全部外」へ)。
+ *   真因は本体の押し判定の不具合ではない (= (b) ではない)。到達できる 3 ケースはどれも sayOk:true・
+ *   moving:false で、押せば自分の say が出て主人公は歩き出さない。本体は npcUnit の click で npcTapped が
+ *   stopPropagation するので歩かない (tavern.html:13682)。席が画面外なのは #questBoard 撤去 (0077992) 等で
+ *   compact の insets→avail→zoom→カメラが変わり席が初期カメラの外へ寄ったため = 答え (カメラ) のずれ。
+ *   ⇒ 押す前に本体の read-seam __TAVERN_TV.walkTo(c,r) で主人公をその席の列へ歩かせてカメラを寄せ、
+ *      停止 (isMoving=false) を待ってから押す (席の行 7 ではなく主人公の行へ歩くので札へ重ならない)。
+ *   ⚠ 変異・desktop は従来どおり (desktop は全景なので walkTo をしない)。before は寄せた後に取り直す
+ *      (= 「押しても歩き出さない」は寄せ後の静止位置と押下後を比べる。意味は不変)。 */
 async function tapFamily(p, key) {
+  /* compact のときだけカメラをその席の列へ寄せる (本体の walkTo を使う。本体は 1 バイトも変えない) */
+  await p.evaluate(async (k) => {
+    const tv = window.__TAVERN_TV;
+    if (!tv || !tv.compact || !tv.compact() || !tv.walkTo) return;
+    const n = (window.NPC_CROWD && window.NPC_CROWD.REUNION || []).find((x) => x.key === k);
+    const cell = n && window.NPC_CROWD.cellsOf ? (window.NPC_CROWD.cellsOf(n) || [])[0] : null;
+    if (!cell) return;
+    const hero = tv.heroTile();
+    if (hero && hero.c === cell[0]) return;        /* 既にその列なら歩かない */
+    tv.walkTo(cell[0], hero ? hero.r : cell[1]);     /* 席の列・主人公の行へ (席の行には乗らない) */
+  }, key);
+  { const t0 = Date.now(); while (Date.now() - t0 < 10000) { if (!(await p.evaluate(() => window.__TAVERN_TV.isMoving()))) break; await sleep(100); } }
+  await sleep(200);
   const before = await p.evaluate(() => window.__TAVERN_TV.heroTile());
   const pt = await p.evaluate((k) => {
     const el = document.querySelector('#npcLayer .npcUnit[data-npc="' + k + '"]');
