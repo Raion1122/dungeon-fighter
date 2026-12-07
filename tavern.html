@@ -2863,6 +2863,15 @@
     .pmDrawerFold > summary::before { content: "▸ "; color: var(--pm-gold); }
     .pmDrawerFold[open] > summary::before { content: "▾ "; }
     .pmDrawerFoldBody { padding-top: 6px; }
+    /* ★案B(小スマホで引き出しが読み切れない直し): compact だけ傾向段 (#pmDrawerAp) を
+       既定で畳む details。summary「傾向」をタップで中身(指示の傾向と作戦)が開く。
+       ⚠ この details は JS が compact のときだけ作る(desktop には plain な div のまま
+         存在する)ので、ここの規則は desktop の見た目に 1px も触れない。
+       既存の折り畳み段 (.pmDrawerFold) と見た目をそろえる。 */
+    details.pmApFold > summary { cursor: pointer; list-style: none; }
+    details.pmApFold > summary::-webkit-details-marker { display: none; }
+    details.pmApFold > summary::before { content: "▸ "; color: var(--pm-gold); }
+    details.pmApFold[open] > summary::before { content: "▾ "; }
     /* 引き出しの中の装備リストも暗幕へ馴染ませる (#pmDrawer .skillItem と同じ理由)。
        ⛔ .equipItem / .equipSlotChip 本体は 1 行も書き換えない (準備画面の見た目は不変)。 */
     #pmDrawer .equipItem { background: rgba(255,245,210,0.10); color: #f0e6d0; border-color: rgba(224,180,60,0.16); }
@@ -9711,6 +9720,22 @@
     catch (e) { return true; }
   })();
 
+  /* ══ 撤退スイッチ ?pmfit2=0 (小スマホ向け compact 調整・案B) ════════════════
+     OFF = 縦の短いスマホ(compact ≤720px)での「傾向段の作戦トグルを既定で畳む」調整を
+       切り、#56 までの姿(= 下まで送ると途中の段が画面上へ出る赤い状態)へ戻す。
+     ⚠ 既存の ?pmfit=0(#56 を丸ごと切って 42vh/30vh の自前スクロールへ戻す)とは独立。
+     ⚠ 判定はここ 1 箇所だけ(PM_FIT_ON と同じ作法で URL を 1 回読む)。
+     ⚠ ページ遷移をまたがない(マッチング画面は tavern.html の中で完結する)。 */
+  const PMFIT2_ON = (function () {
+    try { return new URLSearchParams(window.location.search).get("pmfit2") !== "0"; }
+    catch (e) { return true; }
+  })();
+  /* compact(縦の短いスマホ)かどうか。CSS の @media (max-width:720px) と同じ境を見る。 */
+  function pmIsCompact() {
+    try { return window.matchMedia("(max-width: 720px)").matches; }
+    catch (e) { return (window.innerWidth || 9999) <= 720; }
+  }
+
   /* ══ #60 撤退スイッチ ?pmback=0 ════════════════
      OFF = マッチング画面の「🍺 酒場へ戻る」が出ない = 従来どおり出発の口だけ。
      ⚠ 判定はここ 1 箇所だけ (PREP_SKIP_ON / PM_SETUP_ON と同じ作法。2 箇所で URL を
@@ -11291,16 +11316,31 @@
                 (selection.actionPriority[classKey] = { general: null, mob: null, boss: null, travel: null });
     const equippedIds = apEquippedIdsFor(slot, classKey);
     const nameOf = (id) => { const hit = slot.skillPool.find(sk => sk.id === id); return hit ? hit.name : id; };
-    const apSec = document.createElement("div");
-    apSec.className = "pmDrawerSec";
+    /* ★案B(小スマホで引き出しが読み切れない直し): compact(縦の短いスマホ ≤720px)でだけ、
+       傾向段 (#pmDrawerAp) を既定で畳んだ details にして素の高さを下げる(装備段が compact で
+       既定折り畳みなのと同じ考え。summary「傾向」をタップで中身=指示と作戦が開く)。
+       ⚠ 傾向段は dropdowns(.apRows)で埋まっており、作戦トグル(.apTactics)だけ畳んでも
+         素の高さはほとんど縮まない(実測 3px)ので、段ごと畳む。
+       ⚠ デスクトップ/ノート(非 compact)では従来どおり plain な div のまま(1px も変えない)。
+       ⚠ class は pmApFold(別 class)。pmDrawerFold は付けない(verify_pm_drawer_fit の
+         (0d)/(1c)/(2c) の折り畳み母集団に入れない)。撤退 ?pmfit2=0 でこの畳みだけを切る。 */
+    const apCompactFold = PMFIT2_ON && pmIsCompact();
+    const apSec = document.createElement(apCompactFold ? "details" : "div");
+    apSec.className = "pmDrawerSec" + (apCompactFold ? " pmApFold" : "");
     apSec.id = "pmDrawerAp";
-    const apHead = document.createElement("div");
+    if (apCompactFold) {
+      apSec.open = !!pmFoldOpen["pmDrawerAp"];
+      apSec.addEventListener("toggle", () => { pmFoldOpen["pmDrawerAp"] = apSec.open; });
+    }
+    const apHead = document.createElement(apCompactFold ? "summary" : "div");
     apHead.className = "pmDrawerSecHead";
     apHead.textContent = "傾向";
     const apHint = document.createElement("span");
     apHint.className = "pmDrawerHint";
     apHint.textContent = "指示は傾向です。射程やスロットが足りなければ別の手を打ちます";
-    apHead.appendChild(apHint);
+    /* desktop は従来どおり見出しの中にヒントを入れる。compact は summary を短く保ちたいので、
+       ヒントは中身(body)側へ回す(段を開いたときに読める)。 */
+    if (!apCompactFold) apHead.appendChild(apHint);
     const rowsEl = document.createElement("div");
     rowsEl.className = "apRows";
     rowsEl.id = "pmDrawerApRows";
@@ -11347,8 +11387,10 @@
       rowsEl.appendChild(rowEl);
     }
     apSec.appendChild(apHead);
+    if (apCompactFold) apSec.appendChild(apHint);   // compact はヒントを中身(body)側へ
     apSec.appendChild(rowsEl);
     // ★B1 作戦: 引き出しにも ON/OFF の作戦を描く (準備画面と同じ selection.actionTactics を共有)。
+    //   compact では上の details の中身として一緒に畳まれる(別畳みにはしない)。
     const apTacticsEl = document.createElement("div");
     apTacticsEl.className = "apTactics";
     apTacticsEl.id = "pmDrawerApTactics";
