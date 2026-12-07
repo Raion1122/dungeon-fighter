@@ -1,15 +1,15 @@
 {
   "_note": "非退行 assert の基準値。固定コミット比較の自己失効を避けるための golden。更新は `node tools/driver_mapeditor_railkit.js --update-golden` のみ。差分は必ず git diff でレビューしてから commit すること。",
   "capturedFrom": {
-    "rev": "f150cfa",
-    "subject": "map-editor/Phase6-2.5: 線路を隣接に合わせて自動でつなぐ(プラレール式)",
+    "rev": "626ae3e",
+    "subject": "test(probe_boss_latch): (d) のボス曲を mp3 復旧後の選曲から導く",
     "dirty": false
   },
   "values": {
-    "canvas-L": "e62732c5763fef629cab96388324e88a11bdd4d45c17efe47c074df533810ac8",
-    "canvas-S": "cbab5a99fce04bab34e81ad005ad13faff217036dff06760502c3f82deb0724e",
-    "canvas-X": "4ef27537d2b80ca0090e613b092247fcc737e95b807ab4fa9127915545f4d44a",
-    "canvas-T": "055ac4691135e1fdb87f9414f43aaa27810ab2b0c2710821b64bef9f8cb585bc",
-    "canvas-P6": "044ef1ff3032382436f89cff0bb11aa885e52ed8d5b8c9d125bc6fbbaffeb072"
+    "canvas-L": "8e4edf55dcfccde907f24a4bac2f774eed70aeddae7049c0336faeeeeb69c72b",
+    "canvas-S": "007e742c5ea85ebd06582fa62de5aabed568ffe627acc1fdc0a204c47ad983e7",
+    "canvas-X": "31cb9a105d98af9d63124dacf5681e5f9e507ba6258327a66e2ab4d4c426b06c",
+    "canvas-T": "60e8ea9c1d7ddaef64ea877fd984cd5f8f174bdc34c9770124b8b1f1ce7ceed9",
+    "canvas-P6": "ad01ad4519eefb788a761f19b32f05dc700a59a7aa98930b01479bd4c2058426"
   }
 }
