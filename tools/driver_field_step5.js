@@ -23,7 +23,9 @@
  *   (D) findSovereignAddWaveTile: 全格子点で「baseline が非壁を返した点は完全一致」かつ
  *       「修正版は決して壁を返さない」
  *   (E) spawnWave の by クランプが正常系で no-op (馬車/主人公の行が 1..MAP_H-2 の内側)
- *   (F) RNG 非汚染: 修正コードが Math.random を 1 度も引かない (呼び出し回数を baseline と比較)
+ *   (F) RNG 非汚染: STEP5 コードは Math.random を増やさない (呼び出し回数を baseline と比較)。
+ *       ⚠ 2026-12-07: 9ec95e5 (#117 idle chatter) が初回描画で 1 回引くようになったため、
+ *       ゼロ点は baseline + KNOWN_RNG_DELTA(=1)。詳細は下の KNOWN_RNG_DELTA のコメント。
  *
  * 使い方:
  *   node tools/driver_field_step5.js [--headful] [--browser <path>] [--port N]
@@ -48,6 +50,22 @@ const BASELINE_DIR = arg('baseline-dir', path.join(os.tmpdir(), 'df_step5_baseli
 
 const TILE_SIZE = 96;
 const WAGON_DS = 240;          // ENEMY_TYPES.caravanWagon.displaySize (index.html:5781)
+
+// ── baseline (68b7ec9) からの既知の RNG 差分 ────────────────────────────────
+// 9ec95e5 「#117 項目2 — 固定キャスト 12 人と歩いている間の独り言 (撤退 ?cast=0)」(2026-11-21)
+// で renderWorld のフレームループに tickIdleChatter() が入った。その初回フレームで
+//   if (!idleChatterNextAt) { idleChatterNextAt = now + IDLE_CHATTER_FIRST_MS
+//                                                 + Math.random() * IDLE_CHATTER_SPAN_MS; return; }
+// を通り、最初の独り言の時刻 (15〜35 秒後) を決めるために Math.random を 1 回だけ引く (index.html)。
+// ★これは STEP5 の spawnWagon / findSovereignAddWaveTile / spawnWave の座標安全化とは無関係な
+//   別機能で、同期セットアップ (馬車・敵の配置) が済んだ後の初回描画で走る。そのため馬車 world 座標
+//   (A2) と enemies 長 (A4) は baseline とビット一致のまま (実測: wagon=(792,1176)・enemies=4 が
+//   両者一致)。決定論は壊れていない = 既知の良性差分。
+// ⛔ この 1 回は cands 判定より前 (DFCast と allies があれば引く) なので ?cast=0 でも同じ。
+//    68b7ec9..main の二分探索で特定 (ec42073=499 → 9ec95e5=500。それ以外のコミットは据え置き)。
+// したがって以下の RNG 非汚染検査は「baseline + この既知の 1 回」をゼロ点にする。
+// これ以外の増減 (STEP5 コードが RNG を引き始める等) は従来どおり赤のまま弾く。
+const KNOWN_RNG_DELTA = 1;   // 9ec95e5 (#117 idle chatter 初回スケジューリング) の 1 回
 
 // ── 隊商護衛の生成クエストペイロード (driver_field_step0.js と同形) ──────────
 // ⚠️ themeId:"caravan-road" が FIELD_THEMES 唯一の屋外キー。ここを外すと別シナリオを測ることになる。
@@ -344,8 +362,10 @@ async function loadCase(browser, base, spawns) {
       fw.idx === bw.idx, 'fix.idx=' + fw.idx + ' baseline.idx=' + bw.idx);
     check('(A4) 非退行: enemies.length が baseline と一致', fixN.enemiesLen === basN.enemiesLen,
       'fix=' + fixN.enemiesLen + ' baseline=' + basN.enemiesLen);
-    check('(A5) ★RNG 非汚染: Math.random の呼び出し回数が baseline と一致',
-      fixN.rngCalls === basN.rngCalls, 'fix=' + fixN.rngCalls + ' baseline=' + basN.rngCalls);
+    check('(A5) ★RNG 非汚染: STEP5 コードは RNG を汚さない (baseline + 既知差 ' + KNOWN_RNG_DELTA + ' のみ)',
+      fixN.rngCalls === basN.rngCalls + KNOWN_RNG_DELTA,
+      'fix=' + fixN.rngCalls + ' baseline=' + basN.rngCalls + '  既知差=' + KNOWN_RNG_DELTA +
+      ' (9ec95e5 #117 idle chatter 初回スケジューリング)');
     check('(A6) 正常系ではフットプリント全体が非壁 (= 移設が起きる余地がない)',
       fw.footprintClear === true, 'wallTiles=' + JSON.stringify(fw.footprintWallTiles || []));
     check('(A7) 正常系では warn を出さない (黙って動く)',
@@ -390,8 +410,10 @@ async function loadCase(browser, base, spawns) {
         (fixB.warns.find(w => w.indexOf('[spawnWagon]') >= 0) || '(なし)').slice(0, 130));
       check('(B5) __wagonProbe の outcome が "footprint"',
         (fixB.wagonProbe[0] || {}).outcome === 'footprint', JSON.stringify(fixB.wagonProbe[0] || null));
-      check('(B6) 異常系でも RNG 消費は増えない', fixB.rngCalls === basB.rngCalls,
-        'fix=' + fixB.rngCalls + ' baseline=' + basB.rngCalls);
+      check('(B6) 異常系でも STEP5 の RNG 消費は増えない (baseline + 既知差 ' + KNOWN_RNG_DELTA + ' のみ)',
+        fixB.rngCalls === basB.rngCalls + KNOWN_RNG_DELTA,
+        'fix=' + fixB.rngCalls + ' baseline=' + basB.rngCalls + '  既知差=' + KNOWN_RNG_DELTA +
+        ' (9ec95e5 #117 idle chatter)');
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -413,8 +435,10 @@ async function loadCase(browser, base, spawns) {
         !!fc.centerTile && fc.centerTile[0] >= 0 && fc.centerTile[1] >= 0 &&
         fc.centerTile[0] < fixC.mapW && fc.centerTile[1] < fixC.mapH && fc.footprintClear === true,
         '中心タイル=' + JSON.stringify(fc.centerTile) + ' footprintClear=' + fc.footprintClear);
-      check('(C3-' + label + ') RNG 消費が baseline と一致', fixC.rngCalls === basC.rngCalls,
-        'fix=' + fixC.rngCalls + ' baseline=' + basC.rngCalls);
+      check('(C3-' + label + ') RNG 消費が baseline + 既知差 ' + KNOWN_RNG_DELTA + ' と一致',
+        fixC.rngCalls === basC.rngCalls + KNOWN_RNG_DELTA,
+        'fix=' + fixC.rngCalls + ' baseline=' + basC.rngCalls + '  既知差=' + KNOWN_RNG_DELTA +
+        ' (9ec95e5 #117 idle chatter)');
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -439,8 +463,10 @@ async function loadCase(browser, base, spawns) {
       check('(D3) 移設は最寄り (Chebyshev 距離 <= 3) に収まっている',
         !!fd.centerTile && Math.max(Math.abs(fd.centerTile[0] - fb2[0]), Math.abs(fd.centerTile[1] - fb2[1])) <= 3,
         'r=' + (fd.centerTile ? Math.max(Math.abs(fd.centerTile[0] - fb2[0]), Math.abs(fd.centerTile[1] - fb2[1])) : '?'));
-      check('(D4) RNG 消費が baseline と一致', fixD.rngCalls === basD.rngCalls,
-        'fix=' + fixD.rngCalls + ' baseline=' + basD.rngCalls);
+      check('(D4) RNG 消費が baseline + 既知差 ' + KNOWN_RNG_DELTA + ' と一致',
+        fixD.rngCalls === basD.rngCalls + KNOWN_RNG_DELTA,
+        'fix=' + fixD.rngCalls + ' baseline=' + basD.rngCalls + '  既知差=' + KNOWN_RNG_DELTA +
+        ' (9ec95e5 #117 idle chatter)');
     }
 
     // ══════════════════════════════════════════════════════════════════════
