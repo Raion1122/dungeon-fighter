@@ -1,7 +1,7 @@
 # 地底の菌糸洞(fungal-cave)の実装 — 本筋外の行き先 1 か所(発光キノコの地底洞・2 ノード・Lv8)
 
 - **起草**: 2026-12-05(計画窓) / **ステータス**: **承認済**(2026-12-05 依頼者承認「承認してノートに記載」)
-- **着手**: 項目1(素材の取り込み)に着手(2026-12-05)。⚠ **項目2 以降は全数走査が緑で終わってから**(会議の決定・走査を 2 本重ねない)。
+- **着手**: **項目2 済み(STEP1〜6)・次は項目3 から**(2026-12-07・ブリッジ branch `duet/20261207-184625`)。項目1(素材)= `03b30c4`(2026-12-05)。項目2 の全数走査前提は満たした(走査 323 本 12/06 完走 + 答え取り直し 35 本 12/07 完了・push 済み)。詳細は §12。
 - **番号**: 振らない(README の #120 以降は番号を振らない運用 = desert-tomb / misty-manor / sea-wreck / crater-shrine の 4 か所と同じ。詳細は §11)
 - **触るファイル(本実装で)**: `index.html` / `tavern.html` / `js/df-mapdef.js` / `tools/make_grid_map.py` / `tools/codex1_sprites.json` / `js/changelog.js` / `assets/`(焼き MAP 2 枚 + スプライト 3 体 + 受注帯 + クリア音声)/ `tools/verify_fungal_cave.js`(新規)
 - ⛔ **触らないファイル**: `js/world-map.js` / `world.html`(ワールドマップに点を置かない = crater-shrine と同じ。SITES 不在)・`town.html` / `title.html` / `audio.js`(クリア音声の配線が id キーで自動なら不要。§4-STEP6 で確認)・`js/save-slots.js` / `js/tavern-map.js` / `js/npc-crowd.js`・勝利判定 / `defeatEnemy()` / `runEncounter` の手番ループ / `checkTrapTrigger()`。
@@ -450,10 +450,60 @@ py tools/add_changelog.py "<b>新しい行き先「地底の菌糸洞」</b> —
 
 ---
 
-### 12-2〜12-4(項目2〜4・実装窓が埋める)
+### 12-2 項目2(本体)の結果(2026-12-07・ブリッジ branch `duet/20261207-184625`)
 
-- コミットハッシュ / ドライバ結果(`N/N` と `--negative M/M`)
-- 非退行の実測値(§7 の本数)
-- 依頼書からの逸脱と理由(特に §2-2 罠A/B/C の最終判断)
-- 強さの実測(Lv8・4 人・N=10 のクリア率/全滅率/所要/残 HP)
-- 残った宿題(iOS 実機・グリックの触手の切れ)
+#### (a) コミット(意味ごとに分割)
+
+| hash | 件名 | 内容 |
+|---|---|---|
+| `e2f7310` | 菌糸洞 項目2 STEP1 — テーマ定義 (df-mapdef.js) | THEMES 1 行 + THEME_DEFAULT_ENEMIES 1 行(`{mob:[grick],boss:roper}`)。屋外テーマには入れない。 |
+| `3cf5618` | 菌糸洞 項目2 STEP1〜6 本体 (index.html / tavern.html) | STEP1〜6 の本体を 1 コミットへ(下記理由)。SCENARIOS/NARRATIONS/TEX/ROAD_CHEST/NODE_EXTRA_SPAWN/ROOM_PAINTINGS/AMBIENT・敵 3 体・特別行動 2(`fungalGrabAction`→`roperTendrilPull`/`moundEngulf`)・雷吸収(`resolveElementDefense` 1 分岐 + `showDmgAt` 負値=緑「+N 吸収」)・擬態演出(`initFungalReveal`/`tryRevealRoper`・`?fungalreveal=0`)・罠A 先制(`tryFungalForewarnSurprise`)・入口 A2(知覚 DC14 無罰)・clearNarration・受注帯 `scene_fungal-cave.png`・SCENE_ART・`?fungal=0`・changelog 1 行。 |
+| `3446528` | 菌糸洞 項目2 — 着地スモーク smoke_fungal_cave.js | crater スモークの写し。素の実行 **21/21 PASS**。 |
+| `28d02db` | 菌糸洞 項目2 STEP6 — クリア締め音声 mp3 + 締めナレ検証を言い直し | VOICEVOX ENGINE 0.25.2・青山龍星しっとり(speaker84)で `nar_clear_fungal-cave.mp3`(26.251s)生成 → manifest + script.json ミラー。index は id キー自動(`nar_clear_<sid>`)= audio.js 不変 = changelog 対象外。検証言い直し 3 本(下記)。 |
+
+⭐ **コミット分割の判断**:changelog フックが「index/tavern を触る各コミットに changelog 更新必須」で、STEP1〜6 はほぼ全部 index.html を触るため STEP 毎に割ると changelog を 5 回捏造する羽目になる。crater-shrine の先例(`f2bc493` が本体 1 コミット)に倣い本体を 1 コミットへ束ね、df-mapdef(非ゲームロジック)・スモーク・音声は別コミットへ分けた。
+
+#### (b) 測り直しの結果(着手前・§2 の主張の再測定)
+
+- **§2-1 の口の行番号はすべて現行コードと一致・ずれ無し**(index.html は項目1 以降 別窓に触られておらず、ROAD_CHEST_GOLD 3986 / SCENARIO_TEX 4371 / NODE_EXTRA_SPAWN 5036 / ROOM_PAINTINGS 7447 / AMBIENT 9330 / salamander 12515 / SCENARIOS 13395 / NARRATIONS 17986 / LORE 33184・33223 / resolveElementDefense 20462 / koboldSnare 25164 / dispatch 41091 付近 / 設定呼出 42209 / A2 44869 / 分岐 45041 / buildCraterShrineRun 46719)。
+- §4-STEP6 の確認:クリア音声の読込は **id キー自動**(`"nar_clear_" + sid`・index.html:17916)= `audio.js` は不要(⛔触らない)を実読で確定。
+
+#### (c) 予告(§7)より良かった点(言い直しが不要だった)
+
+- **driver_wallbox 28/28 PASS(言い直し不要)**:3 体とも displaySize < 176(grick 86 / mound 150 / roper 145)+ `bodyRatio` 無し(salamander 先例の既定導出)にしたため、`N_LARGE`/`N_RATIO` の golden が動かなかった。§7 の「displaySize ≥ 176 なら N_LARGE / 比率を付けたら N_RATIO」の条件に当たらない設計を選んだ。
+- **verify_enemy_traits 15/15 PASS(非退行)**:3 体は `ENEMY_TRAITS`(元素表)に鍵を足さず def フラグ(physicalResistance / lightningAbsorb)で表現したため体質表は 13 鍵のまま。雷吸収は `resolveElementDefense` の分岐で `enemyElementMult` に非干渉。72 種の元素倍率も動的一致。
+- **雷の choke 非退行**:verify_bolt_bounce 15/15 PASS・verify_bolt_aim 全 OK・実プレイ雷再計算一致 9/9・pageerror 0(= 既存敵は誰も `def.lightningAbsorb` を持たず分岐に入らない)。
+
+#### (d) 流した検証(素の実行・直列・8765 不使用・⛔--negative 無し)
+
+| 検証 | 結果 |
+|---|---|
+| smoke_fungal_cave(新規) | **21/21 PASS**・pageerror 0 |
+| smoke_crater_shrine(回帰) | **17/17 PASS**・pageerror 0 |
+| verify_bolt_bounce | **15/15 PASS** |
+| verify_bolt_aim | 全 OK・実プレイ雷再計算 **一致 9/9**・0 FAIL(最終集計行は 200s ラッパで切れたが失敗ゼロ) |
+| verify_enemy_traits | **15/15 PASS** |
+| driver_wallbox | **28/28 PASS** |
+| verify_clear_narration | **29/29 PASS**(言い直し後) |
+| verify_clear_voice | **9/9 PASS**(言い直し後・固有 17/17) |
+| probe_phase2_live_narration | **13/13 PASS**(言い直し後・fungal-cave live fire ・rng 0) |
+| verify_lore_check | **22/26**(FAIL 4 = §7 予告どおり) |
+| driver_speech_v2 | **45/46**(FAIL 1 = 着手前からの赤) |
+
+#### (e) 項目4 へ回す赤(直さず報告・§7 の予告どおり)
+
+- **verify_lore_check (0b)(0c)(0d)(1h)** — ドライバ内蔵の SRD golden(69 鍵)が grick/roper/shamblingMound を「欠」判定。**ゲーム側は正しい**(ログが「グリック(脅威度2)」「シャンブリング・マウンド(脅威度5)」「ローパー(脅威度5)」を表示)。= 項目4 の golden 言い直し。
+- **driver_speech_v2 (A1)** — 「72 件中 71 に cry」=残り 1 件は **私の 3 体ではない既存の欠け**(salamander/tombWarden/manorWraith のいずれか)。§7 が「着手前に赤・非帰属」と予告済み。私の 3 cry(grick/roper/shamblingMound)は正しく在る。
+- 他に side/件数系(verify_quest_draw / verify_tavern_map / verify_quest_visibility / verify_party_four 等)は本回未走(§7・項目4 の全数走査で帰属確認する)。
+
+#### (f) 依頼書からの逸脱と理由(§2-2 罠A/B/C の最終判断)
+
+- **罠A(先制)**:`applySurpriseStun` は渡した index を全員 stun するため、n1 の**非ボスのグリックだけ**を targets にして渡す実装にした(ローパーはボス除外ではなく「渡さない」ことで無防備にならない)。発火は `currentNodeId === "n1"` の戦闘開始・1 回だけ。
+- **罠B(擬態)**:`initFungalReveal`/`tryRevealRoper` を新設(`inactive:true`・⛔`passiveNpc` は立てない=倒すまでクリアしない・⛔Sce4 の `startsDormant`/`initGuardians`/`guardian-dormant`/砦バナーは不使用)。接近 tick で 1 回だけ reveal・`fungalForewarned` で語り出し分け・`Math.random` 不引。`?fungalreveal=0` で擬態なし。
+- **罠C(雷吸収)**:`resolveElementDefense`(:20462)冒頭に 1 分岐(`def.lightningAbsorb` && `element==="lightning"`・heal は `maxHp` クランプ・負 dmg を返す)。4 経路すべてこの choke を通ると §2-2 の実測どおり。表示は `showDmgAt` の負値=緑「+N 吸収」の小追加。`?enemytraits=0` で従来どおり減る。
+
+### 12-3 残った宿題(項目3・項目4・実機)
+
+- **項目3**(本回未着手):`tools/verify_fungal_cave.js` 新規(port 10711・§8 の負のコントロール含む)+ 強さの実測(Lv8・4 人・N=10 のクリア率/全滅率/所要/残 HP・assert しない)。⚠ **フルクリアの end-to-end(ローパー擬態の接近バレ→撃破までの通し)は本回未確認**(スモークは初期戦闘 2.5s を回し pageerror 0 のみ)。
+- **項目4**(本回未着手):§7 の言い直し全部(verify_lore_check の SRD golden・driver_speech_v2 (A1) は既存欠けなので別途)+ 全数走査(約 13〜16 h)+ §12 の強さ判断。
+- **実機でしか確かめられない点**:青緑の明滅の iOS 発熱/酔い・引き寄せ/包み込み/正体バレの文が小画面で読めるか・グリックの触手の先の切れ(項目1 の依頼者判断④)・http 起動での音声再生。
