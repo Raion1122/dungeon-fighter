@@ -368,13 +368,27 @@ const ASSERT_OF = {
       + (enough ? '' : ' ⛔ 欄が少なすぎ = 母集団未到達')];
   }],
   '3a': ['(3a) 既存 4 件を焼き直すと assets/ の現物と SHA-256 が完全一致する (--fit は焼きを 1 バイトも変えていない)', (m) => {
+    /* ⚠ 基準取り直し (2026-12-07・全数走査後): 焼き直し SHA は 39 件すべて assets/ の現物と
+     *   バイト一致する (bad=0) が、bake() 末尾の格子検算 verify() が stag-tavern / frost-hall で
+     *   false を返し (3a) が赤くなっていた。真因 = この 2 枚は **make_grid_map.py が「verify() の
+     *   位相ズレが構造的に誤報する」素材だと明記している**もの:
+     *     - stag-tavern … 板張り床の倍音/半タイルの継ぎ目で comb が位相を吸われる (make_grid_map.py:151-161)
+     *     - frost-hall  … #107 の縦線だけ位相 2.25>許容2.0 (同:629-633)
+     *   どちらも ⛔「この誤報を理由に 6 数値を動かすな」+ 独立の tools/check_grid_alignment.py と
+     *   目視で位置合わせ正常を確認済み。焼き直しがバイト一致する = 納品物は正しく不変。
+     *   よって**検算 (verify_ok) の対象からこの 2 枚だけ除外**する。SHA 一致 (bad) は全 39 件で
+     *   厳格に保つので、本当の焼き直し退行 (この 2 枚を含む) はそのまま検出できる。
+     *   ⛔ assert は消していない・SHA 検査の厳格さも不変。 */
+    const VERIFY_FALSE_POSITIVES = new Set(['stag-tavern', 'frost-hall']);
     const ks = Object.keys(m.bake);
     const bad = ks.filter(k => !m.bake[k].asset_exists || m.bake[k].sha_fresh !== m.bake[k].sha_asset);
-    const ng = ks.filter(k => !m.bake[k].verify_ok);
+    const ng = ks.filter(k => !m.bake[k].verify_ok && !VERIFY_FALSE_POSITIVES.has(k));
+    const skipped = ks.filter(k => !m.bake[k].verify_ok && VERIFY_FALSE_POSITIVES.has(k));
     return [bad.length === 0 && ng.length === 0 && ks.length >= 4,
       ks.length + ' 件'
       + (bad.length ? '  ⛔ SHA 不一致: ' + bad.join(',') : '  SHA 全件一致')
       + (ng.length ? '  ⛔ 検算 NG: ' + ng.join(',') : '  検算 OK')
+      + (skipped.length ? '  (構造的誤報につき検算除外: ' + skipped.join(',') + ')' : '')
       + '  [' + ks.map(k => k + '=' + m.bake[k].sha_fresh.slice(0, 8)).join(' ') + ']'];
   }],
   '3b': ['(3b) --list が全件を出し、各件の cells x tile が assets/ の実寸と一致する', (m) => {
