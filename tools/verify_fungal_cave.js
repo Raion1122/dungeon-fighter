@@ -112,6 +112,10 @@ const MUTATIONS = {
   revealstays: { files: ['index.html'], expect: ['(3c-reveal)'], why: 'tryRevealRoper を無効化 (擬態が永久に解けない)',
     anchor: '    async function tryRevealRoper() {',
     patch:  '    async function tryRevealRoper() { return; /* ★変異revealstays */' },
+  // (3c) 手下全滅トリガーを殺す (手下が全部倒れても自分から現れない = 詰みが戻る)
+  nocleared: { files: ['index.html'], expect: ['(3c-cleared)'], why: '手下全滅トリガーを殺す (手下が全滅してもローパーが現れない = 詰みが戻る)',
+    anchor: '      const minionsCleared = otherAlive === 0;   // ★[fungal-cave] 手下が全滅 → ローパーが自分から正体を現す (詰み防止)',
+    patch:  '      const minionsCleared = false;   /* ★変異nocleared: 手下全滅トリガーを殺した */' },
   // (2) NODE_EXTRA_SPAWN_KINDS を落とす (罠と宝箱が黙って 0)
   nokinds: { files: ['index.html'], expect: ['(2traps)'], why: 'NODE_EXTRA_SPAWN_KINDS を落とす (罠が黙って 0)',
     anchor: '      t["fungal-cave"] = { n0: ["search", "loot"], n1: ["search"] };',
@@ -391,6 +395,28 @@ function mapCheckOK(outRel) {
       try { await tryRevealRoper(); } catch (e) { out.revealErr = String(e && e.message || e); }
       out.revealedInactiveCleared = enemies[fi].inactive === false;
 
+      // (3c-cleared)(a) 手下が全部倒れると、近づかなくても正体を現す (詰み防止・依頼者決定 2026-12-07)。
+      // 既存の敵をすべて alive=false にし、接近半径の外 (遠く) に擬態中のローパーを 1 体だけ置いて呼ぶ。
+      const farX = playerX + 100000, farY = playerY + 100000;
+      roperRevealed = false; gameStarted = true; gameOver = false; encounterActive = false; encounterRunning = false; hp = Math.max(hp, 100);
+      for (const e of enemies) if (e) e.alive = false;
+      const fakeEl2 = document.createElement('div');
+      const ci = enemies.push({ def: ENEMY_TYPES.roper, alive: true, inactive: true, x: farX, y: farY, stunned: 0 }) - 1;
+      enemyElements[ci] = fakeEl2;
+      try { await tryRevealRoper(); } catch (e) { out.clearedErr = String(e && e.message || e); }
+      out.clearedRevealed = enemies[ci].inactive === false;
+
+      // (3c-minionblock)(b) 手下が残っているうちは、近づかなければ正体を現さない。
+      // 全員 alive=false にリセットしたうえで、遠くに擬態ローパー 1 + 生きた手下 (grick) 1 を置いて呼ぶ。
+      roperRevealed = false; encounterActive = false; encounterRunning = false; hp = Math.max(hp, 100);
+      for (const e of enemies) if (e) e.alive = false;
+      const fakeEl3 = document.createElement('div');
+      const ci2 = enemies.push({ def: ENEMY_TYPES.roper, alive: true, inactive: true, x: farX, y: farY, stunned: 0 }) - 1;
+      enemyElements[ci2] = fakeEl3;
+      enemies.push({ def: ENEMY_TYPES.grick, alive: true, inactive: false, x: farX, y: farY, stunned: 0 });   // 生きた手下 (遠く)
+      try { await tryRevealRoper(); } catch (e) { out.minionErr = String(e && e.message || e); }
+      out.minionBlocksReveal = enemies[ci2].inactive === true;
+
       return out;
     });
     check('(0a) 掴みの検証シーム (__ropeProbe/__engulfProbe) が 1 回以上捉えた (空振り永久緑を防ぐ)', dyn.moundFound && dyn.ropeGrew === true && dyn.engulfGrew === true, JSON.stringify({ moundFound: dyn.moundFound, ropeGrew: dyn.ropeGrew, engulfGrew: dyn.engulfGrew, ropeErr: dyn.ropeErr, engulfErr: dyn.engulfErr }));
@@ -402,6 +428,8 @@ function mapCheckOK(outRel) {
     check('(3b-surprise) 先制は n1 の非ボスのグリックだけ・ローパー (ボス) は縛らない', dyn.grickStunned === true && dyn.roperStunned === false, 'grick=' + dyn.grickStunned + ' roper=' + dyn.roperStunned);
     check('(3c-init) initFungalReveal が roper を inactive 化・passiveNpc は立てない・fungal-petrified', dyn.initInactive === true && dyn.initNotPassive === true && dyn.initPetrified === true, JSON.stringify({ inactive: dyn.initInactive, notPassive: dyn.initNotPassive, petrified: dyn.initPetrified }));
     check('(3c-reveal) tryRevealRoper が接近で擬態を解く (inactive → false)', dyn.revealedInactiveCleared === true, 'cleared=' + dyn.revealedInactiveCleared + ' err=' + (dyn.revealErr || '') + ' guards=' + JSON.stringify(dyn.revealGuards));
+    check('(3c-cleared) 手下が全滅すると近づかなくてもローパーが正体を現す (詰み防止)', dyn.clearedRevealed === true, 'cleared=' + dyn.clearedRevealed + ' err=' + (dyn.clearedErr || ''));
+    check('(3c-minionblock) 手下が残っていれば近づかない限り正体を現さない', dyn.minionBlocksReveal === true, 'blocked=' + dyn.minionBlocksReveal + ' err=' + (dyn.minionErr || ''));
 
     await sleep(1500);
     check('(Z) pageerror 0', pageerr.length === 0, pageerr.length ? JSON.stringify(pageerr) : 'none');
