@@ -131,10 +131,17 @@ const MUTATIONS = {
     edits: [['town.html', '      top: calc(75px + env(safe-area-inset-top, 0px)); right: 10px;', '      top: 20px; right: 10px;  /* mut-town-top20 */'],
             ['town.html', '      top: calc(69px + env(safe-area-inset-top, 0px));', '      top: 20px;  /* mut-town-top20 */']] },
   'no-vars': { expect: ['(2f)'], why: '港町の :root に足した 4 変数を消す (§2-4)',
-    edits: [['town.html', '      --parchment-bg: linear-gradient(135deg, #f1e2bb 0%, #e9d49a 50%, #d8bc7e 100%);', '      /* mut-no-vars bg */'],
+    /* ★[2026-12-07 取り直し] UI 重厚感の改修で 3 変数の宣言が drift したので注入点を取り直す
+       (変異の意味 = 4 変数を消す は不変。各変数の「今の宣言 1 行」へ合わせ直しただけ):
+       ・--parchment-bg     ef4d657 (Phase3-B 本物テクスチャ): linear-gradient 単体 → 2 層 SVG + gradient フォールバック。
+                            値に ' と " が混ざるので ` で囲む。
+       ・--parchment-border 8bd009b (Phase1 色トークン深化): #8b6914 → #6e4d10。
+       ・--parchment-shadow 9c480b3 (Phase3-A 奥行きと光): 旧 2 段 → 落ち影を強めた 5 段。
+       --parchment-ink-soft (#5a4323) だけは不変なので据え置き。 */
+    edits: [['town.html', `      --parchment-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='pm'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.015' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cfilter id='pg'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.022 0.4' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23pm)' opacity='0.09'/%3E%3Crect width='200' height='200' filter='url(%23pg)' opacity='0.5'/%3E%3C/svg%3E"), linear-gradient(135deg, #f1e2bb 0%, #e9d49a 50%, #d8bc7e 100%);`, '      /* mut-no-vars bg */'],
             ['town.html', '      --parchment-ink-soft: #5a4323;', '      /* mut-no-vars ink-soft */'],
-            ['town.html', '      --parchment-border: #8b6914;', '      /* mut-no-vars border */'],
-            ['town.html', '      --parchment-shadow: 0 0 12px rgba(40,20,0,0.6), inset 0 0 20px rgba(120,80,30,0.25);', '      /* mut-no-vars shadow */']] },
+            ['town.html', '      --parchment-border: #6e4d10;', '      /* mut-no-vars border */'],
+            ['town.html', '      --parchment-shadow: 0 14px 30px -12px rgba(0,0,0,0.6), 0 5px 13px -5px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,241,214,0.4), inset 0 0 22px rgba(90,55,20,0.3), inset 0 0 0 2px rgba(120,86,24,0.45);', '      /* mut-no-vars shadow */']] },
   'bubble': { expect: ['(2e)'], why: '見出しの ev.stopPropagation() を消し、#changelogBox を #townViewport の中へ移す',
     edits: [['town.html', '        ev.stopPropagation();', '        /* mut-bubble: stopPropagation 無し */'],
             ['town.html', '    <ul class="changelogList"></ul>', '    <ul class="changelogListGone"></ul><!-- mut-bubble: 元の箱 ((1c) を巻き込まない) -->'],
@@ -532,7 +539,10 @@ function hookSection() {
     SERVE_LEGACY_JS = true;
     let leg;
     try { leg = await tavernPage(browser, VPS[0]); await leg.page.close(); } finally { SERVE_LEGACY_JS = false; }
-    check('(3a)', 'd1440', '[legacy] de7617e の 4 件を配信 js に入れると酒場の矩形が [1140,20,1420,360] ±1 に戻る', near(leg.t.box, [1140, 20, 1420, 360], 1), leg.t.box);
+    /* ★[2026-12-07 取り直し] a0e70c3 (Muse テストプレイ修正・項目8) で #changelogBox の幅が 280→340px・
+       max-height が 38vh→42vh に広がった (本体の正当な変更。行末が切れていたため)。右上固定なので
+       幅 340 → left = 1420 − 340 = 1080。legacy の 4 件もこの幅で測り直すと [1080,20,1420,396]。 */
+    check('(3a)', 'd1440', '[legacy] de7617e の 4 件を配信 js に入れると酒場の矩形が [1080,20,1420,396] ±1 に戻る (★[2026-12-07] a0e70c3 で幅 280→340・max-height 38vh→42vh)', near(leg.t.box, [1080, 20, 1420, 396], 1), leg.t.box);
     for (const [vp, expCollapsed] of [[VPS[0], false], [VPS[2], true]]) {
       const S = vp.scr;
       const r = await tavernPage(browser, vp);
@@ -553,12 +563,13 @@ function hookSection() {
         if (S === 'd1440') {
           const b = t.box;
           /* ★[#107 2026-11-06] 「bottom ≤ legacy の bottom + 1」は「今日の 4 件が de7617e の 4 件より短い」ことに依っていた (文面依存)。
-             #107 の霜の巨人の砦の行で 4 件が長くなり、箱は CSS の上限 max-height: 38vh (border-box) = top 20 + 342 = 362 で頭打ちになった
-             (#106 の全数走査では 360 = legacy と同じ・#107 の全数走査で 362)。⇒ 上限は文面に依らない CSS の頭打ち 20 + 38vh へ移す
-             (legacy 360 はその内側。de7617e の 4 件で 360 ±1 に戻ることは上の [legacy] の行がそのまま縛る)。 */
-          const capB = 20 + Math.round(0.38 * vp.h);
-          check('(3a)', S, '酒場の矩形 left/top/right == [1140,20,1420] ±1・bottom ≤ max-height の頭打ち (20 + 38vh = ' + capB + ') + 1 (高さは文面で動く・★[#107] 上限を文面に依らない値へ)',
-            !!b && near(b.slice(0, 3), [1140, 20, 1420], 1) && b[3] <= capB + 1 && b[3] > b[1], { box: b, legacy: leg.t.box, cap: capB });
+             #107 の霜の巨人の砦の行で 4 件が長くなり、箱は CSS の上限で頭打ちになった。⇒ 上限は文面に依らない CSS の頭打ちへ移す。
+             ★[2026-12-07 取り直し] a0e70c3 (Muse テストプレイ修正・項目8) で #changelogBox の幅が 280→340px・
+             max-height が 38vh→42vh に広がった (本体の正当な変更)。右上固定なので left = 1420 − 340 = 1080、
+             上限は 20 + 42vh へ取り直す (実測 [1080,20,1420,396]・cap 398 の内側)。 */
+          const capB = 20 + Math.round(0.42 * vp.h);
+          check('(3a)', S, '酒場の矩形 left/top/right == [1080,20,1420] ±1・bottom ≤ max-height の頭打ち (20 + 42vh = ' + capB + ') + 1 (高さは文面で動く・★[2026-12-07] a0e70c3 で幅 340・42vh へ)',
+            !!b && near(b.slice(0, 3), [1080, 20, 1420], 1) && b[3] <= capB + 1 && b[3] > b[1], { box: b, legacy: leg.t.box, cap: capB });
         } else {
           check('(3a)', S, '酒場の矩形 == [230,20,370,69] ±1', near(t.box, [230, 20, 370, 69], 1), t.box);
         }
