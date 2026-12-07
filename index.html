@@ -3984,6 +3984,7 @@
       "misty-manor":     60,   // ★[候補② 2026-11-29] 霧の湖畔の廃屋敷の隠し宝箱の金貨 (礼金 150 と合わせて 210)
       "desert-tomb":     80,   // ★[候補① 2026-11-29] 砂漠の忘れられた墳墓の隠し宝箱の金貨 (礼金 220 と合わせて 300)
       "crater-shrine":   75,   // ★[2026-12-04] 火口の社の隠し宝箱の金貨 (礼金 375 と合わせて 450 = 会議の「金貨 450 前後」)
+      "fungal-cave":     75,   // ★[2026-12-05] 地底の菌糸洞の隠し宝箱の金貨 (礼金 300 と合わせて 375・crater-shrine と同帯)
     };
     function roadChestBonusGold() {
       if (!ROAD_CHEST_ON || !currentScenario) return 0;
@@ -4372,6 +4373,14 @@
                           wallFace: "wall_face_goblin-mine.png",
                           wallTop:  "wall_top_goblin-mine.png",
                           wallTint: { color: "200,96,56", a: 0.30 } },
+      /* ★[2026-12-05] 地底の菌糸洞 (本筋外・独立依頼・地底洞・2 ノード)。格子の縁の床/壁は廃坑の暗い岩を流用
+       * (これは MAP の絵ではなく格子の縁の地。地底洞の見下ろし MAP そのものは codex1 描き下ろし = room_fungal-cave_*_map.jpg)。
+       * 冷たい青緑の wallTint で地底の発光菌糸の冷光を出す (情景のメインは C-2 の SCENARIO_AMBIENT が担う)。
+       * ⚠ 無いと SCENARIO_TEX の既定 (廃坑) へ落ちる = 宣言して落ちていないことを明示する。 */
+      "fungal-cave":    { floor: "床1.png",        wall: "壁1.png",
+                          wallFace: "wall_face_goblin-mine.png",
+                          wallTop:  "wall_top_goblin-mine.png",
+                          wallTint: { color: "92,150,138", a: 0.28 } },
       // 隊商護衛 (7.9-3): 屋外の街道。専用テクスチャ = 踏み固めた土の道 + 街道脇の路肩(低い乾式石積み)。
       // ChatGPT 自動生成 (painterly・シームレス)。iOS の 96px/タイル制約に合わせ粒度は粗め。
       // ⚠️ [地平線ビュー STEP4] wall は**路肩専用の横長ストリップ 1024×96**。旧 caravan_road_wall.png は
@@ -5034,6 +5043,10 @@
        *   宝箱は n0 (溶岩の罠回廊) だけ。n1 (火口の社の最奥) はボス部屋なので search のみ。
        *   ⛔ 忘れると罠も宝箱も無言でゼロになる (森 #16 で実際に踏んだ)。 */
       t["crater-shrine"] = { n0: ["search", "loot"], n1: ["search"] };
+      /* ★[2026-12-05] 地底の菌糸洞 (2 ノード)。罠は「部屋ごとに 1 つ」(trapCount:1 × search を両方に宣言) /
+       *   宝箱は n0 (光る菌糸の回廊) だけ。n1 (鍾乳洞の地底湖) はボス部屋なので search のみ。
+       *   ⛔ 忘れると罠も宝箱も無言でゼロになる (森 #16 で実際に踏んだ)。 */
+      t["fungal-cave"] = { n0: ["search", "loot"], n1: ["search"] };
       return t;
     })();
     /* ★[P9 / 2026-08-20 ユーザー決定] 大部屋 n1 の「行かない小部屋」への寄り道の撤退スイッチ。
@@ -7488,6 +7501,58 @@
                "........................",   // 15  外周
              ] },
       },
+      /* ══ ★[2026-12-05] 地底の菌糸洞 — codex1 描き下ろしの卓上バトルマップ 2 枚 ══════════
+       *   発光キノコの地底洞 (時間制限なし)。n0 = 光る菌糸の回廊 (道中・グリック + シャンブリング・マウンド) / n1 = 鍾乳洞の地底湖 (ボス・ローパー)。
+       *   ⭐ 絵は codex1 の dnd-map-maker へ発注 (room_fungal-cave_n0_map.jpg / _n1_map.jpg)。
+       *   ⚠⚠⚠ node: true が必須。格子 64px・2 枚とも 24x16 (1536x1024)・tileBounds は build の rect と同値。
+       *   ⭐ 2 枚とも屋内扱い = outdoor を付けない (青緑の C-2 情景ティントが乗る)。
+       *   ⭐ blocked はほぼ開放 (外周は sealRing・入場の行 row 7 は端から端まで '.'・敵/ボスのタイルは全部 '.')。
+       *      '#' は壁沿いの発光キノコの傘/石筍と、n1 北の地底湖 (水面) のみで、連結を切らない (aStar で西入口→東奥が通る)。
+       *   写像: 絵ローカル (col,row) + (16, 6) = global。 */
+      "fungal-cave": {
+        n0big: { src: "assets/room_fungal-cave_n0_map.jpg",
+             tileBounds: [6, 16, 21, 39], node: true,      // 16 行 x 24 列 (光る菌糸の回廊)。⚠ 行が先
+             sealRing: true,   /* 外周 1 タイルを通行不能に (西の入口と東の地底湖への口だけが外周に開く) */
+             blocked: [
+               "........................",   //  0  外周
+               "........................",   //  1
+               "...##...........##......",   //  2  北壁沿いの発光キノコの傘
+               "...##...........##......",   //  3
+               "........................",   //  4  (グリックの群れはこの帯の床)
+               "........................",   //  5
+               "........................",   //  6
+               "........................",   //  7  ★入場の行 (col 0 = 回廊の入口 / col 23 = 地底湖への口 = n1 への出口)
+               "........................",   //  8
+               "........................",   //  9
+               "........................",   // 10
+               "...##...........##......",   // 11  南壁沿いの発光キノコの傘
+               "...##...........##......",   // 12
+               "........................",   // 13
+               "........................",   // 14
+               "........................",   // 15  外周
+             ] },
+        n1big: { src: "assets/room_fungal-cave_n1_map.jpg",
+             tileBounds: [6, 16, 21, 39], node: true,      // 16 行 x 24 列 (鍾乳洞の地底湖)。⚠ 行が先
+             sealRing: true,   /* 外周 1 タイルを通行不能に (西の入口だけが外周に開く) */
+             blocked: [
+               "........................",   //  0  外周
+               ".##############.........",   //  1  北の地底湖 (水面・歩けない)
+               ".##############.........",   //  2
+               ".##############.........",   //  3
+               ".##############.........",   //  4
+               "........................",   //  5  岸 (開き)
+               "........................",   //  6  中央の横断路 (グリック + ローパーの立つ床)
+               "........................",   //  7  ★入場の行 (col 0 = 地底湖の入口 / 東奥 = 鍾乳石に化けたローパーの前)
+               "........................",   //  8
+               "........................",   //  9
+               "....##............##....",   // 10  下半分の石筍
+               "....##............##....",   // 11
+               "..........##............",   // 12  中央の石筍
+               "..........##............",   // 13
+               "........................",   // 14
+               "........................",   // 15  外周
+             ] },
+      },
       /* ══ ★[#105] 沈黙の墓所 — codex1 納品の卓上バトルマップ 2 枚 (v1) ══════════════════════
        *   n0big = 墓所の前室 (道中) / n1big = 魔法使いの玄室 (ボス)。⭐ **2 枚とも屋内 = outdoor を付けない** (霧を効かせる)。
        * ⚠⚠⚠ テーマは **silent-tomb** (js/df-mapdef.js の THEMES に載せた非屋外テーマ)。⛔ FIELD_THEMES に入れない。
@@ -9328,6 +9393,11 @@
          溶岩の熱と明かりの温度を出す。pulse を大きめ (0.14) にして溶岩の脈動 (明滅) を効かせる
          (base 0.26・pulse 0.14 で約 0.224〜0.296)。塗るのは exploredTiles だけ (3 状態フォグの暗黒契約は不変)。 */
       "crater-shrine": { rgb: "236,104,38", alpha: 0.26, pulse: 0.14 },
+      /* 地底の菌糸洞(fungal-cave): 発光キノコの青緑の生物発光。C-2 の 4 本目 (misty の青白・desert の砂塵の橙・crater の赤熱に対し、
+         地底の菌糸の冷たい燐光)。⭐ MAP の床が暗い岩肌なので、探索済みタイルに青緑の燐光を乗せて発光菌糸の冷たい明かりを出す。
+         pulse は crater の 0.14 より控えめ (遅く浅い明滅 = iOS の発熱/酔い対策・ノエル指摘)。alpha 上限 0.30 以下を守る
+         (base 0.24・pulse 0.08 で約 0.222〜0.258)。塗るのは exploredTiles だけ (3 状態フォグの暗黒契約は不変)。 */
+      "fungal-cave": { rgb: "92,196,170", alpha: 0.24, pulse: 0.08 },
     };
 
     function renderLighting() {
@@ -12533,6 +12603,84 @@
         deathLine: "…炉の…火が…消える……溶岩へ……還る…",
         xp: 900,
       },
+      /* ★[C-1 2026-12-05] グリック — 地底の菌糸洞の手下 (岩肌の触手蟲)。もと = 5e SRD の Grick (Monstrosity・CR2)。
+       *   既存のどの敵ともシルエットが被らない (4 本の触手 + 嘴)。スプライトは codex1 の dnd-monster-sprites へ新規発注 (v3)。
+       *   physicalResistance = 魔法でない斬打刺に抵抗 (ダメージ半減・gargoyle / stoneGolem と同じ def フラグ・20411 で半減)。
+       *   ⛔ ENEMY_TRAITS には書かない (def フラグで表す = enemyElementMult / verify_enemy_traits の表を汚さない)。
+       *   ⛔ bodyRatioX/Y は付けない (displaySize 86 < 176 の既定導出で壁に収まる = ruinSpider と同じ)。 */
+      grick: {
+        name: "グリック",
+        flavor: "地底の岩肌に張りつく触手蟲。四本の触手で獲物を搦め捕り、鉤爪のある嘴で噛み砕く。鈍い刃物をはじく硬い外皮を持つ",
+        badge: "🪱",
+        sprite: "assets/grick_anim.png?v=1",
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 86,
+        hp: 27, speed: 0.85,
+        hasAttackAnim: true,
+        meleeRange: 112, hitRange: 150,
+        attackDuration: 24, attackHitFrame: 12, attackCooldown: 32,
+        str: 3, dex: 2, atkBonus: 4, ac: 14,
+        dmgDice: "2d6", dmgBonus: 2, critRange: 20, critMult: 2,   // 触手 2d6+2 → くちばし
+        range: "melee",
+        physicalResistance: true,   // 非魔法物理耐性 = ダメージ半減 (免疫ではない・SRD Grick)
+        xp: 180,
+      },
+      /* ★[C-1 2026-12-05] シャンブリング・マウンド — 地底の菌糸洞の中ボス (菌糸と腐葉土の塊)。もと = 5e SRD の Shambling Mound (Plant・CR5)。
+       *   スプライトは codex1 の dnd-monster-sprites へ新規発注 (v1 aligned)。
+       *   engulfDC = 包み込み (STR セーヴ・1 戦 1 回・moundEngulf・enemyAttackTurn の dispatch が 1 本呼ぶ・依頼書 §2-2 罠C)。
+       *   lightningAbsorb = 雷で回復する体質 (5e の Lightning Absorption・def フラグ・resolveElementDefense の 1 分岐で捕まえる・依頼書 §2-2 罠C)。
+       *   ⛔ ENEMY_TRAITS には書かない (engulfDC も lightningAbsorb も def フラグ)。⛔ bodyRatioX/Y は付けない (displaySize 150 < 176 の既定導出)。
+       *   ⛔ breathDice / fearDC は名乗らない (単頭ボスのブレス / 戦闘開始の全体恐怖が黙って起きる)。 */
+      shamblingMound: {
+        name: "シャンブリング・マウンド",
+        flavor: "菌糸と苔と腐葉土が絡み合って立ち上がった地底の塊。獲物をずるりと包み込み、締めあげる。雷を浴びるとかえって活気づく",
+        badge: "🌿",
+        sprite: "assets/shamblingMound_anim.png?v=1",
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 150,
+        hp: 118, speed: 0.5,
+        hasAttackAnim: true,
+        meleeRange: 140, hitRange: 190,
+        attackDuration: 30, attackHitFrame: 14, attackCooldown: 42,
+        str: 5, dex: 0, atkBonus: 7, ac: 15,
+        dmgDice: "2d8", dmgBonus: 4, critRange: 20, critMult: 2,   // 叩きつけ 2d8+4
+        range: "melee",
+        isBoss: true,
+        engulfDC: 15, engulfDice: "2d8",   // 包み込み (STR セーヴ DC15・失敗で拘束 + 打撃・1 戦 1 回)
+        lightningAbsorb: true,             // 雷で回復 (def フラグ・resolveElementDefense の 1 分岐が読む)
+        maxSummons: 0,
+        deathLine: "…ずるり……菌糸が…ほどけて……土へ……還る…",
+        xp: 820,
+      },
+      /* ★[C-1 2026-12-05] ローパー — 地底の菌糸洞の n1 ボス (鍾乳石に化ける柱状の触手蟲)。もと = 5e SRD の Roper (Monstrosity・CR5)。
+       *   スプライトは codex1 の dnd-monster-sprites へ新規発注 (v3)。上は一つ目と嘴・下は岩盤に張りつく太い柱・触手 4 本。
+       *   ropeDC = 触手の引き寄せ (DEX セーヴ・1 戦 1 回・roperTendrilPull・enemyAttackTurn の dispatch が 1 本呼ぶ・依頼書 §2-2 罠A/C)。
+       *   ⛔ startsDormant は付けない (擬態は initFungalReveal / tryRevealRoper で別に作る・Sce4 の砦の機構は一切使わない・依頼書 §2-2 罠B)。
+       *   ⛔ ENEMY_TRAITS には書かない (弱点は伝承 LORE と入口 A2 の語りで出す)。⛔ bodyRatioX/Y は付けない (displaySize 145 < 176 の既定導出)。
+       *   ⚠ AC は SRD の 20 だと長引くので控えめから (16)。HP は Lv8 帯 (frostGiant 138 / salamander 155) に合わせた。強さは実測で直す。 */
+      roper: {
+        name: "ローパー",
+        flavor: "鍾乳石に化けて獲物を待つ柱状の触手蟲。濡れた岩肌に一つ目を開き、幾条もの触手を鞭のように伸ばして獲物を引き寄せ、鉤爪の嘴で噛み砕く",
+        badge: "👁",
+        sprite: "assets/roper_anim.png?v=1",
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 145,
+        hp: 150, speed: 0.4,
+        hasAttackAnim: true,
+        meleeRange: 150, hitRange: 230,   // 長い触手の間合い (salamander と同じ reach)
+        attackDuration: 28, attackHitFrame: 13, attackCooldown: 36,
+        str: 5, dex: 1, atkBonus: 7, ac: 16,
+        dmgDice: "4d8", dmgBonus: 4, critRange: 20, critMult: 2,   // 噛み 4d8+4 (SRD Roper の bite)
+        range: "melee",
+        isBoss: true,
+        ropeDC: 15,   // 触手の引き寄せ (DEX セーヴ DC15・失敗で拘束 + ローパーの方へ手繰り寄せ・1 戦 1 回)
+        maxSummons: 0,
+        deathLine: "…ずる……ずる……触手が……岩へ……戻る…",
+        xp: 900,
+      },
       // ── Sce3 隠し要素: 沼の守護神・古代ハイドラ (swamp-hydra.md) ──
       // 多頭再生: 物理切断 → 頭が完全再生 (+1本・HP全回復) / 炎・酸切断 → 永続切除。
       // 祭壇接近3択 (立ち去る/破壊/供物強奪) で覚醒。封印中は inactive+passiveNpc でクリア非ブロック。
@@ -13410,6 +13558,36 @@
           // 火口の社の最奥: コボルド 1 + サラマンダー
           ["kobold", 55, 14],
           ["salamander", 57, 13],
+        ],
+      },
+      /* ★[2026-12-05] 地底の菌糸洞 — ローパー + シャンブリング・マウンド (本筋外・独立依頼・発光キノコの地底洞・2 ノード・砦の後・推奨 Lv8)。
+       * ⭐ 会議 dev-meetings/2026-12-05_fungal-cave-plan.md 本命。物理偏重 PT に歯ごたえを出す地底バイオーム。
+       * ⭐ 型 = 入口の A2 (NODE_EVENT_SPECS fungal-cave・知覚) で濡れて光る鍾乳石を見極め、成功/クリティカルで
+       *   ローパーの正体 (鍾乳石に化ける触手蟲) と弱点 (マウンドは雷を吸う・ローパーは冷に弱い) の手がかりを得る (失敗は無罰 / 拒否も無罰)。
+       * ⭐ 実際の盤面は buildFungalCaveRun (卓上マップ 2 枚・光る菌糸の回廊 → 鍾乳洞の地底湖)。spawns は ?graph=0 用の退避先。
+       * ⭐ 敵 = グリック (grick・C-1 新規)。中ボス = シャンブリング・マウンド (shamblingMound・C-1 新規)。ボス = ローパー (roper・C-1 新規)。
+       * ⭐ trapCount:1 × NODE_EXTRA_SPAWN_KINDS の n0/n1 両方の search = 罠は部屋ごとに 1 つ。
+       *   trapTypeByNode は罠の語りだけを種類へ割り当てる (乱数を 1 つも足さない)
+       *   = sporeBurst (胞子の噴出・光る菌糸の回廊) / slimeSlip (濡れた岩肌の滑り・鍾乳洞の地底湖)。
+       * ⚠ 値は出発点。強さの実測 (別途のプレイテスト) と合わせて直してよい。 */
+      "fungal-cave": {
+        title: "地底の菌糸洞 — 鍾乳石の触手蟲",
+        flavor: "光る菌糸の回廊を抜け、鍾乳洞の地底湖に潜む鍾乳石の触手蟲 (ローパー) を討て",
+        perceptionDC: 14,
+        trapCount: 1,
+        trapTypeByNode: { n0: "sporeBurst", n1: "slimeSlip" },
+        hiddenChestCount: 2,
+        clearXp: 840,
+        clearGold: 300,
+        clearNarration: "鍾乳石の正体——ローパーは幾条もの触手を力なく垂らし、濡れた岩肌の一つ目は、ゆっくりと閉じていった。発光菌糸の青緑の明かりが、地底湖の水面にまた静かに映りはじめる。採集人の持っていた光苔の袋が、崩れた菌糸の傘の陰に見つかった。——だが、この地の底はまだ深く、どこまで続いているのか、誰も知らない。",
+        spawns: [
+          /* ?graph=0 用。buildFungalCaveRun の slots と同じ顔ぶれを並べる */
+          // 光る菌糸の回廊: グリック 3 + シャンブリング・マウンド (中ボス)
+          ["grick", 28, 10], ["grick", 29, 10], ["grick", 28, 11],
+          ["shamblingMound", 36, 13],
+          // 鍾乳洞の地底湖: グリック 2 + ローパー (ボス)
+          ["grick", 30, 12], ["grick", 34, 14],
+          ["roper", 32, 14],
         ],
       },
     };
@@ -15105,6 +15283,10 @@
       "enemy.cry.griffon":        ["ピギャアアッ!", "キエエエッ!"],
       "enemy.cry.umber_hulk":     ["ギチギチギチ…", "ゴリッ… ゴリッ…"],
       "enemy.cry.sovereignEye":   ["ゴゴ…ゴゴゴ…(無数の眼が蠢く)", "ズ…ズズ…(眼柄が身をよじる)", "……(単眼が、ぎょろりと動く)"],
+      /* ★[2026-12-05] 地底の菌糸洞の 3 体 (新規・文言を直書き = 既存に写し元が無いので kobold / ruinSpider と同じ作法)。 */
+      "enemy.cry.grick":          ["キチキチ…ズルッ!", "シャルルッ…!", "ズルリ…ギチッ!"],
+      "enemy.cry.shamblingMound": ["ズチャ…ズチャ…", "ゴボ…ゴボボ…", "ヌチャァ…ッ!"],
+      "enemy.cry.roper":          ["……ズルリ(鍾乳石が蠢く)", "ピシィッ!(触手が鞭打つ)", "ギチ…ギチギチ…ッ!"],
     };
     /* ★[#105] 墓所専用の動く鎧 / ガーゴイルの鳴き声は、元の行を**参照**する (⛔ 文言を新しく書かない・依頼書 §5-2b)。 */
     SPEECH_LINES["enemy.cry.tombArmor"]    = SPEECH_LINES["enemy.cry.animatedArmor"];
@@ -17989,6 +18171,13 @@
         "火口を見下ろす社の最奥では、溶岩の池に囲まれた黒曜石の台の上で——炎蛇の精が、赤熱した槍を提げてとぐろを巻いている。鍛冶坑を己の巣とした火の精サラマンダー。近づく者あらば、その槍は溶岩の飛沫とともに振るわれるだろう。",
         "さあ、火口の社の奥へ踏み込め。",
       ],
+      /* ★[2026-12-05] 地底の菌糸洞 — ローパー / シャンブリング・マウンド (発光キノコの地底洞・2 ノード) */
+      "fungal-cave": [
+        "港町の薬師に導かれ、君たちは丘のふもとに口を開けた暗い縦穴を下っていった。足元の闇が晴れると——岩肌の一面に、青緑に発光する巨大なキノコがびっしりと生え、洞内を冷たい燐光で満たしている。光苔の薬の材料を採りに入った採集人は、ここから戻らなかったという。",
+        "光る菌糸の回廊は、天井から垂れた菌糸と、岩を這う触手蟲の気配に満ちている。発光キノコの傘が歩みのたびに淡く明滅し、足元の菌糸がぬかるんで滑る。奥では、菌糸と腐葉土の塊がずるりと身を起こし、こちらへにじり寄ってくる。",
+        "鍾乳洞の地底湖では、静かな水面が青緑の光を映し、林立する石筍が影を落としている。——その一本、濡れて光る鍾乳石が、わずかに身じろぎした。鍾乳石ではない。獲物を待つ触手蟲、ローパーだ。近づく者あらば、幾条もの触手が鞭のようにしなるだろう。",
+        "さあ、地底の菌糸洞の奥へ踏み込め。",
+      ],
     };
     /* ★[#111] 卵の親が居る回だけ、巣穴の開幕の語りの 3 行目と 4 行目の間に 1 行 (EGG_PARENT_ON = 赤い卵の印・撤退 ?eggparent=0)。
      *   ⚠ 巣穴の語りには音声 id (dungeon_intro_kobold-warren_*) が 1 本も無い = 添字がずれても鳴る音は無い (依頼書 #111 §12-1 (1))。 */
@@ -20461,6 +20650,16 @@
        (撃破判定・ハイドラの __tookFireAcid の順序を動かさないため)。 */
     function resolveElementDefense(enemyIdx, element, dmg) {
       const e = enemies[enemyIdx];
+      // ★[fungal-cave] 雷吸収 (Lightning Absorption)。shamblingMound だけ・雷のときだけ・ENEMY_TRAITS_ON の下。
+      //   負の dmg を返す = 呼び口の `hp -= dmg` が回復になる。heal は headroom でクランプ済み = maxHp を超えない。
+      //   ⛔ def.lightningAbsorb を持つ既存敵は 0・element==="lightning" のときだけ = それ以外は従来どおり下へ落ちる。
+      if (ENEMY_TRAITS_ON && e && e.def && e.def.lightningAbsorb && element === "lightning") {
+        const heal = Math.max(0, Math.min(dmg, (e.maxHp || e.hp) - e.hp));
+        const nm = (e.def.name) || "敵";
+        showRollAtEnemy(enemyIdx, `<span class="label">ABSORB</span>雷を吸って回復!`, "hit");
+        updateInfo(`${nm}: 雷を吸収し ${heal} 回復した!`);
+        return { immune: false, resisted: false, dmg: -heal, lightningAbsorbed: true, heal: heal };
+      }
       const m = enemyElementMult(e, element);
       if (m === 1) return { immune: false, resisted: false, dmg: dmg };
       const nm = (e && e.def && e.def.name) || "敵";
@@ -25248,6 +25447,117 @@
       await applyEnemySpellDamage(pick, dmg, false, "仕掛け罠");   // 頭 / 第三勢力 (不屈・頭の委譲・全滅は既存経路)
     }
 
+    /* ★[fungal-cave 2026-12-05] 地底の菌糸洞の 2 つの「掴み」特別行動の共有本体 (koboldSnare を一般化)。
+     *   ローパーの触手引き寄せ (DEX セーヴ) / シャンブリング・マウンドの包み込み (STR セーヴ) が同じ骨格を使う。
+     *   セーヴ成功 = 回避 / 失敗 = 1 手番拘束 (prone) + 打撃 (リングオブフリーアクションは拘束を免れる)。
+     *   ⛔ Math.random は d20 / parseDice しか引かない (koboldSnare と同じ乱数列の作法)。
+     *   ⛔ def.ropeDC / def.engulfDC を持つのは roper / shamblingMound だけ = 他の敵の手番・乱数列は 1 ビットも動かない。 */
+    async function fungalGrabAction(enemyIdx, opts) {
+      const enemy = enemies[enemyIdx];
+      if (!enemy || !enemy.alive || enemy.inactive || gameOver) return;
+      const def = enemy.def;
+      const dc = opts.dc;
+      const useStr = (opts.ability === "str");
+      const pick = pickEnemyTarget(enemyIdx);
+      if (!pick) return;
+      if (enemyElements[enemyIdx]) flashAction(enemyElements[enemyIdx], "skill");
+
+      let abilMod = 0, showAtTarget = null, unit = null, targetName = "", hasFree = false, saveB = 0, ally = null;
+      if (pick.kind === "leader") {
+        abilMod = useStr ? (playerStats.str || 0) : (playerStats.dex || 0);
+        targetName = getLeaderName();
+        showAtTarget = (t, c) => showRollAtPlayer(t, c);
+        unit = "player"; hasFree = hasFreeAction("player"); saveB = getSaveBonus("player");
+      } else if (pick.kind === "ally") {
+        ally = allies[pick.idx];
+        if (!ally || !ally.alive) return;
+        abilMod = useStr ? (ally.str || 0) : (ally.dex || 0);
+        targetName = ally.npcName || ally.def.name;
+        showAtTarget = (t, c) => showRollAtAlly(ally, t, c);
+        unit = ally; hasFree = hasFreeAction(ally); saveB = getSaveBonus(ally);
+      } else {  // enemy (第三勢力の乱入個体など)
+        const o = enemies[pick.idx];
+        if (!o || !o.alive) return;
+        abilMod = useStr ? (o.def.str != null ? o.def.str : 0) : (o.def.dex != null ? o.def.dex : 0);
+        targetName = o.def.name;
+        showAtTarget = (t, c) => showRollAtEnemy(pick.idx, t, c);
+        unit = o;
+      }
+
+      showBanner(opts.banner, 1500);
+      if (typeof showDMMessage === "function") showDMMessage(opts.dmMsg, 2600);
+      updateInfo(`${def.name} の${opts.verb}が ${targetName} を捉えようとする! (${opts.saveLabel} セーヴ DC ${dc})`);
+
+      const rec = { site: opts.site, enemyIdx, dc, kind: pick.kind, idx: (pick.idx != null ? pick.idx : null),
+                    target: targetName, roll: null, total: null, saved: false, prone: false, ring: false, dmg: 0,
+                    trapsLen: traps.length };
+      const roll = d20();
+      const total = roll + abilMod + saveB;
+      const saved = total >= dc;
+      rec.roll = roll; rec.total = total; rec.saved = saved;
+      if (saved) {
+        showAtTarget(`<span class="label">SAVE</span>1d20(<b>${roll}</b>)${saveModDD(abilMod, saveB)} = ${total}<br>vs DC ${dc}`, "hit");
+        updateInfo(`${targetName} は${opts.escaped}`);
+        opts.probe.push(rec);
+        return;
+      }
+      const r = parseDice(opts.dice || "2d6");
+      const dmg = Math.max(1, r.total);
+      rec.dmg = dmg;
+      if (hasFree) { rec.ring = true; } else { applyStatus(unit, "prone", 1); rec.prone = true; }
+      showAtTarget(
+        `<span class="label">${opts.failLabel}</span>1d20(<b>${roll}</b>)${saveModDD(abilMod, saveB)} = ${total}<br>vs DC ${dc}` +
+        (hasFree ? `<br>フリーアクションで拘束は免れた` : ``), "miss");
+      opts.probe.push(rec);
+      await sleepMs(300);
+      if (ally) {
+        /* 仲間へのダメージ (koboldSnare の ally 枝と同じ手順。語りだけ差し替え) */
+        const tCX = ally.x + ally.def.displaySize / 2;
+        if (ally.equippedSkills && ally.equippedSkills.includes("resilient")
+            && !ally.buffs.resilientFired && (ally.hp - dmg) <= 0 && dmg > 0) {
+          ally.buffs.resilientFired = true;
+          const sRoll = rollDiceDD(1, 4);
+          showDmgAt(tCX, ally.y, dmg, false);
+          ally.hp = sRoll.total;
+          showRollAtAlly(ally, `<span class="label">不屈!</span>致命傷を 1d4(<span class="big">${sRoll.total}</span>) HP で耐える`, "crit");
+          return;
+        }
+        ally.hp -= dmg; if (ally.hp < 0) ally.hp = 0;
+        showDmgAt(tCX, ally.y, dmg, false);
+        updateInfo(`${targetName} は${opts.verb}で ${dmg} ダメージ! HP ${ally.hp}/${ally.maxHp}`);
+        if (ally.hp <= 0) {
+          RunChronicle.fall(ally, opts.verb);
+          ally.alive = false;
+          updateInfo(`${targetName} は倒れた…`);
+          if (ally.isHero) { gameOver = true; updateInfo(MSG_DEFEAT_YOU); }
+        }
+        return;
+      }
+      await applyEnemySpellDamage(pick, dmg, false, opts.verb);   // 頭 / 第三勢力 (不屈・頭の委譲・全滅は既存経路)
+    }
+    window.__ropeProbe = window.__ropeProbe || [];
+    window.__engulfProbe = window.__engulfProbe || [];
+    /* ローパーの触手の引き寄せ (DEX セーヴ・失敗で 1 手番拘束 + ローパーの方へ手繰り寄せ)。 */
+    async function roperTendrilPull(enemyIdx) {
+      const d = enemies[enemyIdx] && enemies[enemyIdx].def;
+      return fungalGrabAction(enemyIdx, {
+        dc: (d && d.ropeDC) || 15, ability: "dex", dice: "2d8", site: "rope", probe: window.__ropeProbe,
+        banner: "🐙 触手の引き寄せ 🐙",
+        dmMsg: "鍾乳石の柱から幾条もの触手が鞭のように伸び、床を叩いた!",
+        verb: "触手", saveLabel: "DEX", escaped: "触手をかわした", failLabel: "GRABBED",
+      });
+    }
+    /* シャンブリング・マウンドの包み込み (STR セーヴ・失敗で 1 手番拘束 + 打撃)。 */
+    async function moundEngulf(enemyIdx) {
+      const d = enemies[enemyIdx] && enemies[enemyIdx].def;
+      return fungalGrabAction(enemyIdx, {
+        dc: (d && d.engulfDC) || 15, ability: "str", dice: (d && d.engulfDice) || "2d8", site: "engulf", probe: window.__engulfProbe,
+        banner: "🌿 包み込み 🌿",
+        dmMsg: "菌糸の塊がぬっと覆いかぶさり、君たちの一人を呑み込もうとする!",
+        verb: "菌糸", saveLabel: "STR", escaped: "菌糸を振り払った", failLabel: "ENGULFED",
+      });
+    }
+
     /* ★[#104] 疫病の司祭の「傷を腐らせる手」(5e SRD Inflict Wounds・1 戦闘に 1 回・司祭の手番の行動)。
      * 写し元 = koboldSnare。違いは「DEX セーヴ」の代わりに **呪文攻撃 vs AC** と、転倒が無いことだけ。
      * ⚠⚠⚠ 罠の仕組み (traps[]) には乗せない (checkTrapTrigger は戦闘中に 1 つも調べない)。
@@ -25633,13 +25943,17 @@
 
     function showDmgAt(worldX, worldY, dmg, isCrit) {
       const pop = document.createElement("div");
-      pop.className = "dmgPop" + (isCrit ? " crit" : "");
-      pop.textContent = dmg;
+      // ★[fungal-cave] 負の dmg = 雷吸収による回復 (resolveElementDefense の lightningAbsorb 分岐のみがここへ負を流す)。
+      //   緑の「+N 吸収」で見せる (通常のダメージ経路は dmg >= 0 なのでこの分岐に入らない)。
+      const absorbed = (typeof dmg === "number" && dmg < 0);
+      pop.className = "dmgPop" + (isCrit && !absorbed ? " crit" : "");
+      if (absorbed) { pop.textContent = "+" + (-dmg) + " 吸収"; pop.style.color = "#7fe6a6"; }
+      else { pop.textContent = dmg; }
       pop.style.left = SX(worldX) + "px";
       pop.style.top  = SY(worldY - 4) + "px";
       vfxHost().appendChild(pop);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
       setTimeout(() => pop.remove(), isCrit ? 1200 : 900);
-      if (isCrit) {
+      if (isCrit && !absorbed) {
         triggerScreenShake(SHAKE_CRIT.mag, SHAKE_CRIT.dur);   // クリティカルだけ揺らす(通常ヒットは静)
         triggerImpactFlash("crit");                           // C1: 会心の一瞬のヒットストップ閃光(演出のみ)
       }
@@ -26338,6 +26652,7 @@
         await runLoreCheck();             // ★[#76] 伝承判定。⚠ ボスの分岐の外 (リッチ・ファラクサス戦でも振る = 依頼書 §2-2 罠 1)
         await tryStealthSurprise();       // 第7弾: 隠密の接近（不意打ち）。stealth 得意PTのみ・非ボス敵の初手を封じる
         consumeSce1Surprise();            // [sce1-events] EV-9「積荷を渡すふり」成功の先制。★上の stunned=0 リセット(16157)より後でしか払い出せない
+        tryFungalForewarnSurprise();      // ★[fungal-cave] 入口 A2 を見破っていれば n1 の非ボスのグリックに #114 の先制 (罠A・ローパーはボス除外で無防備にならない)
 
         // ── ボスの恐怖オーラ (リッチ Frightful Presence / Sce6 ファラクサス) ──
         // 戦闘開始時に1回、def.fearDC を持つボスがいればパーティ全員が Will セーヴ。
@@ -29679,6 +29994,60 @@
 
     setInterval(tryAwakenGuardian, 400);
 
+    // ── ★[fungal-cave 2026-12-05] ローパーの擬態 (鍾乳石に化ける) — 菌糸洞専用の演出 (依頼書 §2-2 罠B) ──
+    //   ⛔ Sce4 の startsDormant / initGuardians / tryAwakenGuardian / guardian-dormant / 砦のバナー・語りは一切使わない・触らない。
+    //   ⭐ 入口 A2 を見破っていれば (fungalForewarned) 語りを差し替え、n1 のグリックに #114 の先制を当てる (罠A)。
+    const FUNGAL_REVEAL_ON = (function () {
+      try { return new URLSearchParams(location.search).get("fungalreveal") !== "0"; }
+      catch (e) { return true; }
+    })();
+    let fungalForewarned = false;        // 入口 A2 (知覚 DC14) 成功で true (罠A / 罠B の語り出し分け)
+    let fungalForewarnConsumed = false;  // n1 のグリック先制を 1 回だけ払い出す
+    let roperRevealed = false;           // 擬態バレは 1 回だけ
+    // 擬態の仕込み: n1 の roper を inactive 化 + 石筍寄りの淡い色味。⛔ passiveNpc は立てない (倒すまでクリアしない)。
+    //   セットアップ末尾で initGuardians / initCaelum と並べて呼ぶ (別関数)。FUNGAL_REVEAL_ON で skip = 最初から active。
+    function initFungalReveal() {
+      if (!FUNGAL_REVEAL_ON) return;
+      for (let ei = 0; ei < enemies.length; ei++) {
+        const e = enemies[ei];
+        if (!e || !e.def || !e.def.ropeDC) continue;   // ropeDC を持つのは roper だけ
+        e.inactive = true;                             // 動かず・交戦を起こさず・感知されない (mimic / 封印ハイドラと同じ既存の作法)
+        const el = enemyElements[ei];
+        if (el) {
+          el.classList.add("fungal-petrified");        // ⛔ guardian-dormant は使わない (砦専用)
+          setEnemyVfx(ei, "grayscale(0.55) brightness(0.72) sepia(0.2) contrast(0.95)");   // 石筍寄りの淡い色味 (砦の石化フィルタ値とは別)
+        }
+      }
+    }
+    // 接近tick: パーティが reveal 半径に入ったら 1 回だけ擬態を解く (戦闘外でのみ・tryAwakenGuardian の形だけ写し・⛔ 砦の関数は呼ばない)。
+    async function tryRevealRoper() {
+      if (!FUNGAL_REVEAL_ON || roperRevealed) return;
+      if (!gameStarted || gameOver) return;
+      if (encounterActive || encounterRunning) return;
+      if (hp <= 0) return;
+      const pCX = playerX + 48, pCY = playerY + 58;
+      let ri = -1;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || !e.alive || !e.inactive || !e.def || !e.def.ropeDC) continue;
+        const ds = e.def.displaySize || TILE_SIZE;
+        const ecx = e.x + ds / 2, ecy = e.y + ds / 2;
+        if (Math.hypot(pCX - ecx, pCY - ecy) <= GUARDIAN_AWAKEN_RADIUS) { ri = i; break; }
+      }
+      if (ri < 0) return;
+      roperRevealed = true;
+      const e = enemies[ri];
+      e.inactive = false;
+      const el = enemyElements[ri];
+      if (el) { el.classList.remove("fungal-petrified"); setEnemyVfx(ri, ""); }
+      showBanner("👁 鍾乳石が蠢く 👁", 1800);
+      showDMMessage(fungalForewarned
+        ? "予期したとおりだ——濡れて光るあの鍾乳石が、ぬるりと身じろぎした。一つ目が見開き、幾条もの触手が鞭のようにしなる。ローパーだ!"
+        : "床から伸びた一本の鍾乳石が、ぬるりと身じろぎした。濡れた岩肌に一つ目が見開き、幾条もの触手が鞭のようにしなる——鍾乳石ではない。ローパーだ!", 4200);
+      await sleepMs(600);
+    }
+    setInterval(tryRevealRoper, 400);
+
     // ── Sce5 隠し要素: 神殿の高位神官の霊カエルム (temple-ghost.md) ──
     // 接近で対話ポップアップ → 弔い(友好=神官の祝福)/無視(中立)/攻撃(霊戦)。
     // tryAwakenGuardian と同方針 (400ms tick + 距離判定、戦闘外でのみ起動)。
@@ -30571,6 +30940,23 @@
       }
       markAmbushOpen(indices);
       return n;
+    }
+
+    /* ★[fungal-cave 2026-12-05] 入口 A2 (知覚 DC14) を見破った編成だけ、n1 の非ボスのグリックに #114 の先制 (罠A)。
+       ⛔ ローパー (ボス) は targets から除外する = 無防備にならない (applySurpriseStun は渡した index を全員 stun するため boss を渡さない)。
+       ⚠ n1 の戦闘開始でだけ払い出す (currentNodeId === "n1") = n0 の戦闘には出さない。1 回だけ (fungalForewarnConsumed)。
+       ⭐ 新しい先制機構は作らない = 既存の applySurpriseStun / markAmbushOpen をそのまま再利用 (新ダイスゼロ・乱数列不変)。 */
+    function tryFungalForewarnSurprise() {
+      if (!fungalForewarned || fungalForewarnConsumed) return;
+      if (scenarioId !== "fungal-cave") return;
+      if (currentNodeId !== "n1") return;
+      const targets = encounterEnemyIndices.filter(i =>
+        enemies[i] && enemies[i].alive && !(enemies[i].def && enemies[i].def.isBoss));
+      if (targets.length === 0) return;
+      fungalForewarnConsumed = true;
+      const n = applySurpriseStun(targets);
+      showBanner("🗡 不意を突く!", 1500);
+      updateInfo(`入口で正体を見破ったとおり——油断した触手蟲 ${n}体 の隙を突いた! 初撃はこちらのもの`);
     }
 
     // 第7弾「妖精郷の装い」: 隠密の接近（不意打ち）。stealth が得意なPT（盗賊 or エルフの外套）だけが
@@ -33182,6 +33568,7 @@
       greenHag: "arcana",   // ★[#106] 霧の魔女 (SRD の Green Hag = Fey。妖精は次元界の住人 = 魔法学・依頼書 #106 §12-1 (1))
       redDragonWyrmling: "arcana",   // ★[#111] 若い赤竜 (SRD の Dragon = pharaxus と同じ魔法学)
       salamander: "arcana",   // ★[2026-12-04] サラマンダー (SRD の Elemental = 元素/異形 = 魔法学・LORE_CR にも載せる = CR 5)
+      grick: "arcana", roper: "arcana", shamblingMound: "arcana",   // ★[2026-12-05] 地底の菌糸洞の 3 体 (Grick/Roper = Monstrosity・Shambling Mound = Plant。地底の異形 = 魔法学・いずれも LORE_CR 持ち)
       frostGiant: "history",   // ★[#107] 霜の巨人 (SRD の Frost Giant = Giant。氏族と掟を持つ人型の巨人 = 歴史・既存の分岐へ)。冬狼 (Monstrosity) は自然 = 載せない
     };
     /* 呪文 → 体質の表と同じ属性語。⚠ 演出の dfPlayCast の element ('ice' 等) を読まない (依頼書 §2-2 罠 3)。 */
@@ -33221,6 +33608,7 @@
       redDragonWyrmling: 4,   // ★[#111] SRD raw/srd/monsters/red-dragon-wyrmling.md の CR 4 (ボス補正なし)
       manorWraith: 5,    // ★[候補② 2026-11-29] SRD raw/srd/monsters/wraith.md の CR 5 (湖底館の亡霊・ボス補正は HP だけ)
       salamander: 5,     // ★[2026-12-04] SRD raw/srd/monsters/salamander.md の Salamander = CR 5 (ボス補正は HP だけ)
+      grick: 2, roper: 5, shamblingMound: 5,   // ★[2026-12-05] SRD raw/srd/monsters の grick(CR2) / roper(CR5) / shambling-mound(CR5)。ボス補正は HP だけ
       // ★[固有ボス 2026-11-30] arcaneGuardian (秘術の守護者) は LORE_CR に載せない = 脅威度は非表示。
       //   SRD に 1:1 の元が無い独自の術式構造体ゆえ (koboldChief / sahuaginChieftain と同じ扱い。伝承は分類/弱点のみ開示)。
     };
@@ -41139,6 +41527,24 @@
         }
         // 届く距離に誰か居る / 冷却中 = この手番は下の普通の行動へ落ちる
       }
+      // ── ★[fungal-cave] ローパーの触手の引き寄せ: 戦闘の最初の手番に 1 度だけ (この手番は引き寄せで消費) ──
+      // ⭐ 行動選択 (pickBossAction の Math.random) より前 = 既存の特別行動 (仕掛け罠等) と同じ理由。
+      //   ropeDC を持つのは roper だけ = 既存の敵の手番と乱数列は 1 ビットも動かない。
+      if (def.ropeDC && !enemy.__ropeUsed) {
+        enemy.__ropeUsed = true;
+        await roperTendrilPull(idx);
+        await sleepMs(1100);
+        return;
+      }
+      // ── ★[fungal-cave] シャンブリング・マウンドの包み込み: 戦闘の最初の手番に 1 度だけ (この手番は包み込みで消費) ──
+      // ⭐ 行動選択より前 = 同上。engulfDC を持つのは shamblingMound だけ = 既存の敵の手番と乱数列は 1 ビットも動かない。
+      //   ⛔ 「2 連続ヒット発火」は作らない (共有の近接解決に結合する・依頼書 §2-2 罠C 決定 = 1 戦 1 回のセーヴ発火)。
+      if (def.engulfDC && !enemy.__engulfUsed) {
+        enemy.__engulfUsed = true;
+        await moundEngulf(idx);
+        await sleepMs(1100);
+        return;
+      }
       // ── ボス: 行動選択 (normal / smash / summon) ──
       let bossAction = "normal";
       if (def.isBoss && !def.multiHead) {   // ハイドラは召喚/smash抽選せず頭数ぶん噛撃
@@ -42208,6 +42614,8 @@
                          //   wagonSpawns を持たないシナリオでは何もしない = 既存シナリオへの影響ゼロ。
       initGuardians();   // Sce4 隠し要素: 休眠する古代王国の守護者を inactive 化
       initCaelum();      // Sce5 隠し要素: 神官の霊カエルムを inactive 化 + 聖域演出 (接近で対話)
+      initFungalReveal();// ★[fungal-cave] ローパーを inactive 化 + 擬態ビジュアル (接近で tryRevealRoper がバラす・?fungalreveal=0 で skip)
+                         //   ⚠ Math.random を 1 度も引かない。⛔ initGuardians 本体は触らない (別関数)。
       initHydra();       // Sce3 隠し要素: 沼の守護神ハイドラを封印 (inactive+passiveNpc、祭壇接近3択で覚醒)
       initSwampNovice(); // ★[#53] Sce3 山場 n4: 若き蛇神司祭を inactive+passiveNpc 化 (接近で 4 択)
                          //   ⚠ Math.random を 1 度も引かないので、後続の乱数列は 1 ビットも動かない。
@@ -44881,6 +45289,27 @@
         fail:    "岩棚はどこも同じように赤く灼け、確かな足場を見分けられなかった。ただ、奥から吹きつける熱気がただの火ではないこと——炎そのものが生きて蠢いている気配だけは、肌を焼く熱さから伝わってきた。",
         damageOnFumble: true,
       },
+      /* ★[2026-12-05] 地底の菌糸洞 — 光る菌糸の回廊の入口で、濡れていないのに光って揺れる鍾乳石を見極める「知覚」判定。
+       *   会議の具体案「入口の A2 技能判定 (知覚)。成功で正体と弱点の手がかり + n1 のグリックに先制 (罠A) / 失敗は罰なし」。
+       *   救済 = 候補 0 無罰 (手がかりなしで進む) / 通常失敗も無罰 / ⚠ ファンブルも無罰 (damageOnFumble:false・ローパー戦の前)。
+       *   ⭐ success/crit で「マウンドは雷を吸って力を増す (雷は撃つな)」と「ローパーは冷に弱い」を必ず出す
+       *     (雷吸収は ENEMY_TRAITS に無く標準の弱点開示に乗らない = ここと mound の flavor / 専用 lore 行が唯一の告知口・依頼書 §2-2 罠C)。
+       *   DC 14・クラス加点は盗賊 (知覚=観察眼) ・エルフ (森人の鋭い感覚)。 */
+      "fungal-cave": {
+        key: "a2_fungal_cave",
+        prompt: "鍾乳洞へ下る手前、林立する石筍の一本に目が留まる。他の石が水に濡れて鈍く光るなか、その一本だけが青緑の燐光を帯びて、呼吸するようにわずかに揺れている。——あれは、ただの鍾乳石だろうか。",
+        proceedLabel: "気に留めず、そのまま奥へ進む",
+        actLabel: "揺れる鍾乳石の正体を見極める(知覚)",
+        escLabel: "引き返す (Esc)",
+        check: "perception", dc: 14, classes: ["rogue", "elf"],
+        title: "知覚判定",
+        flavor: "青緑の燐光のゆらぎ、濡れた岩肌にうっすら開く筋、床を這う触手の跡——地底の闇に潜む気配を、五感を研ぎ澄ませて読み取る…",
+        proceed: "君たちは揺れる鍾乳石に構わず、青緑の菌糸の明かりを頼りに地底湖の奥へと歩を進めた。足元の菌糸が、ぬるりと音を立てる。",
+        success: "揺れる鍾乳石の正体に気づいた——あれは獲物を待つ触手蟲『ローパー』だ。濡れた岩肌の一つ目が、こちらをうかがっている。『冷気』を浴びせれば、その動きは大きく鈍るだろう。そして回廊の菌糸の塊——あれに『雷』を撃ってはならない。かえって力を与えてしまう。",
+        crit:    "君たちは地底洞の理まで読み解いた。鍾乳石に化けた触手蟲『ローパー』は、岩に化けて不意の触手で獲物を手繰り寄せる——が、こちらが先に気づけば、その擬態は破れる。ローパーは『冷気』に弱い。そして菌糸の塊『シャンブリング・マウンド』は『雷』を浴びると回復する体質——雷は決して撃つな。崩れた菌糸の傘の陰には、先に斃れた採集人の遺した品がまだ眠っているという。",
+        fail:    "青緑の燐光のなか、揺れる鍾乳石が何なのかまでは見極められなかった。ただ、この地底の底にただの岩ではない何かが潜んでいること——濡れた岩肌にうっすらと開く一つ目のような筋だけは、肌がざわつくほどに伝わってきた。",
+        damageOnFumble: false,
+      },
     };
 
     async function runA2Event(ev, spec) {
@@ -44924,6 +45353,8 @@
       const rep = (res && res.rep && res.rep.name) ? res.rep.name : getLeaderName();
       // 判定が成立しなかった (エンジン未読込 / PT 消滅) = 安全側 = 無罰で素通り (mine_watch と同判断)。
       if (!res) { updateInfo(`${rep} たちは、そのまま先へ進んだ。`); return; }
+      // ★[fungal-cave] 知覚 DC14 を見破った = n1 のローパー擬態を予期し、グリックに先制 (罠A/罠B の語り出し分け)。
+      if (scenarioId === "fungal-cave" && (res.crit || res.success)) fungalForewarned = true;
       if (res.crit && spec.crit) {
         showBanner("🎲 クリティカル成功!", 1600);
         updateInfo(`${rep} は${spec.title}に大成功! (ナチュラル20)`);
@@ -45039,6 +45470,7 @@
       if (scenId === "misty-manor") return buildMistyManorRun();   // ★[候補② 2026-11-29] 新しい行き先 (本筋外・演出主導・亡霊)
       if (scenId === "desert-tomb") return buildDesertTombRun();   // ★[候補① 2026-11-29] 新しい行き先 (本筋外・謎解き 3 ノード)
       if (scenId === "crater-shrine") return buildCraterShrineRun();   // ★[2026-12-04] 新しい行き先 (本筋外・火山・2 ノード・サラマンダー)
+      if (scenId === "fungal-cave") return buildFungalCaveRun();   // ★[2026-12-05] 新しい行き先 (本筋外・地底洞・2 ノード・ローパー/マウンド/グリック)
       return null;                         // 生成クエスト / 未対応 ID は従来の単一マップ
     }
 
@@ -46744,6 +47176,54 @@
            *   n1 は boss ノードなので知覚ロールに負けて汎用文に落ちるのを避ける = misty-manor / sea-wreck と同じ型)。 */
           { id: "n0", kind: "start", mapDef: n0,
             exits: [{ to: "n1", dir: "right", at: [39, 13], hint: { text: "回廊の奥、火口を見下ろす社の最奥から赤熱の光があふれ、溶けた鉄のにおいと炎の精の気配が近づいてくる", always: true } }] },
+          { id: "n1", kind: "boss", mapDef: n1, exits: [] },
+        ],
+      };
+    }
+
+    /* ── ★[2026-12-05] 地底の菌糸洞 (本筋外・独立依頼・発光キノコの地底洞・2 ノード) — 卓上マップ 2 枚 ──
+     *
+     *   n0 start 光る菌糸の回廊 ── right → n1 boss 鍾乳洞の地底湖 (ローパー)
+     *
+     * ⭐ 会議 dev-meetings/2026-12-05_fungal-cave-plan.md 本命。物理偏重 PT に歯ごたえを出す地底バイオーム。
+     *   垂直は「地底へ下る」で意味付け (本物の登降メカは持たず・ノードの意味付けで出す = crater-shrine / misty-manor と同じ 2 ノード型)。
+     * ⭐ themeId は専用の fungal-cave (SCENARIO_TEX / THEMES / ROOM_PAINTINGS_DEF に登録)。
+     *   絵 = room_fungal-cave_n0_map.jpg (光る菌糸の回廊) / _n1_map.jpg (鍾乳洞の地底湖) = codex1 の dnd-map-maker へ発注。
+     *   盤面 (rect / 敵スロット / 入場 / 出口 / blocked) はここが唯一の正。
+     * ⭐ C-2: scenId = fungal-cave なので SCENARIO_AMBIENT fungal-cave の青緑の生物発光の情景ティントが renderLighting で乗る。
+     * ⚠ 敵 = グリック (grick・C-1 新規) + シャンブリング・マウンド (shamblingMound・中ボス・C-1 新規)。ボス = ローパー (roper・C-1 新規)。
+     *   ⛔ 入場に最も近い群れは必ず melee (grick / mound は melee なので弓の入場即交戦は起きない)。
+     * ⚠ 入口の A2 (NODE_EVENT_SPECS fungal-cave) で揺れる鍾乳石を見極める (知覚) → 成功で正体 + 弱点 + n1 のグリックに先制 (罠A)。
+     * ⚠ ローパーは initFungalReveal で inactive 化され鍾乳石に化ける (罠B)。接近で tryRevealRoper がバラす。 */
+    function buildFungalCaveRun() {
+      /* n0 光る菌糸の回廊 (屋内扱い)。入場 = 西の回廊の入口 (18,13) = 絵ローカル (2,7)。
+       * 2 群 (⚠ 入場に最も近い群れも全員 melee = 入場即交戦しない):
+       *   回廊中央のグリック = 3 体 (絵ローカル (12-13,4-5)・入場から約 10 タイル > melee 交戦 = A2 が先に開く)
+       *   東のシャンブリング・マウンド = 中ボス (入場から約 18 タイル = 入場では別戦闘)
+       *   ⚠ 敵のタイルは n0big のマスクで全部 '.' (塞いだタイルに置くと絵に穴が開く)。 */
+      const n0 = p6Node("fungal-cave", "fungal-cave", "n0", "光る菌糸の回廊", [6, 16, 21, 39], {
+        paint: "n0big", density: 0, start: { tx: 18, ty: 13 },
+        slots: [[28, 10, "grick"], [29, 10, "grick"], [28, 11, "grick"],
+                [36, 13, "shamblingMound"]],
+      });
+      /* n1 鍾乳洞の地底湖 (ボス・屋内)。入場 = 西辺の中点 (18,13) = 絵ローカル (2,7) = 地底湖の入口。
+       * ローパー = 中央やや東の床の上 (絵ローカル (16,8) = global (32,14))。手下 = グリック 2 (ローパーの近く)。
+       *   ⭐ 入場からの最短は ボス (32,14) の 14.0 タイル ≥ 13 = 入場ナレの最中に戦闘が始まらない。
+       *   ⚠ ローパーは initFungalReveal で inactive 化 = 最初はグリックだけの戦闘。接近で tryRevealRoper がバラしてから本番。
+       *   ⚠ 敵のタイルは n1big のマスクで全部 '.' (北の地底湖は壁沿いのみ '#'・ボスの床は床ポケット)。 */
+      const n1 = p6Node("fungal-cave", "fungal-cave", "n1", "鍾乳洞の地底湖", [6, 16, 21, 39], {
+        paint: "n1big", density: 0, start: { tx: 18, ty: 13 },
+        slots: [[32, 12, "grick"], [34, 14, "grick"]],
+        boss: [32, 14, "roper"],
+      });
+      return {
+        entry: "n0",
+        nodes: [
+          /* ⭐ 出口 at = nodeGateTile(n0 の rect, "right") = (39, 13) = 絵ローカル (23,7) = 鍾乳洞へ続く口。
+           *   光る菌糸の回廊 → 鍾乳洞の地底湖への「地底へ下る」を印象づける hint (always:true で常に情景文を出す。
+           *   n1 は boss ノードなので知覚ロールに負けて汎用文に落ちるのを避ける = crater-shrine / misty-manor と同じ型)。 */
+          { id: "n0", kind: "start", mapDef: n0,
+            exits: [{ to: "n1", dir: "right", at: [39, 13], hint: { text: "回廊の奥、岩肌の裂け目から冷たい青緑の光と水の匂いが流れ出し、さらに深い鍾乳洞の地底湖の気配が近づいてくる", always: true } }] },
           { id: "n1", kind: "boss", mapDef: n1, exits: [] },
         ],
       };

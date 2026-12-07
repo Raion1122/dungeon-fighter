@@ -4539,6 +4539,38 @@
       locked: true,
       unlockAfter: "orc-fort",
     },
+    /* ★[2026-12-05] 地底の菌糸洞 — ローパー / シャンブリング・マウンド / グリック (本筋外・独立依頼・発光キノコの地底洞・2 ノード・新バイオーム)。
+       会議 dev-meetings/2026-12-05_fungal-cave-plan.md 本命。物理偏重 PT に歯ごたえを出す地底バイオーム。
+       ⚠ MAP (room_fungal-cave_*_map.jpg) と 3 体のスプライト (roper / shamblingMound / grick) は codex1 へ発注 (2026-12-05 納品済み)。
+       ⚠ ワールドマップには札を出さない (SITES 不在) = 受注後は index.html へ直行 (world-map.js / world.html は触らない)。
+       ⚠ id は index.html の SCENARIOS と同じ。
+       ⭐ D-1: recommendedLevel を置けば「推奨 Lv8 ・ 4人」が卓札/依頼ダイアログ/出発準備に自動表示される。 */
+    {
+      id: "fungal-cave",
+      place: "地底の菌糸洞",   /* ⚠ id の直後に置く (検証ドライバが id → place の並びで配信バイトを読む) */
+      side: true,
+      /* ★place と同語だと依頼ダイアログが地名重複する。place=場所 / title=依頼名 に分ける。
+         文面は index.html の SCENARIOS fungal-cave の title の副題に合わせる。 */
+      title: "鍾乳石の触手蟲",
+      difficulty: "★★★★",
+      recommendedLevel: 8,         /* 砦 6 の後の地底洞の寄り道・frost-hold Lv8 と同帯。⚠ 強さの実測で直してよい */
+      reward: "菌糸に育まれた品",
+      client: { name: "薬師のリーゼ", role: "港町フランで光苔の薬を商う薬師", type: "cleric" },
+      dialog:
+        "「丘のふもとに、昔から人の寄りつかぬ暗い縦穴があってね。その底に、青緑に光る『光苔』が一面に生えているの。" +
+        "わたしの薬の、なくてはならない材料よ。先月、採りに行ってもらった人が——戻ってこないの。" +
+        "あそこには岩肌を這う触手蟲と、菌糸の塊が棲みついたと聞くわ。どうか光る菌糸の回廊を抜け、" +
+        "鍾乳洞の地底湖で待つ『鍾乳石の主』を討って、あの人の形見だけでも持ち帰ってちょうだい」",
+      /* ★依頼ダイアログ / 出発準備の「敵情報」を実スポーン (index.html buildFungalCaveRun) に合わせる。
+         グリック (C-1 新規) + シャンブリング・マウンド (中ボス・C-1 新規) + ローパー (ボス・C-1 新規)。 */
+      enemies: [
+        { name: "グリック", boss: false },
+        { name: "シャンブリング・マウンド", boss: true },
+        { name: "ローパー", boss: true },
+      ],
+      locked: true,
+      unlockAfter: "orc-fort",
+    },
   ];
   /* ══ 撤退スイッチ ?tower=0 (実装依頼書 #82 §7) ═════════════════════════════
      ⭐ このページだけで読む (world.html も自分で読む = ?heromark=0 と同じ「ページ単位で独立」)。
@@ -4666,6 +4698,16 @@
     try { off = new URLSearchParams(location.search).get("crater") === "0"; } catch (e) { off = false; }
     if (!off) return;
     for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "crater-shrine") scenarios.splice(i, 1);
+  })();
+  /* ══ 撤退スイッチ ?fungal=0 (地底の菌糸洞・2026-12-05) ═════════════════════════════
+     ⭐ ?tower=0 〜 ?crater=0 と同じ「ページ単位で独立」。⛔ sessionStorage へ写さない。
+     配列から fungal-cave を外すだけ。⚠ ワールドマップには札を出していない (SITES 不在) ので
+     retire の呼び出しは無い (world.html / js/world-map.js は一切触らない)。 */
+  (function () {
+    var off = false;
+    try { off = new URLSearchParams(location.search).get("fungal") === "0"; } catch (e) { off = false; }
+    if (!off) return;
+    for (var i = scenarios.length - 1; i >= 0; i--) if (scenarios[i].id === "fungal-cave") scenarios.splice(i, 1);
   })();
   /* ★[#82] 本筋 6 本 (side を除いた scenarios)。1 枚絵 (renderTables の既定) と奥の間が使う。
      ⭐ 毎回 scenarios から引く (別表を作らない = side を足し引きしても写しがズレない)。 */
@@ -7885,6 +7927,11 @@
        切り出して作る (真俯瞰の坑内を 1140x330 の帯に焼く)。値 true = 自分の scene_crater-shrine.png を読む。
        ⚠ 立ち絵 (CLIENT_ART) は未用意 = 肖像は出さず帯だけで成立。 */
     "crater-shrine":  true,
+    /* ★[2026-12-05] 地底の菌糸洞。背景も Codex 由来で作る方針に沿い、流用ではなく
+       **codex1 納品の n0 MAP (光る菌糸の回廊)** から受け取り側で風景帯 assets/scene_fungal-cave.png を
+       切り出して作る (真俯瞰の洞内を帯に焼く)。値 true = 自分の scene_fungal-cave.png を読む。
+       ⚠ 立ち絵 (CLIENT_ART) は未用意 = 肖像は出さず帯だけで成立。 */
+    "fungal-cave":    true,
   };
   /* CLIENT_ART / SCENE_ART の値から読む立ち絵/風景の id を解決する。
      true → 自分の id / 文字列 → その流用元 id / 偽値 → null (立ち絵・風景を出さない)。 */
