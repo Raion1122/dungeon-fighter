@@ -565,3 +565,26 @@ py tools/add_changelog.py "<b>新しい行き先「地底の菌糸洞」</b> —
 - **--negative**(ブリッジ窓):`verify_fungal_cave.js --negative` で 12 本の変異(nocleared 含む)が予告どおり赤を出すことを確認。
 - **項目4**:§7 の言い直し全部(verify_lore_check は `7906c70` で済・driver_speech_v2 (A1) は既存欠けなので別途)+ 全数走査(約 13〜16 h)。
 - **実機でしか確かめられない点**:青緑の明滅の iOS 発熱/酔い・引き寄せ/包み込み/正体バレの文が小画面で読めるか・グリックの触手の先の切れ(項目1 の依頼者判断④)・http 起動での音声再生・手下全滅で自分から出てくる演出が自然に見えるか。
+
+### 12-5 項目4 前半(§7 の「既存の検証の言い直し」)の結果(2026-12-08・ブリッジ branch `duet/20261208-112405`)
+
+- **範囲**:この窓が `7819e25` で名指し 38 本を素のまま流し、緑 27・赤 11。うち `driver_speech_v2` (A1) は着手前からの赤(菌糸洞の 3 cry は正しく在る・非帰属)なので触らない。残り 10 本を言い直した(⛔ 期待値は緩めず、測定点を新しい正しい値へ移した)。
+- ⛔ **本体(index.html / tavern.html / world.html / js / audio.js / assets)は 1 バイトも触っていない**。触ったのは `tools/` の 10 本と本依頼書だけ。
+- **直した 10 本の素の実行(直列・1 本ずつ・8765 不使用・⛔ --negative と全数走査はこの窓では流さない)**:全部 **exit 0**。
+
+| 本 | 節 | 前の値 → 新しい値 | 根拠 | 素の実行 |
+|---|---|---|---|---|
+| `verify_party_four` | (0a) | `scenarioCount === mainCount + 12`(計 18)→ **+13(計 19)** | side に fungal-cave(地図無し)1 件増。本筋 6 は不変 | **17/17 PASS** |
+| `verify_quest_visibility` | (0b) | `scenarios.length === 18 / SIDE_N === 12` → **19 / 13** | 同上。札 (0c)=13 は SITES(12)+港町 1 で不変(菌糸洞は map-less で札にならない) | **39/39 PASS** |
+| `verify_tavern_map` | (6a)(7b) | (6a) `scenLen 18 / sideLen 12`→**19 / 13**・(7b) `scenLen === mainLen + 12`→**+13** | 同上。(7b) の本筋卓 6 枚は不変・SITES 12 も不変 | **47/47 PASS** |
+| `verify_world_map` | (4s-1) | `MAP_LESS` 6 本 → **7 本(fungal-cave 追加)** | 地図に札を出さない side の台帳。菌糸洞は NODES/SITES を持たない=地図無し。SITES(12)側は不変 | **57/57 PASS** |
+| `verify_quest_draw` | (0c)(1c) | (0c) `sd 12 / sdL 11 / SC_ALL 18`→**13 / 12 / 19**・(1c) `unlocked.length === 18`→**19** | side+1(locked・unlockAfter orc-fort)。(1c) の抽選 26 回は元から全 ok=固定値だけ外れ。変異 dup の見逃し確率も 19 で再計算 =(18/19)(17/19)≒0.848 ⇒ 0.848^26 ≒ **1.4e-2 < 0.05**=N_1C=26 のまま赤を出す | **19/19 PASS** |
+| `verify_run_chronicle` | (0c) | `HP_WRITE_EXPECTED 51`(a20+b31)→ **53(a22+b31)** | +2 は両方 a(`hp -=`)。① 実点 = `fungalGrabAction` の `ally.hp -= dmg`(index.html:25525・ローパー引き寄せ/マウンド包み込みの共有本体)。呼び口は `enemyAttackTurn` の dispatch(pickBossAction の前)=**手番の内**・加害者ローパー/マウンド・倒れれば `RunChronicle.fall` で年代記に乗る(koboldSnare 等と同じ経路)。② 実点でない 1 = `resolveElementDefense` の雷吸収分岐の**コメント**(index.html:20654)に含まれる文字列 `hp -= dmg` を正規表現が拾った分(⛔ index は触らないので計数に含めて 53) | **74/74 PASS** |
+| `verify_counterspell` | (4c) | `hpNow.total === 51`(45+1+1+1+3)→ **53**(+ 菌糸洞 2 点) | run_chronicle (0c) と同じ 2 点。`HP_ADDED_FUNGAL = 2` を足し内訳の説明にも 2 点を追記。pre(`7ae53c7`)=45 は不変 | **25/25 PASS** |
+| `verify_swamp_novice` | (4b) | `THEME_EXCEPTIONS` に fungal-cave **無し → 追加** | 菌糸洞が `ROOM_PAINTINGS_DEF` に n0big/n1big を正当に足した(着手前 cdaaf91 に無いキー)=魔女の司祭チケットが触ったのではない。例外表に 1 行足して (4b) を緑・(4b2) は差分ありで緑 | **34/34 PASS** |
+| `verify_kobold_warren` | 装置(exit 3) | 変異 `ringall` のアンカー `if (hasFree) { rec.ring = true; } else {...}`(index に 2 件)→ koboldSnare 固有の `const r = parseDice(def.snareDice || "1d6");`(1 件)へ | 菌糸洞の `fungalGrabAction`(:25507)が koboldSnare(:25418)から写したため同じ行が 2 件に。注入点を koboldSnare 側だけに一意化(変異の中身=rec.ring/HIT/`__snareProbe.push`/return は不変・hasFree で早期 return=(3d) が赤)。exit 3 の陰に別の赤は無く、通しで走り切った | **21/21 PASS** |
+| `verify_frost_hold` | (6b) | `KEEP_BASE.runEncounter cee74c8 → 3cf5618`・`resolveElementDefense`(既定 0298eca)→ **KEEP_BASE に追加 3cf5618** | git で確認:resolveElementDefense の 0298eca 比の差分は雷吸収分岐 9 行だけ(削除 0)・HEAD===3cf5618。runEncounter の cee74c8 比の差分は `tryFungalForewarnSurprise();` の 1 行だけ(罠A・削除 0)・HEAD===3cf5618。どちらも菌糸洞(3cf5618)で正当に drift した関数=基準をその版へ取り直す。残り 6 関数は 0298eca のまま不変 | **28/28 PASS** |
+
+- ⚠ **依頼の見立てからの逸脱(frost_hold)**:依頼は「resolveElementDefense の基準だけ 3cf5618 へ・ほかの関数の基準は動かさない」だったが、実測すると **runEncounter も** cee74c8 から正当に drift していた(菌糸洞の罠A先制 `tryFungalForewarnSurprise();` の 1 行・§12-2(f))。これは不具合ではなく出荷済みの承認機能なので、(6b) を exit 0 にするには runEncounter の基準も菌糸洞のコミット(3cf5618)へ取り直すのが正しい(= §7 の「測定点を新しい正しい値へ移す」と同じ)。両関数とも git で「差分は菌糸洞の 1 件だけ・HEAD===3cf5618」を確認した上で動かした。それ以外の 6 関数の基準は動かしていない。
+- ⚠ **自分の言い直しで一度踏んだ罠(quest_visibility)**:(0b) のラベルに place 文字列「地底の菌糸洞」をそのまま書いたら、本ドライバ固有の「ソースに実データのリテラルを書いていない」自己検査(`selfSrc.indexOf(s.place)`)に引っかかって赤になった。ラベルを id「fungal-cave」表記へ直して解消(39/39)。他 9 本に同種の自己検査は無い(`readFileSync(__filename)` を持つのは quest_visibility だけと確認)。
+- **残り(項目4 後半・この窓の範囲外)**:`--negative`(菌糸洞 12 変異・kobold_warren の ringall 再アンカーが --negative で (3d) を赤にすること)と全数走査(約 13〜16 h)はブリッジ窓が流す。走査が緑で終わるまで **項目4 は完了にしない**。`verify_lore_check` は `7906c70` で済・`driver_speech_v2` (A1) は既存欠けで別途。
