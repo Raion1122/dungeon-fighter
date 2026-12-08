@@ -753,6 +753,9 @@ async function runSuite(browser, port, label) {
     'misty-manor': '#候補② (2026-11-29 bc78323) 霧の湖畔の廃屋敷を新設 (n0big 霧の湖畔 / n1big 朽ちた大広間)',
     'desert-tomb': '#候補① (2026-11-29 e5784f2) 砂漠の忘れられた墳墓を新設 (n0big 地上神殿 / n1big 地下第一層 / n2big 埋葬室)',
     'crater-shrine': '#火口の社 (2026-12-04 f2bc493) 火口の社/溶岩の鍛冶を新設 (n0big 火口の社 / n1big 溶岩の鍛冶)',
+    /* ★[地底の菌糸洞 2026-12-07] 後から足した本筋外テーマ (着手前 cdaaf91 に無いキー = (4b2) は「差分あり」と数える)。
+     *   全数走査 r1208 の素 (4b) で差分として出た = 魔女の司祭チケットが触ったのではなく、後続の新シナリオが正当に足した絵。 */
+    'fungal-cave': '#地底の菌糸洞 (2026-12-07 3cf5618) 地底の菌糸洞を新設 (n0big 光る菌糸の回廊 / n1big 鍾乳洞の地底湖)',
   };
   const otherThemes = Object.keys(cat).filter(t => t !== 'lizard-swamp' && !THEME_EXCEPTIONS[t]);
   const themeDiff = baseCat ? otherThemes.filter(t => JSON.stringify(cat[t]) !== JSON.stringify(baseCat[t])) : null;

@@ -147,14 +147,19 @@ const BASE_REV = '0298eca';          // #107 の着手前 (素材の受け取り
    ⛔ BASE_REV を丸ごと動かさない (罠 A: (6a)(1b)(1d)(4b)(0b) などの基準でもある。変異 basemove で装置に内蔵)。
    ⛔ (6b) から関数を外して通さない (番人が 1 人減る)。 */
 /* ★[2026-12-07 取り直し] (6b) の基準の版。BASE_REV (0298eca) 以降、frost-hold の実装とは別のチケットで
-   触らない約束の関数のうち 3 本が正当に変わった (= frost-hold が触ったのではない。(6b) は正しく drift を捕まえた)。
-   各関数を「最後に変えたコミット」へ基準を取り直す (どれも現在の配信バイトと一致 = (6b) 緑)。残り 7 関数
-   (pickBossAction / tryReflectEnemySpell / tryCounterEnemySpell / counterspellWanted / resolveElementDefense /
+   触らない約束の関数のうち 4 本が正当に変わった (= frost-hold が触ったのではない。(6b) は正しく drift を捕まえた)。
+   各関数を「最後に変えたコミット」へ基準を取り直す (どれも現在の配信バイトと一致 = (6b) 緑)。残り 6 関数
+   (pickBossAction / tryReflectEnemySpell / tryCounterEnemySpell / counterspellWanted /
    hagMistPassage / checkTrapTrigger) は 0298eca=614270e=current で不変 ⇒ BASE_REV のまま:
    ・defeatEnemy       429e46a (11-24 B2 魔物図鑑の段階開示。以前は #108 項目3 614270e) — markHiddenFoeSlain 在中 ⇒ (0e) 継続
    ・checkDungeonClear 122db67 (12-04 クリア締めナレが汎用に上書きされる不具合の修正。導入は ba20f77 11-30 クリア DM 締めナレ)
-   ・runEncounter      cee74c8 (11-29 #88 で廃止した mp3 BGM 層の復旧。他 a0e70c3 / d086678 / 429e46a 等も経由) */
-const KEEP_BASE = { defeatEnemy: '429e46a', checkDungeonClear: '122db67', runEncounter: 'cee74c8' };
+   ・runEncounter      3cf5618 (12-07 地底の菌糸洞 本体。入口 A2 を見破っていれば n1 のグリックに #114 先制を当てる
+                       1 行 `tryFungalForewarnSurprise();` を戦闘開始に足した = 罠A。cee74c8 比の差分はこの 1 行だけ・
+                       HEAD===3cf5618 を git で確認。以前は cee74c8 11-29 mp3 BGM 層の復旧) ★[2026-12-08 項目4 §7]
+   ・resolveElementDefense 3cf5618 (12-07 地底の菌糸洞 本体。シャンブリング・マウンドの雷吸収 Lightning Absorption の
+                       分岐 9 行を足した = 罠C。0298eca 比の差分はこの雷吸収分岐だけ (削除 0 行)・HEAD===3cf5618 を git で確認。
+                       以前は BASE_REV 0298eca のまま) ★[2026-12-08 項目4 §7] */
+const KEEP_BASE = { defeatEnemy: '429e46a', checkDungeonClear: '122db67', runEncounter: '3cf5618', resolveElementDefense: '3cf5618' };
 const BASE_MOVE_REV = '614270e';     // 変異 basemove (罠 A) で BASE_REV の代わりに使う版
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。
  *   既定 = 項目2 (0fe80e2) の後の既定の地図 (依頼書 §12-2 (3) の実測)。1 段目 (retireGiant 後) = 241c718 (#106 完了) の既定。
@@ -292,10 +297,11 @@ const MUTATIONS = {
     { file: F_INDEX, from: A_SEAM, to: A_SEAM + ' ' + HIT('keepdrift') + ';   /* ★変異keepdrift */' }],
 };
 /* 変異 → 基準の差し替え (本番ファイルではなくドライバ自身の基準を動かす変異)。⛔ ここに無い変異は BASE_REV + KEEP_BASE */
-/* ★[2026-12-07] basemove は既定版を 614270e へ丸ごと動かすが、上の 3 関数 (defeatEnemy / checkDungeonClear /
-   runEncounter) は BASE_REV と無関係に別チケットで drift したので、関数ごとの基準は同じ前倒し (KEEP_BASE) を使う。
-   こうすると basemove 下でも (6b) は緑のまま (NEG_EXPECT.basemove = (0b)(4b) のみ = 変異の意味は不変)。残り 7 関数は
-   614270e=current なので rev=614270e で一致する。⛔ keepBase:{} に戻すと 3 関数が 614270e と食い違い (6b) が担当外で赤くなる。 */
+/* ★[2026-12-07] basemove は既定版を 614270e へ丸ごと動かすが、上の 4 関数 (defeatEnemy / checkDungeonClear /
+   runEncounter / resolveElementDefense) は BASE_REV と無関係に別チケットで drift したので、関数ごとの基準は同じ前倒し (KEEP_BASE) を使う。
+   こうすると basemove 下でも (6b) は緑のまま (NEG_EXPECT.basemove = (0b)(4b) のみ = 変異の意味は不変)。残り 6 関数は
+   614270e=current なので rev=614270e で一致する。⛔ keepBase:{} に戻すと 4 関数が 614270e と食い違い (6b) が担当外で赤くなる。
+   ★[2026-12-08 項目4 §7] runEncounter と resolveElementDefense は地底の菌糸洞 (3cf5618) で正当に drift した分を KEEP_BASE へ追加 (HEAD===3cf5618)。 */
 const MUT_BASE = { basemove: { rev: BASE_MOVE_REV, keepBase: KEEP_BASE } };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で 1 本ずつ実走し、実際に赤くなった集合で決めた
  *   (項目3・2026-11-04 = r107/item3/mut/*.log。4 本ずつ並走 + ⑤ の 2 本と同時に走らせた負荷の下)。予想との差の理由:

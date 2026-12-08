@@ -184,10 +184,15 @@ const MUTATIONS = {
     { file: F_INDEX, from: '    window.koboldSnare = koboldSnare;',
       to: '    (function () { var n = 0; Object.keys(ENEMY_TYPES).forEach(function (k) { var d = ENEMY_TYPES[k]; if (d && typeof d === "object" && !d.snareDC) { d.snareDC = 12; d.snareDice = "1d6"; n++; } }); if (n) '
         + HIT('snareall') + '; })();   /* ★変異snareall */ window.koboldSnare = koboldSnare;' }],
-  /* リングオブフリーアクションでダメージも防ぐ */
+  /* リングオブフリーアクションでダメージも防ぐ (hasFree のとき傷を当てずに早期 return = (3d) の hpDrop が 0 になる)。
+     ⚠ 2026-12-07: 旧アンカー `if (hasFree) { rec.ring = true; } else {...}` は地底の菌糸洞の引き寄せ/包み込み
+     (fungalGrabAction・index.html:25507) が koboldSnare (:25418) から写したため **2 件**に増え、装置が exit 3 で止まった。
+     koboldSnare 固有の 1 行 `const r = parseDice(def.snareDice || "1d6");` (fungal は opts.dice || "2d6" = 別物)
+     を新アンカーにして **koboldSnare 側だけ**に一意に当てる。変異の中身 (rec.ring=true + HIT + __snareProbe.push(rec); return)
+     は従来どおり = hasFree のとき傷を当てずに早期 return する (リングがダメージも防ぐ欠陥) = (3d) が赤。 */
   ringall: [
-    { file: F_INDEX, from: '      if (hasFree) { rec.ring = true; } else { applyStatus(unit, "prone", 1); rec.prone = true; }',
-      to: '      if (hasFree) { rec.ring = true; ' + HIT('ringall') + '; window.__snareProbe.push(rec); return; } else { applyStatus(unit, "prone", 1); rec.prone = true; }   /* ★変異ringall */' }],
+    { file: F_INDEX, from: '      const r = parseDice(def.snareDice || "1d6");',
+      to: '      const r = parseDice(def.snareDice || "1d6"); if (hasFree) { rec.ring = true; ' + HIT('ringall') + '; window.__snareProbe.push(rec); return; }   /* ★変異ringall */' }],
 };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で実走し、実際に赤くなった集合で決めた。 */
 /* ⚠ 依頼書の予想より広い 3 本 (理由は構造的 = 狭める直し方は無い):
