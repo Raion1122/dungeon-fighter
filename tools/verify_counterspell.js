@@ -820,10 +820,18 @@ function countHpWrites(src) {
        霜の巨人の岩投げ (giantRockThrow) が仲間に与える傷 `ally.hp -= dmg` (岩の頭は既存の applyEnemySpellDamage = 点は増えない)。
        呼び口は 2 つとも enemyAttackTurn の中の 1 か所ずつ = 手番の内 = 加害者は冬狼 / 巨人 (2026-11-05 確認・HEAD b59766e で 48 → 51)。 */
     const HP_ADDED_107 = 3;
-    check('(4c) 年代記: カウンターの枠を使ったら「使わなかった技」に入らない / 使わなければ入る (仲間 = ' + A.m1Name + ' / 主人公)。HP を引く点の総数は #96 の前 (' + PRE96_REV + ') の ' + (hpPre && hpPre.total) + ' + #103 の仕掛け罠 1 点 + #104 の傷を腐らせる手 1 点 + #106 の霧渡り 1 点 + #107 の冷気の息 2 点・岩投げ 1 点 (verify_run_chronicle (0c) = 51)',
+    /* ★[地底の菌糸洞 fungal-cave 2026-12-08] さらに 2 点 (どちらも a = `hp -=`・2026-12-08 実測 HEAD 7819e25):
+       (1) 実行点 1 つ = ローパーの引き寄せ (roperTendrilPull) / マウンドの包み込み (moundEngulf) の共有本体
+           fungalGrabAction の仲間への傷 `ally.hp -= dmg` (index.html:25525)。呼び口は enemyAttackTurn の dispatch
+           (pickBossAction の前) の 1 か所だけ = 手番の内 = 加害者はローパー / マウンド。倒れれば RunChronicle.fall で年代記に乗る。
+       (2) 実行点でない 1 つ = resolveElementDefense の雷吸収分岐の **コメント** (index.html:20654) に含まれる
+           文字列 `hp -= dmg` を正規表現が拾った分 (⛔ index は 1 バイトも触らないので計数に含めて 53 とする)。
+       #96 の前の数は「今の数 − #103 − #104 − #106 − #107 − 菌糸洞の 2 点」で測る (⛔ 期待値を緩めない)。 */
+    const HP_ADDED_FUNGAL = 2;
+    check('(4c) 年代記: カウンターの枠を使ったら「使わなかった技」に入らない / 使わなければ入る (仲間 = ' + A.m1Name + ' / 主人公)。HP を引く点の総数は #96 の前 (' + PRE96_REV + ') の ' + (hpPre && hpPre.total) + ' + #103 の仕掛け罠 1 点 + #104 の傷を腐らせる手 1 点 + #106 の霧渡り 1 点 + #107 の冷気の息 2 点・岩投げ 1 点 + 菌糸洞の引き寄せ/包み込み 1 点・雷吸収のコメント 1 点 (verify_run_chronicle (0c) = 53)',
       ch.allyUsed.probe.length === 1 && ch.allyUsed.probe[0] === A.m1Idx && ch.allyUsed.who.indexOf(A.m1Name) < 0 && ch.allyUnused.who.indexOf(A.m1Name) >= 0
       && ch.heroUsed.probe.length === 1 && ch.heroUsed.probe[0] === 'player' && ch.heroUsed.who.indexOf(HERO_CH) < 0 && ch.heroUnused.who.indexOf(HERO_CH) >= 0
-      && hpPre && hpPre.total + HP_ADDED_103 + HP_ADDED_104 + HP_ADDED_106 + HP_ADDED_107 === hpNow.total && hpNow.total === 51 && hpPre.total === 45,
+      && hpPre && hpPre.total + HP_ADDED_103 + HP_ADDED_104 + HP_ADDED_106 + HP_ADDED_107 + HP_ADDED_FUNGAL === hpNow.total && hpNow.total === 53 && hpPre.total === 45,
       { ch: ch, hp: { now: hpNow, pre: hpPre } });
 
     /* ══ (5b) 素の側の pickScrollId 全区間 ══ */

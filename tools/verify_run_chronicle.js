@@ -290,7 +290,17 @@ const pageErrors = [];
 /* ★[#107] 48 → 51 (20 + 31)。増えた 3 点 = 冬狼の冷気の息 (coldBreath) の仲間 `a.hp -= dmg`・頭 `hp -= dmg` と、
    霜の巨人の岩投げ (giantRockThrow) の仲間 `ally.hp -= dmg` (岩の頭は既存の applyEnemySpellDamage)。
    呼び口は 2 つとも enemyAttackTurn の中の 1 か所ずつ = 手番の内 = 加害者は冬狼 / 巨人 (2026-11-05 確認: HEAD b59766e)。 */
-const HP_WRITE_EXPECTED = 51;   // 2026-08-29 / 基準 4f7710d 実測 (14 + 29) → #95 で 44 → #95 STEP2 で 45 → #103 で 46 → #104 で 47 → #106 で 48 → #107 で 51
+/* ★[地底の菌糸洞 fungal-cave] 51 → 53 (22 + 31)。増えた 2 点 (どちらも a = `hp -=`・2026-12-08 実測 HEAD 7819e25):
+   (1) 実行点 1 つ = ローパーの引き寄せ (roperTendrilPull) / マウンドの包み込み (moundEngulf) の共有本体
+       fungalGrabAction の仲間への傷 `ally.hp -= dmg` (index.html:25525)。呼び口は enemyAttackTurn の dispatch
+       (ボスの行動選択 pickBossAction の前) = 手番の内 = 加害者はローパー / マウンド。倒れれば RunChronicle.fall(ally, verb)
+       で年代記に乗る (koboldSnare / inflictWoundsTouch / hagMistPassage と同じ経路。頭 / 第三勢力は既存の
+       applyEnemySpellDamage へ委譲 = 新しい `hp -=` は増えない)。
+   (2) 実行点でない 1 つ = resolveElementDefense の雷吸収分岐の **コメント** (index.html:20654)
+       「負の dmg を返す = 呼び口の `hp -= dmg` が回復になる」に含まれる文字列を正規表現が拾った分。
+       ⛔ index.html は 1 バイトも触らない方針なので、コメントは消さず計数に含めて 53 とする
+       (本定数は「増えたら手番の内/外を確認する合図」の罠線 = コメント混じりは tool の既知の性質・:276 の注意どおり)。 */
+const HP_WRITE_EXPECTED = 53;   // 2026-08-29 / 基準 4f7710d 実測 (14 + 29) → #95 で 44 → #95 STEP2 で 45 → #103 で 46 → #104 で 47 → #106 で 48 → #107 で 51 → 菌糸洞で 53 (22 + 31)
 function countHpWrites(src) {
   const reA = new RegExp('\\bhp\\s*-=', 'g');
   const reB = new RegExp('\\bhp\\s*=\\s*Math\\.max\\(\\s*0\\s*,\\s*[A-Za-z0-9_.\\[\\]]*\\.?hp\\s*-', 'g');
