@@ -1428,17 +1428,17 @@ const enterIds = (m) => Object.keys(m.map.nodes).filter(id => m.map.nodes[id].en
 
 /* ★[2026-12-05 棚卸し] 行き先が 12 → 18 に増えた。増えた 6 つは **「地図に札を出さない」
  *   本筋外の行き先** (崩れた塔 / 街道の野営地 / 近海の難破船 / 霧の湖畔の廃屋敷 / 砂漠の墳墓 /
- *   火口の社)。設計上 world-map に **ノードも WORLD_MAP.SITES のキーも持たない** (受注は酒場の卓札のみ)。
+ *   火口の社 / 地底の菌糸洞)。設計上 world-map に **ノードも WORLD_MAP.SITES のキーも持たない** (受注は酒場の卓札のみ)。
  *   ⭐⭐⭐ だから §4 の「地図へ再入場する」系の assert ((4s-1)(4s-3)(4z)(4a)) の母集団は
- *     **18 本全部ではなく、地図に居る 12 本 (= WORLD_MAP.SITES のキー = world-map.js の UNLOCK キー)**。
- *   ⛔ この 6 本をドライバに写経で縛る ≠ 「地図に居るか」を実データで決める、が本旨なので、
+ *     **19 本全部ではなく、地図に居る 12 本 (= WORLD_MAP.SITES のキー = world-map.js の UNLOCK キー)**。
+ *   ⛔ この 7 本をドライバに写経で縛る ≠ 「地図に居るか」を実データで決める、が本旨なので、
  *     判定は **WORLD_MAP.SITES に現れないこと** = `onMapScenIds()` で動的に切り分ける。
- *     下の MAP_LESS は「配信から抜いた 6 本が今もこの顔ぶれであること」を (4s-1) で突き合わせる
+ *     下の MAP_LESS は「配信から抜いた 7 本が今もこの顔ぶれであること」を (4s-1) で突き合わせる
  *     ための台帳 (完全一致を 1 回だけ縛る = 地図に出すべきものが黙って落ちても気づける)。
  *   ⚠ ここは本番 js/world-map.js の SITES を書き換えたら (4s-1) が赤くなって気づく = 写経ではない。 */
-const MAP_LESS = ['arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb', 'crater-shrine'];
+const MAP_LESS = ['arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb', 'crater-shrine', 'fungal-cave'];
 /* tavern.html の全シナリオ順 (tav.order) から **地図に札が出る = WORLD_MAP.SITES にキーがある** 12 本だけを
- *   残す。⛔ ドライバの 12/18 の数字を直書きしない — sites (= 配信から読んだ WORLD_MAP.SITES) にキーが
+ *   残す。⛔ ドライバの 12/19 の数字を直書きしない — sites (= 配信から読んだ WORLD_MAP.SITES) にキーが
  *   在るかどうかだけで決める。sites を渡せないとき (未測定) は MAP_LESS を引いた補集合でフォールバック。 */
 function onMapScenIds(tavOrder, sites) {
   if (sites) return tavOrder.filter(id => Object.prototype.hasOwnProperty.call(sites, id));
@@ -1596,7 +1596,7 @@ const ASSERTS = [
 
   // ── §4 立ち位置 / SITES の健全性 ───────────────────────────────────────────
   ['4s-1', 'WORLD_MAP.SITES のキー集合が tavern.html の **地図に札を出すシナリオ** (= 全 id から本筋外の '
-    + '地図無し 6 本を除いた分) と完全一致 (⛔ ドライバに写経しない / ⛔ 12・18 の数字を直書きしない)',
+    + '地図無し 7 本を除いた分) と完全一致 (⛔ ドライバに写経しない / ⛔ 12・19 の数字を直書きしない)',
     m => {
       /* ★ SITES のキー = 地図に居る拠点。これが tavern の全 id から MAP_LESS を除いた補集合と
        *   一致すること (= 地図に出すべき札が黙って落ちていない / 地図無しが紛れ込んでいない) を見る。 */
@@ -1606,7 +1606,7 @@ const ASSERTS = [
       const absent = tavAll.filter(id => !Object.prototype.hasOwnProperty.call(m.map.sites, id)).slice().sort();
       const ok = sitesKeys.length > 0
         && JSON.stringify(sitesKeys) === JSON.stringify(onMap)             // SITES ⊆ tavern かつ地図組と一致
-        && JSON.stringify(absent) === JSON.stringify(MAP_LESS.slice().sort()); // 札の無い 6 本が台帳どおり
+        && JSON.stringify(absent) === JSON.stringify(MAP_LESS.slice().sort()); // 札の無い 7 本が台帳どおり
       return [ok, 'SITES(地図)=' + JSON.stringify(sitesKeys)
         + ' / tavern地図組=' + JSON.stringify(onMap)
         + ' / tavern地図無し=' + JSON.stringify(absent)
@@ -2096,7 +2096,7 @@ for (const a of ASSERTS) ASSERT_OF[a[0]] = a;
       m.tavern = tav;
       m.walk = await measureWalk(browser, PORT, errs, {});
       /* ★[2026-12-05] (4a)/(4z) は「ダンジョンから **地図へ** 再入場する」ことを測るので、
-       *   母集団は地図に札が出る 12 本だけ (= WORLD_MAP.SITES のキー)。地図の無い本筋外 6 本は
+       *   母集団は地図に札が出る 12 本だけ (= WORLD_MAP.SITES のキー)。地図の無い本筋外 7 本は
        *   world-map に戻らず酒場の卓札から受ける設計なので、ここに入れると駒が phlan に居て永久に赤くなる。 */
       m.keys = await measureKeys(browser, PORT, errs, onMapScenIds(tav.order, m.map.sites));
       m.views = await measureViewports(browser, PORT, errs,
@@ -2209,7 +2209,7 @@ for (const a of ASSERTS) ASSERT_OF[a[0]] = a;
         if (k === 'maskdrift') m.walk = await measureWalk(browser, port, negErrs, { ids: ['forest', 'swamp', 'lakeside'] });
         /* ⭐⭐⭐ eatvia は「(4a) だけ赤 / (4b) は緑のまま」まで実測する = 罠 A の機械証明。
          *   両方赤なら変異が効きすぎ (peek より前で消している) = 変異点が誤り。 */
-        /* ★[2026-12-05] (4a)/(4z) の母集団は地図に居る 12 本だけ (地図無し本筋外 6 本は再入場しない)。 */
+        /* ★[2026-12-05] (4a)/(4z) の母集団は地図に居る 12 本だけ (地図無し本筋外 7 本は再入場しない)。 */
         if (k === 'eatvia') m.keys = await measureKeys(browser, port, negErrs, onMapScenIds(tav.order, m.map.sites));
         /* ⭐⭐⭐ eatresult は「(4c) だけ赤 / (4a)(4b) は緑のまま」まで実測する。
          *   食うのは lastResult だけで exitVia には触れない = 壊れ方の切り分けを機械で示す。 */

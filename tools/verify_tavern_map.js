@@ -1573,7 +1573,7 @@ const ASSERT_OF = {};
           + '/base=' + (d.roots[id].base ? d.roots[id].base.n : 'null')).join(' ')
         + (bad.length ? '  ⛔ 抽出できていない: ' + bad.join(',') : '')];
     }],
-  ['6a', 'scenarios は 本筋 6 件のまま + 本筋の外 (side) 12 件 = 18 件 (⛔ 卓を 3 つにするために配列を削らない。★[#82] 塔の母・★[#103] 巣穴・★[#104] 倉庫街・★[#105] 墓所・★[#106] 魔女の小屋・★[#107] 霜の巨人の砦 + arcane-tower・raider-camp・sea-wreck・misty-manor・desert-tomb・★[2026-12-04] crater-shrine。⭐ WORLD_MAP.SITES は 12 のまま = 2026-11-27 arcane-tower 以降の side は酒場の卓だけで受ける (地図の拠点を持たない) ので scenarios 件数と SITES 件数は分離した)',
+  ['6a', 'scenarios は 本筋 6 件のまま + 本筋の外 (side) 13 件 = 19 件 (⛔ 卓を 3 つにするために配列を削らない。★[#82] 塔の母・★[#103] 巣穴・★[#104] 倉庫街・★[#105] 墓所・★[#106] 魔女の小屋・★[#107] 霜の巨人の砦 + arcane-tower・raider-camp・sea-wreck・misty-manor・desert-tomb・★[2026-12-04] crater-shrine・★[2026-12-07] fungal-cave。⭐ WORLD_MAP.SITES は 12 のまま = 2026-11-27 arcane-tower 以降の side は酒場の卓だけで受ける (地図の拠点を持たない) ので scenarios 件数と SITES 件数は分離した)',
     (m) => {
       const b = TB(m);
       if (!b) return [false, '⛔ base フェーズを測っていない'];
@@ -1581,7 +1581,7 @@ const ASSERT_OF = {};
       const nw = (s.world || []).length;
       /* ⭐ 「6」は依頼書の数だが、js/world-map.js の SITES 件数とも突き合わせる
          (片方だけ削られたら必ず気づく)。 */
-      const ok = s.scenLen === 18 && s.mainLen === 6 && s.sideLen === 12 && nw === 12;   /* ★[#104] side 3 / SITES 9・★[#105] side 4 / SITES 10・★[#106] side 5 / SITES 11・★[#107] side 6 / SITES 12・★[2026-11-27〜] arcane/raider/sea-wreck/misty/desert/crater の 6 件は酒場の卓だけ = scenarios 18 / SITES は 12 のまま */
+      const ok = s.scenLen === 19 && s.mainLen === 6 && s.sideLen === 13 && nw === 12;   /* ★[#104] side 3 / SITES 9・★[#105] side 4 / SITES 10・★[#106] side 5 / SITES 11・★[#107] side 6 / SITES 12・★[2026-11-27〜] arcane/raider/sea-wreck/misty/desert/crater の 6 件は酒場の卓だけ = scenarios 18 / SITES は 12 のまま・★[2026-12-07] fungal-cave も酒場の卓だけ = scenarios 19 / SITES は 12 のまま */
       return [ok, 'scenarios ' + s.scenLen + ' 件 (本筋 ' + s.mainLen + ' / side ' + s.sideLen + ') ' + JSON.stringify(s.scenIds)
         + ' / WORLD_MAP.SITES ' + nw + ' 件'];
     }],
@@ -1655,7 +1655,7 @@ const ASSERT_OF = {};
       if (!(s.scenLen > 0)) return [false, '⛔ OFF のページが立ち上がっていない = 空振り'];
       const bg = String(s.tavernBg || '').indexOf('tavern_bg.png') >= 0;
       /* ⭐ 「6 枚」は直書きせずページの scenarios から引く (件数そのものは (6a) の担当)。 */
-      const ok = s.tableCount === s.mainLen && s.mainLen === 6 && s.scenLen === s.mainLen + 12 && s.tableAreaShown === true && bg;   /* ★[#103] side 2 件・★[#104] 3 件・★[#105] 4 件・★[#106] 5 件・★[#107] 6 件・★[2026-11-27〜] arcane/raider/sea-wreck/misty/desert/crater で side 12 件 */
+      const ok = s.tableCount === s.mainLen && s.mainLen === 6 && s.scenLen === s.mainLen + 13 && s.tableAreaShown === true && bg;   /* ★[#103] side 2 件・★[#104] 3 件・★[#105] 4 件・★[#106] 5 件・★[#107] 6 件・★[2026-11-27〜] arcane/raider/sea-wreck/misty/desert/crater で side 12 件・★[2026-12-07] fungal-cave で side 13 件 (本筋 6 枚は不変) */
       return [ok, '#tableArea .table ' + s.tableCount + ' 枚 (scenarios ' + s.scenLen + ' 件 / 本筋 ' + s.mainLen + ' 件)'
         + ' / #tableArea が見えている=' + s.tableAreaShown
         + ' / #tavern の background-image=' + JSON.stringify(String(s.tavernBg || '').slice(0, 70))];

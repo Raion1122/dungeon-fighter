@@ -25,7 +25,7 @@
  *   - 乱数は固定しない。分布は測らない (§8「測らないこと」)。代わりに「何回引いても成り立つ不変条件」を複数回の引き直しで問う。
  *     ⭐ 回数は変異の検出を決定的にするための数:
  *       nofront の (1b) = cleared=[廃坑] で本筋 (森) を入れずに 4 件から 3 件 → 森が入る確率 3/4 ⇒ N_1B=25 で緑のまま (3/4)^25 ≒ 7.5e-4
- *       dup の (1c)     = 18 件 (本筋6+side12) から戻さずに 3 件 → 重複なし (17/18)(16/18) ≒ 0.839 ⇒ N_1C=26 で緑のまま 0.839^26 ≒ 1.1e-2 (< 0.05 = 変異 dup は依然として確実に赤)
+ *       dup の (1c)     = 19 件 (本筋6+side13) から戻さずに 3 件 → 重複なし (18/19)(17/19) ≒ 0.848 ⇒ N_1C=26 で緑のまま 0.848^26 ≒ 1.4e-2 (< 0.05 = 変異 dup は依然として確実に赤)
  *   - 町との往復 ((1g)) は town.html を実際に開き、町が施設へ入るときと同じ
  *     sessionStorage["dragonfighters.enterVia"]="tavern" + location.href="tavern.html" で戻る (town.html enterFacility の作法)。
  *   - 種まきに sessionStorage["dragonfighters.plazaClock"]="21" を入れる (CLAUDE.md #102 節: 酒場に触れるドライバの作法)。
@@ -456,20 +456,20 @@ async function runSuite(browser, port, mutKey, label) {
     const s0 = await open('');
     SC_ALL.push(...(s0.scen || []));
     {
-      /* #81 (0b) の持ち越し: 本筋 6 件は一本道 + 本筋の外 (side) 12 件 (#82 塔の母 / #103 巣穴 / #104 倉庫街 / #105 墓所 / #106 魔女の小屋 / #107 霜の巨人の砦 / B 崩れた魔術師の塔 / 街道の野営地 / 近海の難破船 / 霧の湖畔の廃屋敷 / 砂漠の忘れられた墳墓 / ★[2026-12-04] 火口の社 crater-shrine)
-         ⭐ 2026-11-27 の arcane-tower 以降、酒場の卓札だけで受ける side (world-map の SITES を持たない) が増えたので side は 7→12・総数 13→18 へ言い直した (件数系の全数表の追随)。 */
+      /* #81 (0b) の持ち越し: 本筋 6 件は一本道 + 本筋の外 (side) 13 件 (#82 塔の母 / #103 巣穴 / #104 倉庫街 / #105 墓所 / #106 魔女の小屋 / #107 霜の巨人の砦 / B 崩れた魔術師の塔 / 街道の野営地 / 近海の難破船 / 霧の湖畔の廃屋敷 / 砂漠の忘れられた墳墓 / ★[2026-12-04] 火口の社 crater-shrine / ★[2026-12-07] 地底の菌糸洞 fungal-cave)
+         ⭐ 2026-11-27 の arcane-tower 以降、酒場の卓札だけで受ける side (world-map の SITES を持たない) が増えたので side は 7→12・総数 13→18 へ言い直した (件数系の全数表の追随)。★[2026-12-07] 地底の菌糸洞 (同じく地図無し) で side 12→13・総数 18→19。 */
       const sc = SC_ALL.filter((x) => !x.side), sd = SC_ALL.filter((x) => x.side);
       const sdL = sd.filter((x) => x.locked), one = (id) => sd.filter((x) => x.id === id);
       const sdW = one(WARREN), sdC = one(CARGO), sdT = one(TOMB), sdH = one(HAG), sdG = one(GIANT), sdA = one(ARCANE);
       const chain = sc.length === 6 && !sc[0].locked && sc.slice(1).every((x, i) => x.locked && x.unlockAfter === sc[i].id)
-        && sd.length === 12 && sdL.length === 11 && sdL.every((y) => sc.some((x) => x.id === y.unlockAfter))
+        && sd.length === 13 && sdL.length === 12 && sdL.every((y) => sc.some((x) => x.id === y.unlockAfter))
         && sdW.length === 1 && !sdW[0].locked && !sdW[0].unlockAfter
         && sdC.length === 1 && sdC[0].locked && sdC[0].unlockAfter === sc[0].id
         && sdT.length === 1 && sdT[0].locked && sdT[0].unlockAfter === sc[1].id
         && sdH.length === 1 && sdH[0].locked && sdH[0].unlockAfter === sc[2].id
         && sdG.length === 1 && sdG[0].locked && sdG[0].unlockAfter === sc[4].id
-        && sdA.length === 1 && sdA[0].locked && sdA[0].unlockAfter === sc[3].id && SC_ALL.length === 18;
-      R.check('(0c)', '[装置] scenarios が本筋 6 件の一本道 + 本筋の外 (side) 12 件 (' + WARREN + ' = locked なし / ' + CARGO + '・' + TOMB + '・' + HAG + '・' + GIANT + '・' + ARCANE + '・塔の母 + raider-camp・sea-wreck・misty-manor・desert-tomb・crater-shrine = locked・前提は本筋)', chain,
+        && sdA.length === 1 && sdA[0].locked && sdA[0].unlockAfter === sc[3].id && SC_ALL.length === 19;
+      R.check('(0c)', '[装置] scenarios が本筋 6 件の一本道 + 本筋の外 (side) 13 件 (' + WARREN + ' = locked なし / ' + CARGO + '・' + TOMB + '・' + HAG + '・' + GIANT + '・' + ARCANE + '・塔の母 + raider-camp・sea-wreck・misty-manor・desert-tomb・crater-shrine・fungal-cave = locked・前提は本筋)', chain,
         SC_ALL.map((x) => x.id + (x.side ? '[side]' : '') + (x.locked ? '<' + x.unlockAfter : '')).join(' → '));
     }
     const ID = SC_ALL.filter((x) => !x.side).map((x) => x.id);   // 本筋の一本道の並び ((0c) が守る)
@@ -567,7 +567,7 @@ async function runSuite(browser, port, mutKey, label) {
     {
       const cl = ID.slice();
       const fx = F(cl);
-      let ok = fx.frontier === null && fx.unlocked.length === 18 && expCount(fx, SIZE) === 3;   /* 本筋 6 + side 12 が全部解放済み */
+      let ok = fx.frontier === null && fx.unlocked.length === 19 && expCount(fx, SIZE) === 3;   /* 本筋 6 + side 13 が全部解放済み */
       await prep({ cleared: cl });
       const row = [];
       for (let i = 0; i < N_1C; i++) {

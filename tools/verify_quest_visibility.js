@@ -738,9 +738,9 @@ function runNegative(audit) {
        ★[#107] + frost-hold (side・unlockAfter = 本筋の 5 番目 = 神殿 = CLEARED に含まれるので解放) で 12 件・札は本筋 6 + side 6 + 港町 1 = **13 枚**。 */
     const MAIN_N = (T.scenarios || []).filter(s => !s.side).length;
     const SIDE_N = (T.scenarios || []).filter(s => s.side).length;
-    /* ⚠ 2026-12-07: 行き先が 12 → 18 件に増えた (2026-12-05 掃引)。本筋 6 本は不変だが、
-       side が 6 → 12 本に増えた。増えた 6 本 (arcane-tower / raider-camp / sea-wreck /
-       misty-manor / desert-tomb / crater-shrine) は **世界地図に点を持たない**
+    /* ⚠ 2026-12-07: 行き先が 12 → 19 件に増えた (2026-12-05 掃引 で 18・2026-12-07 菌糸洞 で +1)。
+       本筋 6 本は不変だが、side が 6 → 13 本に増えた。増えた 7 本 (arcane-tower / raider-camp /
+       sea-wreck / misty-manor / desert-tomb / crater-shrine / fungal-cave) は **世界地図に点を持たない**
        (js/world-map.js の NODES / SITES にも UNLOCK にも載らない) = 札にならない。
        したがって (0c) の「札 13 枚」は WORLD_MAP.SITES(=12) + 港町 1 のまま不変で、
        scenarios の総数とは直接結び付かない。
@@ -760,8 +760,8 @@ function runNegative(audit) {
     const dfTavern = defaultSubline('tavern.html', 'title');
     check('(0b) [装置] 期待文言を写経していない — place / title はブラウザの scenarios から引き、'
       + '既定の副行は配信元 HTML から抜いている (ドライバのソースに実データのリテラルが 0 件)'
-      + ' / 行き先の母集団は本筋 6 + side 12 = 18 件 (★2026-12-05 掃引で 12→18。side 6→12)',
-      leaked.length === 0 && (T.scenarios || []).length === 18 && MAIN_N === 6 && SIDE_N === 12
+      + ' / 行き先の母集団は本筋 6 + side 13 = 19 件 (★2026-12-05 掃引で 12→18。side 6→12 / ★2026-12-07 fungal-cave で 18→19。side 12→13)',
+      leaked.length === 0 && (T.scenarios || []).length === 19 && MAIN_N === 6 && SIDE_N === 13
         && !!SC.place && !!SC.title
         && EXPECT.indexOf(SC.place) >= 0 && EXPECT.indexOf(SC.title) >= 0
         && !!dfWorld && !!dfTown && !!dfTavern
