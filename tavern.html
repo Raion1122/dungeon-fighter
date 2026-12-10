@@ -2333,6 +2333,14 @@
     #plazaShop[data-open-stall="curio"] .pshopItem:not([data-stall="curio"]) { display: none; }
     #plazaStallEmpty[hidden] { display: none; }
     .plazaActions .plazaBtn + .plazaBtn { margin-left: 10px; }
+    /* ── ★[灰鐘の修道院 第1話] 眠れる猪亭 (map-walk overlay・?haigane=1 のときだけ開く) ──────
+       闇市 (#plazaScreen) を写した全画面オーバーレイ。舞台・主人公・住人・札は js/map-walk.js が生やす。 */
+    #haiganeInnScreen {
+      position: fixed; inset: 0; z-index: 150; display: none;
+      background: #130c06; color: var(--parchment-ink); font-family: 'Cinzel', serif;
+    }
+    #haiganeInnViewport { position: absolute; inset: 0; overflow: hidden; z-index: 0; touch-action: manipulation; }
+    .haiganeInnActions { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 10; }
     /* 地下街の札 = 酒場の .tavernSign と同じ羊皮紙の作法 (⛔ セレクタは共有しない) */
     .mwSign {
       --sp-paper-img: url("assets/parchment_plaza.jpg");
@@ -3939,6 +3947,14 @@
         <div class="plazaActions">
           <button type="button" id="btnLeavePlaza" class="plazaBtn">← 銀の鹿亭に戻る</button>
         </div>
+      </div>
+    </div>
+
+    <!-- ★[灰鐘の修道院 第1話] 眠れる猪亭 (map-walk overlay・?haigane=1 のときだけ開く・御者タップで入る) -->
+    <div id="haiganeInnScreen">
+      <div id="haiganeInnViewport"></div>
+      <div class="haiganeInnActions">
+        <button type="button" id="btnLeaveHaiganeInn" class="plazaBtn">← 銀の鹿亭に戻る</button>
       </div>
     </div>
 
@@ -7142,6 +7158,53 @@
   const REVIVAL_COST_PER_LV = 20;
   const REVIVAL_COST_MIN = 20;
   const REVIVAL_COST_MAX = 200;
+  /* ══ 灰鐘の修道院 (長編キャンペーン) — 項目3 の土台 ═══════════════════════════════
+     ⭐⭐⭐ 仮スイッチ (この窓の依頼者決定): 第1話の本体 (index.html の SCENARIOS["haigane-ch1"]) は
+       項目4 で作るので、それまで長編の入口は **既定では出さない**。御者・宿・CAMPAIGN_HAIGANE は
+       ?haigane=1 のときだけ有効 (sessionStorage に写して遷移をまたぐ)。?haigane=0 は従来どおり無効。
+       ⛔ 既定を変えるのは **ここ 1 か所** (HAIGANE_DEFAULT_ON)。項目4 で true にすれば全部が既定オンになる。
+       ⇒ 既定 (スイッチ無し) では 1 バイトも見た目が変わらない (御者も宿も出ない)。 */
+  var SS_HAIGANE = "dragonfighters.haiganeOn";
+  var HAIGANE_DEFAULT_ON = false;   /* ★ 項目4 で true へ (= 長編を既定オン) */
+  function haiganeEnabled() {
+    try {
+      var q = new URLSearchParams(location.search);
+      if (q.get("haigane") === "0") { try { sessionStorage.setItem(SS_HAIGANE, "0"); } catch (e) {} return false; }
+      if (q.get("haigane") === "1") { try { sessionStorage.setItem(SS_HAIGANE, "1"); } catch (e) {} return true; }
+      var s = null; try { s = sessionStorage.getItem(SS_HAIGANE); } catch (e) {}
+      if (s === "1") return true;
+      if (s === "0") return false;
+    } catch (e) {}
+    return HAIGANE_DEFAULT_ON;
+  }
+  /* 廃坑 (goblin-mine) をクリアした印があるときだけ御者を出す (REUNION の型)。 */
+  function haiganeCoachShown() {
+    if (!haiganeEnabled()) return false;
+    try { return progress.cleared.has("goblin-mine"); } catch (e) { return false; }
+  }
+  /* 長編の保存 (版 / 選択の結果)。⭐ 集めたカードは DFHandout が自前のキー
+     (dragonfighters.handout.collected) で持つので **ここには写さない** (二重管理を避ける・§12-2(d))。
+     接頭辞 dragonfighters. なので save-slots の前置詞総なめ (3 枠・新規ゲーム消去) に自動で乗る。 */
+  var CAMPAIGN_HAIGANE_KEY = "dragonfighters.campaign.haigane";
+  function loadCampaignHaigane() {
+    try { var o = JSON.parse(localStorage.getItem(CAMPAIGN_HAIGANE_KEY) || "null"); if (o && typeof o === "object") return o; } catch (e) {}
+    return { version: 1, choices: {} };
+  }
+  function saveCampaignHaigane(o) { try { localStorage.setItem(CAMPAIGN_HAIGANE_KEY, JSON.stringify(o)); } catch (e) {} }
+  /* 長編の表 (話の一覧)。第1話だけ中身・第2〜4話は枠 (解放条件と宿のセリフだけ)。
+     ⚠ 解放は dragonfighters.cleared と組み合わせて出し分ける (ch1 = 廃坑クリアで御者が出る)。 */
+  var CAMPAIGN_HAIGANE = {
+    id: "haigane", title: "灰鐘の修道院",
+    chapters: [
+      { id: "haigane-ch1", n: 1, title: "狼煙の村", place: "ハシバミ村", recommendedLevel: 3, recruitCount: 4,
+        unlockedBy: "goblin-mine",
+        enemies: [ { name: "ゴブリン", boss: false }, { name: "バグベアの頭目グラッシュ", boss: true } ],
+        innLine: "村長ブラムが奥の卓で待っておる。" },
+      { id: "haigane-ch2", n: 2, title: "霧沼の塔",         place: "霧沼",         recommendedLevel: 4, recruitCount: 4, unlockedBy: "haigane-ch1", locked: true },
+      { id: "haigane-ch3", n: 3, title: "聖オルヴァン修道院", place: "修道院の廃墟", recommendedLevel: 5, recruitCount: 4, unlockedBy: "haigane-ch2", locked: true },
+      { id: "haigane-ch4", n: 4, title: "灰鐘の鳴る夜",     place: "鐘楼の頂",     recommendedLevel: 6, recruitCount: 4, unlockedBy: "haigane-ch3", locked: true }
+    ]
+  };
   // 直前ダンジョンからのリザルト受け取り(index.html がクリア時に書き込む)
   (function consumeResult() {
     const resultRaw = sessionStorage.getItem("dragonfighters.lastResult");
@@ -7199,6 +7262,21 @@
         }
         if (r.scenarioId === "tower-mother") markTowerMotherHome();   // ★[#83] 印だけ (DOM は作らない)
         if (r.scenarioId === "kobold-warren") markRedEgg();             // ★[#103] 卵の印だけ (DOM は作らない)
+        /* ★[灰鐘] 長編の話を **勝ったときだけ** 選択の結果 (スネク見逃し等) を campaign へ写す。
+           ⚠ consumeResult の勝ち枝だけを通る = 負け/撤退では campaign に書かない (lastResult 相乗り)。
+           ⚠ 話のクリア自体は上の progress.cleared.add(r.scenarioId) が担う (haigane-ch1 も非 generated なので載る)。
+           ⚠ ?haigane=0 / スイッチ無しでは何もしない = 既定の遊びに相乗りしない。 */
+        try {
+          if (haiganeEnabled() && r.campaign === "haigane" && String(r.scenarioId).indexOf("haigane") === 0) {
+            var _cs = loadCampaignHaigane();
+            _cs.version = _cs.version || 1;
+            if (r.choices && typeof r.choices === "object") {
+              _cs.choices = _cs.choices || {};
+              _cs.choices[r.scenarioId] = Object.assign({}, _cs.choices[r.scenarioId], r.choices);
+            }
+            saveCampaignHaigane(_cs);
+          }
+        } catch (e) { console.warn("[haigane] campaign 保存に失敗", e); }
         // 次 tick でバナー表示(renderTables 後)
         setTimeout(() => showReturnBanner(r), 100);
       } else if (r && (r.defeated || r.retreated)) {
@@ -12802,6 +12880,166 @@
       });
     } catch (e) {}
   })();
+  /* ══ 灰鐘の修道院 第1話 — 眠れる猪亭 (map-walk の overlay・?haigane=1 のときだけ) ════════
+     ★ 闇市 (#plazaViewport) を写した #haiganeInnViewport を map-walk で歩く。村人 (NPC_CROWD.HAIGANE_INN) を
+       押すとその人のカードが出る (onNpcTap→DFHandout.show)。書き物机の札で札帖を開く。村長ブラムのカードの
+       「依頼を受ける」で openPrep(synthetic) へ (罠L = scenarios[] に足さず闇市 synthetic 型で渡す)。
+     ⛔ 闇市とは overlay も map も共有しない (別物)。⛔ 闇市の呼び口には onNpcTap を渡さない (= 闇市は不変)。
+     ⚠ 判断1: synthetic に __generated を付けない = index 側は SCENARIOS["haigane-ch1"]+buildScenarioRun で組む (項目4)。
+       departToScenario は currentScenario に id を焼くだけ (viaWorld は SITES 不在で false = そのまま index.html へ直行)。 */
+  /* 宿の通行マスク (24x16・TILE 64)。§12-1(c) の草案を文字列へ。`#` 歩けない / `.` 歩ける。row 7 は端まで開く。 */
+  var HAIGANE_INN_MASK = [
+    "########################",   /* row 0  外壁 */
+    "####.....#####....######",   /* row 1  左上の卓 / 暖炉 / 階段・樽棚 */
+    "#.................######",   /* row 2  獣皮の敷物 (平置き=歩ける) / 樽棚 */
+    "#####..............#####",   /* row 3  左の丸卓 / 樽棚 */
+    "#####..............#####",   /* row 4 */
+    "#####..........#########",   /* row 5  丸卓 / カウンター */
+    "#..............#########",   /* row 6  カウンター */
+    "#......................#",   /* row 7  ★入口の行 = 端まで開く */
+    "#......................#",   /* row 8 */
+    "#......................#",   /* row 9 */
+    "####..........########.#",   /* row 10 書き物机 / 長卓 */
+    "####..........########.#",   /* row 11 */
+    "#.............########.#",    /* row 12 長卓 */
+    "#......................#",   /* row 13 入口 (主人公の湧き) */
+    "#......................#",   /* row 14 */
+    "########################"    /* row 15 外壁 */
+  ];
+  var HAIGANE_INN_MAP = (function () {
+    var COLS = 24, ROWS = 16, TILE = 64, M = HAIGANE_INN_MASK;
+    function inBounds(c, r) { return c >= 0 && c < COLS && r >= 0 && r < ROWS; }
+    function isWalkable(c, r) { return inBounds(c, r) && M[r].charAt(c) === "."; }
+    /* 4 近傍 A* (js/tavern-map.js と同じ形・始点を含まない列を返す・到達不能は null)。 */
+    function findPath(sc, sr, gc, gr) {
+      if (!isWalkable(sc, sr) || !isWalkable(gc, gr)) return null;
+      if (sc === gc && sr === gr) return [];
+      var key = function (c, r) { return r * COLS + c; };
+      var h = function (c, r) { return Math.abs(c - gc) + Math.abs(r - gr); };
+      var startK = key(sc, sr), goalK = key(gc, gr);
+      var gS = {}, fS = {}, came = {}, pos = {}, open = [startK], inOpen = {};
+      gS[startK] = 0; fS[startK] = h(sc, sr); pos[startK] = { c: sc, r: sr }; inOpen[startK] = 1;
+      var DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      while (open.length) {
+        var mi = 0, mf = fS[open[0]];
+        for (var i = 1; i < open.length; i++) { if (fS[open[i]] < mf) { mf = fS[open[i]]; mi = i; } }
+        var cur = open[mi]; open.splice(mi, 1); delete inOpen[cur];
+        if (cur === goalK) { var path = [], k = cur; while (came[k] != null) { path.unshift(pos[k]); k = came[k]; } return path; }
+        var p = pos[cur];
+        for (var d = 0; d < 4; d++) {
+          var nc = p.c + DIRS[d][0], nr = p.r + DIRS[d][1];
+          if (!isWalkable(nc, nr)) continue;
+          var nk = key(nc, nr), tg = gS[cur] + 1;
+          if (tg < (gS[nk] == null ? Infinity : gS[nk])) {
+            came[nk] = cur; gS[nk] = tg; fS[nk] = tg + h(nc, nr); pos[nk] = { c: nc, r: nr };
+            if (!inOpen[nk]) { open.push(nk); inOpen[nk] = 1; }
+          }
+        }
+      }
+      return null;
+    }
+    return { COLS: COLS, ROWS: ROWS, TILE: TILE, inBounds: inBounds, isWalkable: isWalkable, findPath: findPath };
+  })();
+  var HAIGANE_INN_SPAWN = { c: 11, r: 13 };
+  var haiganeInnWalk = null, haiganeInnWired = false;
+  function cardOfVillager(key) { return ({ maren: 23, bram: 22, ilza: 17 })[key] || null; }
+  function haiganeInnHeroSheet() {
+    var k = "warrior"; try { k = getHeroClass(); } catch (e) {}
+    if (ALL_CLASS_KEYS.indexOf(k) < 0) k = "warrior";   // 知らないキーは 404 で主人公が消える
+    return "assets/" + k + "_walk.png";
+  }
+  /* 第1話の合成シナリオ (罠L)。⚠ __generated を付けない = 手書きの SCENARIOS["haigane-ch1"] で組む (項目4)。 */
+  function buildHaiganeCh1Synthetic() {
+    var ch = CAMPAIGN_HAIGANE.chapters[0];
+    return { id: ch.id, place: ch.place, title: ch.title, source: "haigane",
+             enemies: ch.enemies.map(function (e) { return { name: e.name, boss: e.boss }; }),
+             target: "index.html", recommendedLevel: ch.recommendedLevel, recruit: ch.recruitCount,
+             __campaign: "haigane" };
+  }
+  function departHaiganeCh1() {
+    var synthetic = buildHaiganeCh1Synthetic();
+    closeHaiganeInn();
+    openPrep(synthetic);   // 準備画面へ (出発は項目4 の本体ができてから = ここでは準備まで)
+  }
+  function haiganeInnOnNpcTap(key) {
+    try { window.__haiganeTapCount = (window.__haiganeTapCount || 0) + 1; } catch (e) {}
+    if (!window.DFHandout) return false;
+    if (key === "bram") {
+      return DFHandout.show(22, { accept: { label: "「狼煙の村」を受ける →", onClick: departHaiganeCh1 } });
+    }
+    var cid = cardOfVillager(key);
+    if (cid == null) return false;
+    return DFHandout.show(cid);   /* 真を返すと map-walk は吹き出しを出さない。?handout=0 では false = 吹き出しへ落ちる */
+  }
+  function buildHaiganeInnWalk() {
+    var vp = document.getElementById("haiganeInnViewport");
+    var w = window.MAP_WALK.create({
+      map: HAIGANE_INN_MAP, viewport: vp,
+      image: "assets/room_haigane-inn_map.jpg",
+      heroSheet: haiganeInnHeroSheet(),
+      spawn: HAIGANE_INN_SPAWN,
+      signPrefix: "haiganeInnSign_",
+      crowd: (window.NPC_CROWD && NPC_CROWD.HAIGANE_INN) || null,
+      onNpcTap: haiganeInnOnNpcTap
+    });
+    /* 書き物机の前の札で札帖を開く (歩いて着いてから = 闇市の露店と同じ作法)。 */
+    w.addSign({ key: "handoutBook", name: "📖 札帖", desc: "集めたカードを見返す", tile: [2, 10],
+      onClick: function () { w.walkTo(4, 11, function () { try { if (window.DFHandout) DFHandout.openBook(); } catch (e) {} }, "handoutBook"); } });
+    return w;
+  }
+  function openHaiganeInn() {
+    if (!haiganeEnabled()) return false;
+    var s = document.getElementById("haiganeInnScreen");
+    if (!s || !window.MAP_WALK || !window.NPC_CROWD) return false;
+    if (!haiganeInnWalk) haiganeInnWalk = buildHaiganeInnWalk();
+    else haiganeInnWalk.hero.style.backgroundImage = 'url("' + haiganeInnHeroSheet() + '")';
+    s.style.display = "flex";
+    haiganeInnWalk.placeAt(HAIGANE_INN_SPAWN.c, HAIGANE_INN_SPAWN.r);
+    haiganeInnWalk.layout();                       /* ⚠ 隠れていた間の寸法 0 を捨てる (見せた後に必ず) */
+    if (haiganeInnWalk.crowdResume) haiganeInnWalk.crowdResume();
+    return true;
+  }
+  function closeHaiganeInn() {
+    var s = document.getElementById("haiganeInnScreen");
+    if (haiganeInnWalk) {
+      try { haiganeInnWalk.stop(); } catch (e) {}
+      if (haiganeInnWalk.crowdPause) { try { haiganeInnWalk.crowdPause(); } catch (e) {} }
+    }
+    if (s) s.style.display = "none";
+  }
+  function onTapCoachman() {
+    /* 御者 → 情景カード (ハシバミ村) を見せ、「宿へ向かう」で眠れる猪亭へ。?handout=0 では直接宿を開く。 */
+    var shown = false;
+    try { shown = !!(window.DFHandout && DFHandout.show(12, { accept: { label: "宿へ向かう →", onClick: openHaiganeInn } })); } catch (e) { shown = false; }
+    if (!shown) openHaiganeInn();
+  }
+  (function initHaiganeInn() {
+    var s = document.getElementById("haiganeInnScreen");
+    if (!s) return;
+    var leave = document.getElementById("btnLeaveHaiganeInn");
+    if (leave && !haiganeInnWired) { haiganeInnWired = true; leave.addEventListener("click", closeHaiganeInn); }
+    /* 検証シーム (puppeteer 用)。⛔ 書き換え口は作らない (読みと起動だけ)。 */
+    try {
+      window.__haiganeTV = {
+        enabled: haiganeEnabled,
+        coachShown: haiganeCoachShown,
+        openInn: openHaiganeInn,
+        closeInn: closeHaiganeInn,
+        innOpen: function () { var el = document.getElementById("haiganeInnScreen"); return !!el && getComputedStyle(el).display !== "none"; },
+        tapCoachman: onTapCoachman,
+        onNpcTap: haiganeInnOnNpcTap,
+        buildSynthetic: buildHaiganeCh1Synthetic,
+        departCh1: departHaiganeCh1,
+        campaign: CAMPAIGN_HAIGANE,
+        loadCampaign: loadCampaignHaigane,
+        saveCampaign: saveCampaignHaigane,
+        campaignKey: CAMPAIGN_HAIGANE_KEY,
+        prepScenarioId: function () { try { return prepScenario ? prepScenario.id : null; } catch (e) { return null; } },
+        tapCount: function () { return window.__haiganeTapCount || 0; },
+        map: HAIGANE_INN_MAP
+      };
+    } catch (e) {}
+  })();
   /* ★[#98] 闇市の地下街の起動 — ON / OFF をここで 1 回だけ決める (判定は isUndercityOnTV の 1 か所)。
      OFF (?undercity=0) / 部品の読み込み失敗 = #plazaViewport を DOM から remove する
      (display:none で残さない = 酒場の ?tavernmap=0 と同じ作法)。data-stall も付かない = #97 と同じ姿。 */
@@ -13718,6 +13956,9 @@
          ⛔ 生やす処理を 2 本書かない = 同じ forEach を通す (押すと一言・立ち姿・影も全部同じ)。
          ⚠ 印が無い保存では今の姿 (.npcUnit の数 = TAVERN.length)。 */
       var npcList = (towerMotherHomeShown() && CROWD.REUNION) ? CROWD.TAVERN.concat(CROWD.REUNION) : CROWD.TAVERN;
+      /* ★[灰鐘] 廃坑クリア後だけ辺境の御者を足す (REUNION と同じ別配列の型)。
+         ⚠ 既定 (?haigane 無し) では haiganeCoachShown() が false = 御者は 1 人も足さない = .npcUnit の数は従来どおり。 */
+      if (haiganeCoachShown() && CROWD.HAIGANE_COACH) npcList = npcList.concat(CROWD.HAIGANE_COACH);
       npcList.forEach(function (n, i) {
         var cells = CROWD.cellsOf(n);
         if (!cells || !cells.length) return;
@@ -13733,7 +13974,10 @@
         var seatMember = todaysPatrons ? todaysPatrons[n.key] : null;
         var seatSprite = patronSpriteOf(seatMember) || n.sprite;
         el.style.backgroundImage = 'url("' + seatSprite + '")';
-        el.style.backgroundSize  = (SPRITE * 6) + "px " + (SPRITE * 4) + "px";
+        /* ★[灰鐘] 立ち絵の段数 (既定 4 = 従来の 576x384 シート)。御者の立ち絵は敵形式 576x480 (段 5) なので
+           データの n.sheetRows を見て実高に合わせる。⛔ 既存 NPC は sheetRows 未指定 = 4 で 1 バイトも変わらない。 */
+        var seatSheetRows = (n.sheetRows > 0) ? n.sheetRows : 4;
+        el.style.backgroundSize  = (SPRITE * 6) + "px " + (SPRITE * seatSheetRows) + "px";
         /* ★[#57] 頭上の名札。⛔⛔⛔ CSS 側の 3 条件 (.patronLabel の注記) と**対で**読むこと。
            ⚠ 卓の 4 人 (todaysPatrons に居る席) だけ。店主 / 酔漢 / 給仕 / 荷運びには出さない。
            ⚠ ?recruittalk=0 (#54 の撤退) では todaysPatrons が null なので自動的に 1 枚も出ない
@@ -13794,6 +14038,8 @@
             setTimeout(function () { try { u.el.classList.remove("npcTapFlash"); } catch (e) {} }, 650);
           }
         } catch (e) {}
+        /* ★[灰鐘] 御者を押したら宿「眠れる猪亭」へ案内する (勧誘でも吹き出しでもない)。 */
+        if (u && u.n && u.n.key === "coachman") { try { onTapCoachman(); } catch (e) {} return; }
         var seat = (todaysPatrons && u && u.n) ? todaysPatrons[u.n.key] : null;
         if (!seat) { npcBubbleShow(u); return; }
         approachThenRecruit(u, seat);

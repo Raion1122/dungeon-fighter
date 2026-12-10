@@ -23,6 +23,8 @@
  *
  * ★ 公開 API:
  *    DFHandout.show(id, opts)   — カードを 1 枚出す (裏→めくり→表)。opts.inBook で札帖へ戻す。
+ *                                 opts.accept = { label, onClick } で「依頼を受ける」等の追加ボタンを 1 つ出す
+ *                                 (★[灰鐘] 村長ブラムの受注用・未指定なら従来どおり「閉じる」のみ)。
  *    DFHandout.openBook()       — 札帖 (27 枠) を開く。
  *    DFHandout.record(id)       — 集めた印だけ付ける (絵を出さずに札帖へ入れる = 罠N 用)。
  *    DFHandout.collected()      — 集めた番号の配列。 DFHandout.chapterReached() — 第何話まで。
@@ -179,6 +181,8 @@
       '.dfhoBtn{font-family:inherit;cursor:pointer;border:1px solid #b8933a;background:#2b1c0e;color:#f1e2bb;',
         'border-radius:8px;padding:7px 16px;font-size:13px;letter-spacing:.06em;}',
       '.dfhoBtn:hover{background:#3b2a1a;}',
+      '.dfhoAcceptBtn{background:#6e4d10;border-color:#e6c268;color:#fff6dd;font-weight:700;}',
+      '.dfhoAcceptBtn:hover{background:#8a6316;}',
       '.dfhoClose{position:absolute;top:-14px;right:-6px;width:34px;height:34px;border-radius:50%;cursor:pointer;',
         'border:1px solid #b8933a;background:#2b1c0e;color:#f1e2bb;font-size:19px;line-height:1;z-index:2;}',
       '.dfhoBook{width:min(94vw,560px);max-height:86vh;display:flex;flex-direction:column;',
@@ -249,6 +253,9 @@
     var artStyle = c.art ? (' style="background-image:url(\'' + c.art + '\')"') : '';
     var artInner = c.art ? '' : bellCrestSVG();        /* 絵が無いカードは紋を薄く敷く (第2〜4話は裏のみが基本) */
     var hasSay = !!(c.say && c.say.length);
+    var accept = (opts && opts.accept && opts.accept.label) ? opts.accept : null;   /* ★[灰鐘] 追加の 1 ボタン */
+    var hasAccept = !!accept;
+    var acceptHtml = hasAccept ? '<button type="button" class="dfhoBtn dfhoAcceptBtn">' + esc(accept.label) + '</button>' : '';
     stage.innerHTML =
       '<div class="dfhoCard" role="dialog" aria-label="ハンドアウトカード">' +
         '<div class="dfhoFace dfhoBack">' + bellCrestSVG() + '</div>' +
@@ -265,7 +272,7 @@
         '</div>' +
       '</div>' +
       '<div class="dfhoHint"></div>' +
-      '<div class="dfhoBtns"><button type="button" class="dfhoBtn dfhoCloseBtn">閉じる</button></div>' +
+      '<div class="dfhoBtns">' + acceptHtml + '<button type="button" class="dfhoBtn dfhoCloseBtn">閉じる</button></div>' +
       '<button type="button" class="dfhoClose" aria-label="閉じる">×</button>';
     bd.appendChild(stage);
 
@@ -274,6 +281,16 @@
     var sayEl = stage.querySelector('.dfhoSay');
     stage.querySelector('.dfhoCloseBtn').addEventListener('click', destroy);
     stage.querySelector('.dfhoClose').addEventListener('click', destroy);
+    /* ★[灰鐘] opts.accept = { label, onClick } — カードに追加の 1 ボタン (村長ブラムの「依頼を受ける」等)。
+       ⛔ 未指定なら acceptHtml は空 = 従来どおり「閉じる」1 つだけ (既存の遊びは不変)。
+       押したら札を閉じてから onClick (= 出発準備へ。宿の overlay を閉じて openPrep へ繋ぐのは呼び出し側)。 */
+    if (hasAccept) {
+      var ab = stage.querySelector('.dfhoAcceptBtn');
+      if (ab) ab.addEventListener('click', function () {
+        var fn = accept.onClick; _afterClose = null; destroy();
+        try { if (typeof fn === 'function') fn(); } catch (e) {}
+      });
+    }
 
     var state = { front: false, sayIdx: 0 };
     var sayTotal = hasSay ? c.say.length : 0;

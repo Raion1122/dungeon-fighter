@@ -53,7 +53,10 @@
  *     insets: function () { return { top: 0, bottom: 0 }; },  // 帯を引いた可視域
  *     signPrefix: "plazaSign_",          // 札の id の頭 (既定 "plazaSign_")
  *     clickToWalk: true,                 // 地図の空きタイルを押したらそこへ歩く (既定 true)
- *     crowd: NPC_CROWD.PLAZA             // ★[#100] 歩く住人 ({ key, kind:"stroll", from, to, sprite, say })。null / 空で無し
+ *     crowd: NPC_CROWD.PLAZA,            // ★[#100] 歩く住人 ({ key, kind:"stroll", from, to, sprite, say })。null / 空で無し
+ *     onNpcTap: function (key) { … }     // ★[灰鐘] 住人を押したとき。真を返すと吹き出しを出さない (宿=カード)。
+ *                                        //   未指定なら従来どおり吹き出し (= 闇市は不変)。
+ *                                        //   住人データに sheetRows:5 を付けると 576x480 の立ち絵シートを正しく描く (既定 4)。
  *   });
  *   // 住人: w.crowdPause() (rAF を止めて吹き出しを消す) / w.crowdResume() / w.crowdUnits() (読み取りのみ)
  *   // 隠れている間に create したら、見えるようにした**後で**必ず w.layout() を呼ぶ。
@@ -512,7 +515,11 @@
         el.style.width  = SPRITE + "px";
         el.style.height = SPRITE + "px";
         el.style.backgroundRepeat = "no-repeat";
-        el.style.backgroundSize = (SPRITE * 6) + "px " + (SPRITE * 4) + "px";
+        /* ★[灰鐘] シートの段数。既定 4 (576x384 の歩きシート = 闇市の住人は従来どおり)。
+           宿の村人の立ち絵は敵形式の 576x480 (段 5) なので n.sheetRows=5 を渡す。段 3 の歩きを
+           正しく読めるよう、シートの実高に合わせて拡縮する (4 のまま 480 を 384 へ潰すと段がずれる)。 */
+        var sheetRows = (n.sheetRows > 0) ? n.sheetRows : 4;
+        el.style.backgroundSize = (SPRITE * 6) + "px " + (SPRITE * sheetRows) + "px";
         el.style.backgroundImage = 'url("' + n.sprite + '")';
         el.style.transformOrigin = "50% 100%";
         el.style.zIndex = "3";
@@ -535,6 +542,10 @@
            sayShow() が前を先に消すので紙は 1 枚のまま。 */
         var onPress = function (ev) {
           if (ev && ev.stopPropagation) ev.stopPropagation();
+          /* ★[灰鐘] opts.onNpcTap(key) が真を返したら外側が引き受けた (宿 = その人のカードを出す)
+             ので吹き出しは出さない。⛔ 闇市の呼び口は onNpcTap を渡さない = typeof が function で
+             ないので従来どおり sayShow に落ちる (= 闇市は 1 ビットも変わらない)。 */
+          if (typeof opts.onNpcTap === "function" && opts.onNpcTap(n.key) === true) return;
           sayShow(p);
         };
         el.addEventListener("click", onPress);

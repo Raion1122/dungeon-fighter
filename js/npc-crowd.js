@@ -133,6 +133,34 @@
       say: "ヒヒッ、いい品が入ったぜ。見るだけならタダだぜ" }
   ];
 
+  /* ★[灰鐘の修道院 第1話] 眠れる猪亭に立つ村人 3 人。⚠ TAVERN / TOWN / REUNION / PLAZA とは別の配列。
+   *   描くのは js/map-walk.js の opts.crowd (宿の overlay #haiganeInnViewport・tavern.html が渡す)。
+   *   ⚠ 立ち絵は敵形式のシート (assets/<key>_anim.png = 576x480 / 段 5)。map-walk は段 3 の歩きを読むので
+   *     sheetRows:5 を付けて実高に合わせて拡縮させる (⛔ 付け忘れると縦に潰れて段がずれる)。
+   *   ⚠ tile は宿マスク (tavern.html の HAIGANE_INN_MASK = 24x16) の歩けないタイル (家具の縁)。dx/dy で前に立たせる。
+   *   ⚠ ?haigane=1 のときだけ tavern.html が宿を開く = 既定では一切描かれない (仮スイッチ。項目4 で既定オンへ)。 */
+  var HAIGANE_INN = [
+    { key: "ilza",  kind: "stand", tile: [3, 1],  dx:   0, dy: 18, face: "right",
+      sprite: "assets/ilza_anim.png",  sheetRows: 5, hold: 0,
+      say: "オルヴァン様のご加護がありますように。" },
+    { key: "bram",  kind: "stand", tile: [4, 4],  dx:  16, dy:  6, face: "right",
+      sprite: "assets/bram_anim.png",  sheetRows: 5, hold: 2,
+      say: "村長のブラムじゃ。礼を言う……が、礼だけでは済まん頼みがある。" },
+    { key: "maren", kind: "stand", tile: [18, 6], dx:   0, dy: 18, face: "left",
+      sprite: "assets/maren_anim.png", sheetRows: 5, hold: 1,
+      say: "いらっしゃい。噂ならいくらでもあるよ。ただし一杯頼んでからね。" }
+  ];
+
+  /* ★[灰鐘の修道院 第1話] 辺境の御者。REUNION と同じく **別の配列**。廃坑 (goblin-mine) をクリアした印が
+   *   あるときだけ、tavern.html の initNpcCrowd が CROWD.TAVERN.concat(...) で銀の鹿亭に足す。
+   *   押すと宿「眠れる猪亭」へ案内する (tavern.html の onTapCoachman)。⚠ tile は酒場マスク (15x10) の歩けないタイル。
+   *   ⚠ 立ち絵は 576x480 なので sheetRows:5 (酒場の initNpcCrowd も段数を見て拡縮する)。 */
+  var HAIGANE_COACH = [
+    { key: "coachman", kind: "stand", tile: [10, 8], dx: 0, dy: -14, face: "left",
+      sprite: "assets/coachman_anim.png", sheetRows: 5, hold: 0,
+      say: "村長ブラムの使いで参った。支度ができたら、いつでもハシバミ村へお連れする。" }
+  ];
+
   /* ── 不変条件の検査 (⭐ ドライバはこれを **呼ぶ**。自前で書き直さないこと) ─────────
    *  map  … TAVERN_MAP か TOWN_MAP (isWalkable / inBounds / TILE を持つもの)
    *  signs… [{ key, cx, cy, w, h }] を **実 DOM から測って**渡す
@@ -191,6 +219,7 @@
   global.NPC_CROWD = {
     SPRITE: SPRITE, FOOT: FOOT,
     TAVERN: TAVERN, TOWN: TOWN, REUNION: REUNION, PLAZA: PLAZA,
+    HAIGANE_INN: HAIGANE_INN, HAIGANE_COACH: HAIGANE_COACH,
     cellsOf: cellsOf, boxOf: boxOf, validate: validate
   };
 })(typeof window !== "undefined" ? window : this);
