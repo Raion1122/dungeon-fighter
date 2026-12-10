@@ -3726,6 +3726,17 @@
        ⚠ クエリはページ遷移をまたがないので、?town=0 / ?world=0 とも **見た時点で
          sessionStorage へ写して**全ページで読む (2 つは完全に独立したスイッチ)。 */
     function dfReturnPage() {
+      /* ★[2026-12-11] 灰鐘 (長編): 第1話のダンジョンからは **眠れる猪亭** (tavern の overlay) へ戻す。
+       *   currentScenario が haigane-* のとき、宿を開き直す印 (haiganeReturn) を立てて酒場へ直行する。
+       *   ⛔ lastResult / enterVia は消さない (消すのは酒場の consumeResult)。宿は tavern 側がこの印を 1 回だけ読んで開く (§12-3(f))。
+       *   ⚠ 帰還の 4 経路 (リザルト/撤退/エンディング/autoplay) すべてがここを通る = 勝ちも撤退も宿へ戻る。 */
+      try {
+        var _cs = sessionStorage.getItem("dragonfighters.currentScenario") || "";
+        if (_cs.indexOf("haigane") === 0) {
+          try { sessionStorage.setItem("dragonfighters.haiganeReturn", "1"); } catch (e) {}
+          return "tavern.html";
+        }
+      } catch (e) {}
       var off = false, worldOff = false;
       try {
         if (new URLSearchParams(location.search).get("town") === "0") {
@@ -3986,6 +3997,7 @@
       "desert-tomb":     80,   // ★[候補① 2026-11-29] 砂漠の忘れられた墳墓の隠し宝箱の金貨 (礼金 220 と合わせて 300)
       "crater-shrine":   75,   // ★[2026-12-04] 火口の社の隠し宝箱の金貨 (礼金 375 と合わせて 450 = 会議の「金貨 450 前後」)
       "fungal-cave":     75,   // ★[2026-12-05] 地底の菌糸洞の隠し宝箱の金貨 (礼金 300 と合わせて 375・crater-shrine と同帯)
+      "haigane-ch1":     40,   // ★[2026-12-11] 灰鐘 第1話の隠し宝箱の金貨 (報酬 145 と合わせて ~185・長編の入り口なので軽め)
     };
     function roadChestBonusGold() {
       if (!ROAD_CHEST_ON || !currentScenario) return 0;
@@ -4382,6 +4394,14 @@
                           wallFace: "wall_face_goblin-mine.png",
                           wallTop:  "wall_top_goblin-mine.png",
                           wallTint: { color: "92,150,138", a: 0.28 } },
+      /* ★[2026-12-11] 灰鐘の修道院 第1話 (本筋外・長編・燃える納屋 → 牙の洞窟・3 ノード)。格子の縁に見える床/壁の
+       * タイル地は廃坑 (goblin-mine) の岩の組を流用 (⚠ これは MAP の絵ではなく格子の縁の地。燃える納屋/牙の洞窟の見下ろし MAP そのものは
+       * codex1 描き下ろし = room_haigane-ch1_*_map.jpg)。火と松明の暖色の wallTint で夜襲と洞窟の灯りの温度を出す
+       * (情景のメインは C-2 の SCENARIO_AMBIENT が担う)。⚠ 無いと SCENARIO_TEX の既定 (廃坑) へ落ちる = 宣言して落ちていないことを明示する。 */
+      "haigane-ch1":    { floor: "床1.png",        wall: "壁1.png",
+                          wallFace: "wall_face_goblin-mine.png",
+                          wallTop:  "wall_top_goblin-mine.png",
+                          wallTint: { color: "210,150,90", a: 0.26 } },
       // 隊商護衛 (7.9-3): 屋外の街道。専用テクスチャ = 踏み固めた土の道 + 街道脇の路肩(低い乾式石積み)。
       // ChatGPT 自動生成 (painterly・シームレス)。iOS の 96px/タイル制約に合わせ粒度は粗め。
       // ⚠️ [地平線ビュー STEP4] wall は**路肩専用の横長ストリップ 1024×96**。旧 caravan_road_wall.png は
@@ -5040,6 +5060,10 @@
        *   宝箱は n0 (地上神殿) と n1 (地下第一層) の 2 ノード。n2 (埋葬室) はボス部屋なので search のみ。
        *   ⛔ 忘れると罠も宝箱も無言でゼロになる (森 #16 で実際に踏んだ)。 */
       t["desert-tomb"] = { n0: ["search", "loot"], n1: ["search", "loot"], n2: ["search"] };
+      /* ★[2026-12-11] 灰鐘 第1話 (3 ノード)。罠は「部屋ごとに 1 つ」(trapCount:1 × search を 3 ノードに宣言) /
+       *   宝箱は n0 (燃える納屋) と n1 (ゴブリンの巣) の 2 ノード。n2 (頭目の間) はボス部屋なので search のみ。
+       *   ⛔ 忘れると罠も宝箱も無言でゼロになる (森 #16 で実際に踏んだ)。 */
+      t["haigane-ch1"] = { n0: ["search", "loot"], n1: ["search", "loot"], n2: ["search"] };
       /* ★[2026-12-04] 火口の社 (2 ノード)。罠は「部屋ごとに 1 つ」(trapCount:1 × search を両方に宣言) /
        *   宝箱は n0 (溶岩の罠回廊) だけ。n1 (火口の社の最奥) はボス部屋なので search のみ。
        *   ⛔ 忘れると罠も宝箱も無言でゼロになる (森 #16 で実際に踏んだ)。 */
@@ -7554,6 +7578,78 @@
                "........................",   // 15  外周
              ] },
       },
+      /* ══ ★[2026-12-11] 灰鐘の修道院 第1話「狼煙の村」— codex1 描き下ろしの卓上バトルマップ 3 枚 ══════════
+       *   長編の第1話 (段3)。n0 = 燃える納屋 (道中) / n1 = ゴブリンの巣 (道中・狼) / n2 = 頭目の間 (ボス・グラッシュ)。
+       *   ⭐ 絵は codex1 の dnd-map-maker へ発注済 (room_haigane-ch1_n0/n1/n2_map.jpg・項目1 で焼き付け済)。
+       *   ⚠⚠⚠ node: true が必須。格子 64px・3 枚とも 24x16 (1536x1024・3:2 = 既存「ノードボス 9×6」と同比ゆえ LINT_PAINTING_ASPECTS は不要)・tileBounds は build の rect と同値。
+       *   ⭐ 3 枚とも屋内扱い = outdoor を付けない (火/松明の C-2 の情景ティントが乗る)。
+       *   ⭐ blocked は §12-1(c) の草案を文字列化。外周は sealRing・入場の行 row 7 は端から端まで '.'・敵/ボスのタイルは全部 '.'・平置きの物 (獣皮/寝藁/池) は塞がない (= 歩ける)。
+       *   写像: 絵ローカル (col,row) + (16, 6) = global。 */
+      "haigane-ch1": {
+        n0big: { src: "assets/room_haigane-ch1_n0_map.jpg",
+             tileBounds: [6, 16, 21, 39], node: true,      // 16 行 x 24 列 (燃える納屋)。⚠ 行が先
+             sealRing: true,   /* 外周 1 タイルを通行不能に (西の柵の門と東の道だけが外周に開く) */
+             blocked: [
+               "........................",   //  0  外周
+               "...##....######.........",   //  1  藁山 (col3-4) / 燃える納屋の構造 (col9-14)
+               "...##....######.........",   //  2
+               ".........######.........",   //  3  納屋の構造
+               ".........######.........",   //  4
+               "........................",   //  5
+               "........................",   //  6  (ゴブリンの立つ床)
+               "........................",   //  7  ★入場の行 (col 0 = 柵の門 / col 23 = 東の道 = n1 への出口)
+               "......###.##............",   //  8  茅葺きの家 (col6-8) / 焚き火 (col10-11)
+               "......###.##..#####.....",   //  9  茅葺きの家 / 焚き火 / 南東の囲い柵 (col14-18)
+               "..............#####.....",   // 10  囲い柵
+               "..............#####.....",   // 11
+               "........................",   // 12
+               "..........####..........",   // 13  南の池 (水面・歩けない・col10-13)
+               "..........####..........",   // 14
+               "........................",   // 15  外周
+             ] },
+        n1big: { src: "assets/room_haigane-ch1_n1_map.jpg",
+             tileBounds: [6, 16, 21, 39], node: true,      // 16 行 x 24 列 (ゴブリンの巣)。⚠ 行が先
+             sealRing: true,   /* 外周 1 タイルを通行不能に (西の入口と東の頭目の間への口だけが外周に開く) */
+             blocked: [
+               "........................",   //  0  外周
+               "....##.....#####..###....",   //  1  樽 (col4-5) / 木箱 (col11-15) / 檻 (col18-20)
+               "....##.....#####..###....",   //  2
+               "...........#####..###....",   //  3  木箱 / 檻
+               "........................",   //  4
+               "........................",   //  5
+               "........................",   //  6  (ゴブリンの立つ床)
+               "........................",   //  7  ★入場の行 (col 0 = 入口 / col 23 = 頭目の間への口 = n2 への出口)
+               "..........###...........",   //  8  焚き火 (col10-12)
+               "..........###...........",   //  9
+               "........................",   // 10  (寝藁は平置き = 歩ける)
+               "........................",   // 11
+               "..........###...........",   // 12  下段の木箱 (col10-12)
+               "..........###...........",   // 13
+               "..........###...........",   // 14
+               "........................",   // 15  外周
+             ] },
+        n2big: { src: "assets/room_haigane-ch1_n2_map.jpg",
+             tileBounds: [6, 16, 21, 39], node: true,      // 16 行 x 24 列 (頭目の間)。⚠ 行が先
+             sealRing: true,   /* 外周 1 タイルを通行不能に (西の広間の入口だけが外周に開く) */
+             blocked: [
+               "........................",   //  0  外周
+               "....###.........####....",   //  1  散在する石筍 (col4-6) / 獣頭骨の玉座 (col16-19)
+               "....###.........####....",   //  2
+               "................####....",   //  3  玉座 (グラッシュの立つ手前の床は row7 で開く)
+               "........................",   //  4
+               "........................",   //  5
+               "........................",   //  6  (ゴブリンの立つ床)
+               "........................",   //  7  ★入場の行 (col 0 = 広間の入口 / 東奥 = グラッシュの立つ玉座の前)
+               "....###.........###.....",   //  8  石筍 (col4-6 / col16-18)
+               "....###.........###.....",   //  9
+               "........................",   // 10
+               "..........####..........",   // 11  地下水路 (南・row7 を横切らない・col10-13)
+               "..........####..........",   // 12
+               "..........####..........",   // 13
+               "........................",   // 14
+               "........................",   // 15  外周
+             ] },
+      },
       /* ══ ★[#105] 沈黙の墓所 — codex1 納品の卓上バトルマップ 2 枚 (v1) ══════════════════════
        *   n0big = 墓所の前室 (道中) / n1big = 魔法使いの玄室 (ボス)。⭐ **2 枚とも屋内 = outdoor を付けない** (霧を効かせる)。
        * ⚠⚠⚠ テーマは **silent-tomb** (js/df-mapdef.js の THEMES に載せた非屋外テーマ)。⛔ FIELD_THEMES に入れない。
@@ -9399,6 +9495,10 @@
          pulse は crater の 0.14 より控えめ (遅く浅い明滅 = iOS の発熱/酔い対策・ノエル指摘)。alpha 上限 0.30 以下を守る
          (base 0.24・pulse 0.08 で約 0.222〜0.258)。塗るのは exploredTiles だけ (3 状態フォグの暗黒契約は不変)。 */
       "fungal-cave": { rgb: "92,196,170", alpha: 0.24, pulse: 0.08 },
+      /* 灰鐘の修道院 第1話(haigane-ch1): 燃える納屋の火と牙の洞窟の松明の暖色。C-2 の 5 本目 (desert の砂塵の橙に近い暖色だが、
+         夜襲の火のゆらぎを少し効かせる)。⭐ MAP の床 (納屋の土/洞窟の石灰岩) に松明色の橙を軽く乗せて火と灯りの温度を出す。
+         pulse で火のゆらぎ (base 0.18・pulse 0.08 で 0.166〜0.194)。塗るのは exploredTiles だけ (3 状態フォグの暗黒契約は不変)。 */
+      "haigane-ch1": { rgb: "224,150,80", alpha: 0.18, pulse: 0.08 },
     };
 
     function renderLighting() {
@@ -12682,6 +12782,56 @@
         deathLine: "…ずる……ずる……触手が……岩へ……戻る…",
         xp: 900,
       },
+      /* ★[C-1 2026-12-11] 森狼 (フォレスト・ウルフ) — 灰鐘 第1話の手下 (ゴブリンの番犬)。もと = 5e SRD の Wolf (Beast・CR 1/4)。
+       *   スプライトは codex1 の dnd-monster-sprites へ新規発注 (forestWolf_anim.png・2026-12-08 納品・項目1 取り込み済)。中型の四足獣。
+       *   ⚠ 素材実測 (台帳) = canvas 400x320・walk bbox 325x165 (横長 aspect 1.97)・cell 96・char_ratio 0.39 (feet-fit)。
+       *   ⛔ bodyRatioX/Y は付けない (displaySize 78 < 176 の既定導出で壁に収まる = goblin / kobold と同じ手下の物差し)。
+       *   ⛔ ENEMY_TRAITS には書かない (獣に元素耐性は無い)。LORE は beast = 自然 ⇒ LORE_SKILL_OF には載せず LORE_CR のみ (winterWolf と同じ扱い)。
+       *   数値は台本「狼: AC13 HP11 噛みつき+4 2d4+2」どおり (SRD Wolf)。値は出発点 (強さの実測で直してよい)。 */
+      forestWolf: {
+        name: "森狼",
+        flavor: "ゴブリンの番犬として洞窟に飼われた、痩せた灰色の狼。首に粗末な革の首輪。群れで獲物を囲み、喉笛を狙って跳びかかる",
+        badge: "🐺",
+        sprite: "assets/forestWolf_anim.png?v=1",
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 78,     // 中型の獣 (ゴブリン 66 より一回り大きい)。横長なので feet-fit・char_ratio 低め (台帳)
+        hp: 11, speed: 1.15,   // 移動 12m = 速い (台本どおり)
+        hasAttackAnim: true,
+        meleeRange: 120, hitRange: 180,
+        attackDuration: 26, attackHitFrame: 12, attackCooldown: 34,
+        dex: 2, atkBonus: 4, ac: 13,
+        dmgDice: "2d4", dmgBonus: 2, critRange: 20, critMult: 2,   // 噛みつき 2d4+2 (SRD Wolf)
+        range: "melee",
+        xp: 100,   // CR 1/4 = goblin と同格
+      },
+      /* ★[C-1 2026-12-11] バグベアの頭目グラッシュ — 灰鐘 第1話の頭目ボス。もと = 5e SRD の Bugbear / Bugbear Chief (Humanoid・CR 1)。
+       *   スプライトは codex1 の dnd-monster-sprites へ新規発注 (bugbearGrash_anim.png・-v2-aligned・2026-12-08 納品・項目1 取り込み済)。
+       *   毛むくじゃらの人型・モーニングスター・人間の言葉を話す (灰色の手から金を受け取っている)。
+       *   ⚠ 素材実測 (台帳) = canvas 512x724・walk bbox 350x445 (人型 aspect 0.79)・cell 96・char_ratio 0.80 (humanoid boss = tombWarden 0.78 / arcaneGuardian 0.80 と同格)。
+       *   ⛔ bodyRatioX/Y は付けない (displaySize 120 < 176 = tombWarden と同じ既定導出で壁に収まる。driver_wallbox の N_RATIO/N_LARGE を動かさない)。
+       *   ⛔ ENEMY_TRAITS には書かない / breathDice・fearDC・専用特別行動は持たせない (他のボスの入口が誤って動く)。
+       *   数値は台本「バグベア: AC16 HP27 モーニングスター+4 2d8+2」をボス補正 (HP を上げた) = SRD Bugbear Chief 寄り。推奨 Lv3・4 人想定。値は出発点 (強さの実測で直してよい)。 */
+      bugbearGrash: {
+        name: "バグベアの頭目グラッシュ",
+        flavor: "牙の洞窟を仕切る毛むくじゃらの大男。ゴブリンの倍はある体躯に棘付きの鉄球を提げ、意外なほど流暢な人間の言葉で嘯く。灰色の手から金を受け取っている",
+        badge: "🔨",
+        sprite: "assets/bugbearGrash_anim.png?v=1",
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 120,    // tombWarden と同じ人型ボスの帯 (ゴブリン 66 の約 2 倍 = 台本「ゴブリンの倍」)
+        hp: 45, speed: 0.9,
+        hasAttackAnim: true,
+        meleeRange: 120, hitRange: 190,
+        attackDuration: 28, attackHitFrame: 13, attackCooldown: 36,
+        str: 3, dex: 1, atkBonus: 4, ac: 16,
+        dmgDice: "2d8", dmgBonus: 2, critRange: 20, critMult: 2,   // モーニングスター 2d8+2 (台本/SRD Bugbear)
+        range: "melee",
+        isBoss: true,
+        maxSummons: 0,
+        deathLine: "ちっ……割に合わん……灰色の手め……話が……違う…",
+        xp: 450,   // CR 1 のボス (ボス補正は HP だけ)
+      },
       // ── Sce3 隠し要素: 沼の守護神・古代ハイドラ (swamp-hydra.md) ──
       // 多頭再生: 物理切断 → 頭が完全再生 (+1本・HP全回復) / 炎・酸切断 → 永続切除。
       // 祭壇接近3択 (立ち去る/破壊/供物強奪) で覚醒。封印中は inactive+passiveNpc でクリア非ブロック。
@@ -13589,6 +13739,38 @@
           // 鍾乳洞の地底湖: グリック 2 + ローパー (ボス)
           ["grick", 30, 12], ["grick", 34, 14],
           ["roper", 32, 14],
+        ],
+      },
+      /* ★[2026-12-11] 灰鐘の修道院 第1話「狼煙の村」(長編キャンペーン・段3・3 ノード・推奨 Lv3・4 人)。
+       * ⭐ 正 = 実装依頼書 2026-12-10_haigane-ch1.md / 台本 origin/claude/haigane-materials。desert-tomb を写した 3 ノード。
+       * ⭐ 盤面 = buildHaiganeCh1Run (燃える納屋 n0 → ゴブリンの巣 n1 → 頭目の間 n2)。spawns は ?graph=0 用の退避先。
+       * ⭐ 敵 = ゴブリン (既存流用) + 森狼 (forestWolf・C-1 新規)。ボス = バグベアの頭目グラッシュ (bugbearGrash・C-1 新規)。
+       * ⭐ 型 = 入口 (n0) の A2 (A2_EVENTS["haigane-ch1"]・隠密) で燃える納屋のゴブリンに気づかれず近づく (成功/クリティカルは語りのみ・無罰)。
+       *   n1 に「スネクを見逃すか」の選ぶ場面 (registerNodeEvent "haigane_snek"・見逃し/斬り捨ての 2 択・罰なし・結果を lastResult.choices へ)。
+       * ⭐ trapCount:1 × NODE_EXTRA_SPAWN_KINDS の n0/n1/n2 search = 罠は部屋ごとに 1 つ。trapTypeByNode は罠の**語り**だけを既存の種類へ割り当てる
+       *   (乱数を 1 つも足さない・TRAP_TYPES は触らない) = pit (崩れた床・納屋) / rockfall (崩れた通路の落石・洞窟 = 台本どおり)。
+       * ⭐ ダンジョン内のカード (DFHandout・戦闘中/autoplay は札帖に記録のみ = 罠N): n1 入場でカード13 (牙の洞窟) / スネクの選ぶ場面でカード25 /
+       *   n1→n2 でカード24 (トビー救出) / n2 入場でカード26 (グラッシュ) / ボス撃破=制覇でカード1 (灰色の手の手紙)。
+       * ⚠ 値は出発点。強さの実測 (項目5) と合わせて直してよい (推奨 Lv3・4 人想定)。声は付けない (第1話は声なし = 依頼書 §11)。 */
+      "haigane-ch1": {
+        title: "狼煙の村",
+        flavor: "燃える納屋の襲撃者を追い、牙の洞窟に巣食うゴブリンと頭目のバグベアを討ち、さらわれた子らを取り戻せ",
+        perceptionDC: 12,
+        trapCount: 1,
+        trapTypeByNode: { n0: "pit", n1: "rockfall", n2: "rockfall" },
+        hiddenChestCount: 2,
+        clearXp: 500,
+        clearGold: 145,   // 村長の報酬 100gp + グラッシュの革袋 45gp (台本の報酬表)
+        clearNarration: "頭目グラッシュは毛皮の敷物の上に倒れ、牙の洞窟に静けさが戻った。さらわれた子らは救い出され、夜明けの光の中、君たちは村への帰路につく。——だが、グラッシュの革袋から見つかった、灰色の封蝋の手紙。『鐘の舌を見つけた者には約束の金を倍払う。――S』。灰色の手の企みは、まだ始まったばかりだ。",
+        spawns: [
+          /* ?graph=0 用。buildHaiganeCh1Run の slots と同じ顔ぶれを並べる */
+          // 燃える納屋: ゴブリン 3
+          ["goblin", 27, 13], ["goblin", 28, 14], ["goblin", 27, 12],
+          // ゴブリンの巣: ゴブリン 2 + 森狼 1
+          ["goblin", 39, 12], ["forestWolf", 39, 14], ["goblin", 40, 13],
+          // 頭目の間: ゴブリン 1 + バグベアの頭目グラッシュ
+          ["goblin", 55, 14],
+          ["bugbearGrash", 57, 13],
         ],
       },
     };
@@ -15288,6 +15470,10 @@
       "enemy.cry.grick":          ["キチキチ…ズルッ!", "シャルルッ…!", "ズルリ…ギチッ!"],
       "enemy.cry.shamblingMound": ["ズチャ…ズチャ…", "ゴボ…ゴボボ…", "ヌチャァ…ッ!"],
       "enemy.cry.roper":          ["……ズルリ(鍾乳石が蠢く)", "ピシィッ!(触手が鞭打つ)", "ギチ…ギチギチ…ッ!"],
+      /* ★[2026-12-11] 灰鐘 第1話の 2 体 (新規・文言を直書き = 既存に写し元が無いので grick / roper と同じ作法。
+       *   ★#111: 鳴き声を足さないと speech_v2 (A1) の「cry 行の無い型」列挙に出るので必ず載せる)。 */
+      "enemy.cry.forestWolf":     ["ガルルルッ…!", "ガウッ! ガウッ!", "ウゥゥゥ…ッ!"],
+      "enemy.cry.bugbearGrash":   ["灰色の手の金は良い金だ!", "人間は脆いなあ!", "グオオオッ!"],
     };
     /* ★[#105] 墓所専用の動く鎧 / ガーゴイルの鳴き声は、元の行を**参照**する (⛔ 文言を新しく書かない・依頼書 §5-2b)。 */
     SPEECH_LINES["enemy.cry.tombArmor"]    = SPEECH_LINES["enemy.cry.animatedArmor"];
@@ -18178,6 +18364,13 @@
         "光る菌糸の回廊は、天井から垂れた菌糸と、岩を這う触手蟲の気配に満ちている。発光キノコの傘が歩みのたびに淡く明滅し、足元の菌糸がぬかるんで滑る。奥では、菌糸と腐葉土の塊がずるりと身を起こし、こちらへにじり寄ってくる。",
         "鍾乳洞の地底湖では、静かな水面が青緑の光を映し、林立する石筍が影を落としている。——その一本、濡れて光る鍾乳石が、わずかに身じろぎした。鍾乳石ではない。獲物を待つ触手蟲、ローパーだ。近づく者あらば、幾条もの触手が鞭のようにしなるだろう。",
         "さあ、地底の菌糸洞の奥へ踏み込め。",
+      ],
+      /* ★[2026-12-11] 灰鐘の修道院 第1話「狼煙の村」(長編・燃える納屋の夜襲)。台本「冒険の始まり」「燃える納屋」から縮めた 4 行 (⛔ 創作しない)。 */
+      "haigane-ch1": [
+        "王国の東の果て、ヴェルデン辺境。深い森が途切れ、なだらかな丘陵が姿を現した。丘の頂には、黒ずんだ石の鐘楼が空を指している。荷馬車の御者は、あれが聖オルヴァン修道院の跡だと声を潜めて教えてくれた。ハシバミ村は、もうすぐだ。",
+        "太陽が西の森に沈みかけ、街道に長い影が落ちる。……そのとき、前方から、異様な音が聞こえてきた。鐘の代わりに鍋を叩く音だ。",
+        "村の門が見えたところで、納屋から黒い煙が上がっているのが見えた。小柄な影が、家畜を引いて走り回っている。黄色い目、尖った耳、緑がかった肌——ゴブリンだ。",
+        "さあ、燃える納屋に群がる襲撃者を止め、さらわれた子らを取り戻せ。",
       ],
     };
     /* ★[#111] 卵の親が居る回だけ、巣穴の開幕の語りの 3 行目と 4 行目の間に 1 行 (EGG_PARENT_ON = 赤い卵の印・撤退 ?eggparent=0)。
@@ -23356,6 +23549,27 @@
     }
 
     let dungeonCleared = false;
+    /* ══ ★[2026-12-11] 灰鐘の修道院 第1話 — ダンジョン内のカード表示と選択の相乗り (項目4) ════════
+     *   ⭐ カード (DFHandout) は index/tavern 共有の新規 js (項目2)。ここ (ダンジョン側) の呼び口は 1 本 (haiganeShowCard)。
+     *   ⚠ 罠N: 戦闘中・?autoplay では**出さず札帖に記録だけ**する / 1 枚 = 1 回だけ (haiganeShownOnce)。
+     *   ⚠ ?handout=0 では DFHandout.isEnabled() が false = record も no-op (札帖は空のまま進める)。
+     *   choices = 選ぶ場面の結果 (スネク見逃し等)。showResult が勝ちのときだけ lastResult.choices へ相乗りさせる。 */
+    let haiganeChoices = {};                 // この回の選択の結果 (例 { sparedSnek: true })
+    const haiganeShownOnce = new Set();      // 出した/記録したカード番号 (1 回だけ)
+    function haiganeShowCard(id) {
+      try {
+        if (!window.DFHandout) return;
+        if (haiganeShownOnce.has(id)) return;        // 1 枚 = 1 回だけ (再訪/再発火で二重に出さない)
+        haiganeShownOnce.add(id);
+        // 戦闘中 / ?autoplay / ?handout=0 では出さず、札帖に記録だけ (罠N)。record は isEnabled() が false なら no-op。
+        if (encounterActive || encounterRunning || window.__autoplay || !DFHandout.isEnabled()) {
+          DFHandout.record(id);
+          return;
+        }
+        DFHandout.show(id);                          // show も内部で record する
+      } catch (e) {}
+    }
+
     function checkDungeonClear() {
       if (dungeonCleared || gameOver) return;
       // passiveNpc (未対話/友好/無視のカエルム霊・護衛対象の馬車) は撃破対象ではないのでクリア判定から除外。
@@ -23399,6 +23613,9 @@
           showDMMessage("祭壇の上に、赤い卵が 1 つ残されていた。君たちはそれを布に包んだ。", 3600, undefined, true);   // ★[2026-12-04] 締めの続きなので勝利モーダルの上へ
           window.__redEggNarrated = true;   // 検証シーム (⛔ ゲームの判定には使わない)
         }
+        /* ★[2026-12-11] 灰鐘 第1話: グラッシュの革袋から灰色の手の手紙 (カード1) = ボス撃破=制覇の瞬間。
+         *   戦闘中/autoplay では札帖に記録だけ (罠N)。黒幕の手紙は第2話への引き = clearNarration と同じ締めの一部。 */
+        if (scenarioId === "haigane-ch1") haiganeShowCard(1);
       }
     }
 
@@ -33568,6 +33785,9 @@
       // 歴史 (人型)
       goblin: "history", goblinArcher: "history", goblinShaman: "history", goblinBrute: "history",
       goblinRider: "history", goblinKing: "history", goblinChariot: "history", hobgoblin: "history",
+      bugbearGrash: "history",   // ★[2026-12-11] 灰鐘 第1話のボス。SRD の Bugbear = goblinoid humanoid ⇒ 歴史 (goblin / orc と同じ。LORE_CR にも載せる)
+      // ★[2026-12-11] 森狼 (forestWolf) は beast = 自然。この game に「自然」の伝承技能は無い (LORE_SKILL_ORDER = history/religion/arcana)
+      //   ので LORE_SKILL_OF には**載せない** (winterWolf と同じ扱い・LORE_CR には 1/4 を載せる)。
       kobold: "history", orc: "history", orcGrunt: "history", orcArcher: "history", orcShaman: "history",
       orcBerserker: "history", garrock: "history", bandit: "history", banditArcher: "history",
       banditMage: "history", banditHeavy: "history", scar: "history",
@@ -33634,6 +33854,7 @@
       manorWraith: 5,    // ★[候補② 2026-11-29] SRD raw/srd/monsters/wraith.md の CR 5 (湖底館の亡霊・ボス補正は HP だけ)
       salamander: 5,     // ★[2026-12-04] SRD raw/srd/monsters/salamander.md の Salamander = CR 5 (ボス補正は HP だけ)
       grick: 2, roper: 5, shamblingMound: 5,   // ★[2026-12-05] SRD raw/srd/monsters の grick(CR2) / roper(CR5) / shambling-mound(CR5)。ボス補正は HP だけ
+      forestWolf: 0.25, bugbearGrash: 1,   // ★[2026-12-11] 灰鐘 第1話。SRD raw/srd/monsters/wolf.md = CR 1/4 / bugbear.md = CR 1 (ボス補正は HP だけ)。狼は自然ゆえ LORE_SKILL_OF には無いが CR は持つ (winterWolf と同じ)
       // ★[固有ボス 2026-11-30] arcaneGuardian (秘術の守護者) は LORE_CR に載せない = 脅威度は非表示。
       //   SRD に 1:1 の元が無い独自の術式構造体ゆえ (koboldChief / sahuaginChieftain と同じ扱い。伝承は分類/弱点のみ開示)。
     };
@@ -43605,6 +43826,9 @@
      * ★[P5] このために async になった。呼び側は必ず await すること (tickNodeChoice は
      *   nodeBusy=true の**内側**で待つ。外へ出すと 400ms tick が多重起動する)。 */
     async function commitExit(o) {
+      /* ★[2026-12-11] 灰鐘 第1話: 牢からトビーを救出するカード24 を n1→n2 の間で出す (判断7)。
+       *   ⚠ 戦闘中/autoplay は札帖に記録のみ (罠N)。トビーの牢は洞窟 (n1) にあり、頭目の間 (n2) へ下る前の場面。 */
+      if (scenarioId === "haigane-ch1" && currentNodeId === "n1" && o && o.to === "n2") haiganeShowCard(24);
       nodePendingExit = o;
       await resolveDoorLockAt(o.at.tx, o.at.ty);
       openDoorAt(o.at.tx, o.at.ty);
@@ -44763,6 +44987,12 @@
           setPhase("explore");
           showDMMessage(nodeArrivalText(node), NODE_ARRIVAL_HOLD_MS);
         }
+        /* ★[2026-12-11] 灰鐘 第1話: 到着のカード (罠N: 戦闘中/autoplay は札帖に記録のみ・1 枚 1 回)。
+         *   n1 入場 = カード13 (牙の洞窟) / n2 入場 = カード26 (バグベアの頭目グラッシュ・頭目の間に入ったとき)。 */
+        if (scenarioId === "haigane-ch1") {
+          if (toId === "n1") haiganeShowCard(13);
+          else if (toId === "n2") haiganeShowCard(26);
+        }
         /* ★[P4] 到着直後は出口選択を出さない (到着ナレ z80 と羊皮紙 z12 の重なり対策)。
          * ⚠ rest の後にも掛ける: setPhase("explore") が「英気を養った。再び前へ。」を出すので、
          *   ここを飛ばすと休憩明けの一文の上に羊皮紙が重なる (同じ欠陥の別経路)。 */
@@ -45335,6 +45565,26 @@
         fail:    "青緑の燐光のなか、揺れる鍾乳石が何なのかまでは見極められなかった。ただ、この地底の底にただの岩ではない何かが潜んでいること——濡れた岩肌にうっすらと開く一つ目のような筋だけは、肌がざわつくほどに伝わってきた。",
         damageOnFumble: false,
       },
+      /* ★[2026-12-11] 灰鐘 第1話 — 入口 (n0 = 燃える納屋) で、襲撃中のゴブリンに気づかれず近づく「隠密」判定。
+       *   台本「入口の見張り: 敏捷力〈隠密〉で集団判定 DC12・成功で気づかれずに近づける」を A2 のレールへ乗せたもの。
+       *   救済 = 候補 0 無罰 (まっすぐ駆けつける = ?autoplay もここ) / 失敗も無罰 (見張りに気づかれるだけ)。
+       *   ⭐ 結果は語りのみ (autoplay 決定論を保つため戦闘への機械的な効果は持たせない)。DC 12・クラス加点は盗賊 (隠密=忍び足)。
+       *   ⚠ A2_EVENTS は RUN.graph.entry (= n0) に自動登録される (:45408)。台本の「入口の見張り」= 第1話の入口に当たる。 */
+      "haigane-ch1": {
+        key: "a2_haigane_approach",
+        prompt: "夕暮れ、燃える納屋の前で、小柄な影が家畜を追い立てている。黄色い目のゴブリンどもは、まだ近づく君たちに気づいていない。煙と夕闇に紛れれば、背後へ回り込めるかもしれない。",
+        proceedLabel: "声を上げてまっすぐ駆けつける",
+        actLabel: "気づかれず背後へ回り込む(隠密)",
+        escLabel: "様子を見る (Esc)",
+        check: "stealth", dc: 12, classes: ["rogue"],
+        title: "隠密判定",
+        flavor: "燃える藁の煙と夕闇に紛れ、足音を殺してゴブリンの背後へと回り込む…",
+        proceed: "君たちは剣を抜き、叫び声を上げて納屋へ駆けつけた。ゴブリンどもが一斉に振り向く。",
+        success: "煙と夕闇に紛れ、君たちは音もなくゴブリンの背後に回り込んだ。奴らは最後の瞬間まで、気づきもしなかった。",
+        crit:    "完璧な接近だった。ゴブリンどもが気づいたときには、もう君たちは刃の届く間合いにいた。慌てふためく甲高い悲鳴が、燃える納屋にこだまする。",
+        fail:    "足元の小石が転がった。見張りの片方が弾かれたように振り向き、甲高い声で仲間に叫ぶ。だが——構わず踏み込むだけだ。",
+        damageOnFumble: false,
+      },
     };
 
     async function runA2Event(ev, spec) {
@@ -45411,6 +45661,38 @@
         key: a2spec.key, nodeId: RUN.graph.entry, radius: SCE1_EVENT_RADIUS,
         spot: () => nodeEventSpot(2, 0),
         run: (ev) => runA2Event(ev, a2spec),
+      });
+    }
+
+    /* ══ ★[2026-12-11] 灰鐘 第1話: 「スネクを見逃すか」の選ぶ場面 (n1・戦いの後 = tick は encounterActive で封じられる) ══
+     *   台本「片耳スネク (戦闘後、または木箱を調べたとき)」。見逃す/斬り捨ての 2 択 (罰なし・結果を lastResult.choices へ)。
+     *   ⚠ ?autoplay は showCharChoice が候補0を即決 → 「見逃す」(sparedSnek=true) で決定論を保つ。カード25 は haiganeShowCard
+     *     (戦闘中/autoplay は札帖に記録のみ)。⛔ Math.random は引かない (恒等)。Esc は declined (半径外で再提示)。 */
+    async function runHaiganeSnekEvent(ev) {
+      skillCheckActive = true;                 // 判定/選択パネルと相互排他 (A2 と同方針)
+      let choice = null;
+      try {
+        choice = await showCharChoice(
+          "木箱の陰から、震える声がした。「こ、殺さないで! スネク、なんでも話す!」—— 両手を頭の上に挙げて這い出てきたのは、片耳の千切れた痩せっぽちのゴブリンだった。",
+          [{ label: "見逃してやる" }, { label: "斬り捨てる" }], "後にする (Esc)");
+      } catch (e) { choice = null; }
+      skillCheckActive = false;
+      if (choice === null) return false;        // ★NODE_EVENTS 契約: Esc = declined (焼かない・再提示可)
+      const spared = (choice === 0);
+      haiganeChoices.sparedSnek = spared;        // クリアで showResult → consumeResult が campaign.haigane へ写す
+      haiganeShowCard(25);                        // カード25 (ゴブリン「片耳」スネク)
+      if (spared) {
+        showDMMessage("「ほんと? ほんと? スネク、もう悪いことしない! ……たぶん!」 片耳のゴブリンは、灰色の服の人間のこと、ボスが奥の水の部屋に居ることを早口で言い残し、一目散に逃げていった。", 3200);
+      } else {
+        showDMMessage("命乞いの途中で物陰へ逃げ込もうとしたスネクに、君たちの刃が追いついた。片耳のゴブリンは、二度と悪さをすることはない。", 2800);
+      }
+      return true;                              // fired (一度きり)
+    }
+    if (RUN && scenarioId === "haigane-ch1") {
+      registerNodeEvent({
+        key: "haigane_snek", nodeId: "n1", radius: SCE1_EVENT_RADIUS,
+        spot: () => nodeEventSpot(15, 0),       // 絵ローカル (15,7) = ゴブリンの巣の床 (戦闘後に通る東寄りの床)
+        run: runHaiganeSnekEvent,
       });
     }
 
@@ -45496,6 +45778,7 @@
       if (scenId === "desert-tomb") return buildDesertTombRun();   // ★[候補① 2026-11-29] 新しい行き先 (本筋外・謎解き 3 ノード)
       if (scenId === "crater-shrine") return buildCraterShrineRun();   // ★[2026-12-04] 新しい行き先 (本筋外・火山・2 ノード・サラマンダー)
       if (scenId === "fungal-cave") return buildFungalCaveRun();   // ★[2026-12-05] 新しい行き先 (本筋外・地底洞・2 ノード・ローパー/マウンド/グリック)
+      if (scenId === "haigane-ch1") return buildHaiganeCh1Run();   // ★[2026-12-11] 長編「灰鐘の修道院」第1話 (燃える納屋 → ゴブリンの巣 → 頭目の間・3 ノード)
       return null;                         // 生成クエスト / 未対応 ID は従来の単一マップ
     }
 
@@ -47313,6 +47596,55 @@
       };
     }
 
+    /* ── ★[2026-12-11] 灰鐘の修道院 第1話「狼煙の村」(長編・段3・3 ノード) — 卓上マップ 3 枚 (desert-tomb を写した) ──
+     *
+     *   n0 start 燃える納屋 ── right → n1 ゴブリンの巣 ── right → n2 boss 頭目の間 (グラッシュ)
+     *
+     * ⭐ themeId は専用の haigane-ch1 (SCENARIO_TEX / THEMES / ROOM_PAINTINGS_DEF / SCENARIO_AMBIENT に登録)。
+     *   絵 = room_haigane-ch1_n0/n1/n2_map.jpg (codex1 の dnd-map-maker・項目1 で焼き付け済)。盤面はここが唯一の正。
+     * ⚠ 敵 = ゴブリン (既存流用) + 森狼 (forestWolf・C-1 新規)。ボス = バグベアの頭目グラッシュ (bugbearGrash・C-1 新規)。
+     *   ⛔ 入場に最も近い群れも全員 melee (goblin/forestWolf は全部 melee なので弓の入場即交戦は起きない)。
+     * ⚠ 入口 (n0) の A2 (A2_EVENTS["haigane-ch1"]・隠密) で燃える納屋のゴブリンに気づかれず近づく。
+     *   n1 に「スネクを見逃すか」の選ぶ場面 (registerNodeEvent "haigane_snek")。
+     * ⚠ 敵/ボスのタイルは ROOM_PAINTINGS_DEF["haigane-ch1"] の blocked で全部 '.' / row 7 は端から端まで '.'。 */
+    function buildHaiganeCh1Run() {
+      /* n0 燃える納屋 (屋内扱い)。入場 = 西の柵の門 (18,13) = 絵ローカル (2,7)。
+       * ゴブリン 3 体 (台本「ゴブリン 3 体」・やさしい戦闘)。入場から約 11〜12 タイル = A2 (隠密) が先に開く。
+       *   ⚠ 敵のタイルは n0big のマスクで全部 '.' (塞いだタイルに置くと絵に穴が開く)。 */
+      const n0 = p6Node("haigane-ch1", "haigane-ch1", "n0", "燃える納屋", [6, 16, 21, 39], {
+        paint: "n0big", density: 0, start: { tx: 18, ty: 13 },
+        slots: [[29, 13, "goblin"], [30, 12, "goblin"], [30, 14, "goblin"]],
+      });
+      /* n1 ゴブリンの巣 (屋内)。入場 = 西の入口 (18,13) = 絵ローカル (2,7)。
+       * ゴブリン 2 + 森狼 1 (台本「ゴブリン + 狼」)。入場から約 11 タイル。
+       *   ⚠ 「スネクを見逃すか」の選ぶ場面 = registerNodeEvent "haigane_snek" が nodeEventSpot(15,0) (= 絵ローカル (15,7)) で発火する。 */
+      const n1 = p6Node("haigane-ch1", "haigane-ch1", "n1", "ゴブリンの巣", [6, 16, 21, 39], {
+        paint: "n1big", density: 0, start: { tx: 18, ty: 13 },
+        slots: [[29, 12, "goblin"], [30, 13, "goblin"], [29, 14, "forestWolf"]],
+      });
+      /* n2 頭目の間 (ボス・屋内)。入場 = 西の広間の入口 (18,13) = 絵ローカル (2,7)。
+       * グラッシュ = 東奥の玉座の前 (絵ローカル (19,7))。手下 = ゴブリン 1 (台本「グラッシュとゴブリン1体」)。
+       *   ⭐ 入場からの最短は手下 (33,12) の 15.0 タイル ≥ 13 = 入場ナレ (カード26) の最中に戦闘が始まらない。ボスは 17 タイル。 */
+      const n2 = p6Node("haigane-ch1", "haigane-ch1", "n2", "頭目の間", [6, 16, 21, 39], {
+        paint: "n2big", density: 0, start: { tx: 18, ty: 13 },
+        slots: [[33, 12, "goblin"]],
+        boss: [35, 13, "bugbearGrash"],
+      });
+      return {
+        entry: "n0",
+        nodes: [
+          /* ⭐ 出口 at = nodeGateTile(rect, "right") = (39, 13) = 絵ローカル (23,7)。
+           *   燃える納屋 → 牙の洞窟 (ゴブリンの巣) → 頭目の間 の順。n2 は boss ノードなので知覚ロールに負けて汎用文に
+           *   落ちるのを避けるため hint は always:true (desert-tomb / fungal-cave と同型)。 */
+          { id: "n0", kind: "start", mapDef: n0,
+            exits: [{ to: "n1", dir: "right", at: [39, 13], hint: { text: "煙を上げる納屋の向こう、北の暗い森へと小さな足跡が続いている。追う先には、白い石灰岩の崖に口を開けた牙の洞窟が——", always: true } }] },
+          { id: "n1", kind: "combat", mapDef: n1,
+            exits: [{ to: "n2", dir: "right", at: [39, 13], hint: { text: "洞窟の奥から地下水の流れる音が響いてくる。頭目の間が——人間の言葉を話すという、バグベアの頭目の巣が近い", always: true } }] },
+          { id: "n2", kind: "boss", mapDef: n2, exits: [] },
+        ],
+      };
+    }
+
     function buildTestRun() {
       /* ⚠⚠ 部屋の中心を **col 36 / row 11-16** で全ノード揃えること。ずらすと遷移のたびに
        *   カメラが横っ跳びする (MAP_USED クランプが部屋を画面中央へ固定するため)。 */
@@ -48025,6 +48357,11 @@
         /* 傭兵名簿 (#38): 同行した傭兵の mercId と「生還したか」。⭐ クリア=true / 敗北=false。
            ?roster=0 のときは undefined = キーごと落ちる (受入条件 (6b))。 */
         roster: rosterResultPayload(!!win),
+        /* ★[2026-12-11] 灰鐘 (長編): 勝ったときだけ campaign と選択の結果 (スネク見逃し等) を相乗りさせる。
+           ⚠ 酒場の consumeResult が r.campaign==="haigane" のときだけ campaign.haigane.choices へ merge する (負け/撤退では書かない)。
+           ⚠ 長編以外は undefined = JSON.stringify がキーごと落とす = lastResult は 1 バイトも変わらない (恒等)。 */
+        campaign: (win && String(scenarioId).indexOf("haigane") === 0) ? "haigane" : undefined,
+        choices:  (win && String(scenarioId).indexOf("haigane") === 0) ? haiganeChoices : undefined,
       }));
       /* ★[#64/#4 表示ズレ・2026-11-25] 討伐済み(達成済み)依頼が世界地図に「受注中」のまま残る問題。
          帰還の既定経路は dfReturnPage()="world.html" が酒場(consumeResult)より**先**に出る。器(activeQuest)を

@@ -83,6 +83,10 @@
      *   (無いと validate が「themeId が既存テーマに無い」で落ち、1 枚絵が黙って消える)。
      *   ⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない (光る菌糸の回廊も鍾乳洞の地底湖も屋内扱い = 青緑の C-2 ティントを効かせる)。 */
     { id: "fungal-cave",    name: "地底の菌糸洞 (fungal-cave)" },
+    /* ★[2026-12-11] 灰鐘の修道院 第1話「狼煙の村」(長編キャンペーン・燃える納屋 → 牙の洞窟 → 頭目の間・3 ノード)。
+     *   desert-tomb と同じ理由でここに要る (無いと validate が「themeId が既存テーマに無い」で落ち、1 枚絵が黙って消える)。
+     *   ⛔ 屋外テーマ (FIELD_THEME_IDS) には入れない (燃える納屋も牙の洞窟も屋内扱い = 火/松明の C-2 ティントを効かせる)。 */
+    { id: "haigane-ch1",    name: "灰鐘・狼煙の村 (haigane-ch1)" },
     { id: "caravan-road",   name: "屋外・街道 (caravan-road)" },
   ];
   var THEME_IDS = THEMES.map(function (t) { return t.id; });
@@ -1933,6 +1937,7 @@
     "desert-tomb":    { mob: ["skeleton", "zombie"],                             boss: "tombWarden" },   // ★[候補① 2026-11-29] 手下は既存流用・ボス tombWarden は C-1 新規 (⛔ 既存の mummy とは別シルエット)
     "crater-shrine":  { mob: ["kobold"],                                         boss: "salamander" },   // ★[2026-12-04] 手下はコボルド本人再利用 (竜鱗の眷属=火・竜に縁がある・新規 0)・ボス salamander は C-1 新規 (炎蛇の精)
     "fungal-cave":    { mob: ["grick"],                                          boss: "roper" },        // ★[2026-12-05] 手下 grick / ボス roper / 中ボス shamblingMound はすべて C-1 新規 (?graph=0 退避の顔ぶれ。主ボスは roper)
+    "haigane-ch1":    { mob: ["goblin", "forestWolf"],                            boss: "bugbearGrash" }, // ★[2026-12-11] 灰鐘 第1話。手下はゴブリン (既存流用) + 森狼 (C-1 新規)・ボスはバグベアの頭目グラッシュ (C-1 新規)
     // 屋外は resolve() でカスタム幾何を排他にしているのでこの経路には来ないが、
     // テーマ表の穴を作らないために置く (穴があると || の既定へ落ちて廃坑の敵が出る)。
     "caravan-road":   { mob: ["goblin", "goblinArcher", "hobgoblin"],            boss: "goblinRider" },

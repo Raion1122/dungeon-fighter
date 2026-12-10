@@ -13039,6 +13039,17 @@
         map: HAIGANE_INN_MAP
       };
     } catch (e) {}
+    /* ★[2026-12-11・項目4] ダンジョン (第1話) から戻った直後は眠れる猪亭を開き直す。
+     *   印 haiganeReturn は index.html の dfReturnPage が立てる (currentScenario が haigane-* のとき)。1 回だけ読んで消す。
+     *   ⚠ consumeResult (この IIFE より前) が lastResult を消費し cleared/campaign を書いた後なので、ここで宿を開けば帰還が宿で完結する。
+     *   ⛔ autoplay / 自動巡回では開かない (検証の遷移を汚さない)。?haigane=0 でも開かない (haiganeEnabled)。 */
+    try {
+      if (haiganeEnabled() && sessionStorage.getItem("dragonfighters.haiganeReturn") === "1") {
+        sessionStorage.removeItem("dragonfighters.haiganeReturn");
+        var _apRet = null; try { _apRet = new URLSearchParams(location.search).get("autoplay"); } catch (e) {}
+        if (!_apRet) setTimeout(function () { try { openHaiganeInn(); } catch (e) {} }, 80);   // renderTables / バナーの後に開く
+      }
+    } catch (e) {}
   })();
   /* ★[#98] 闇市の地下街の起動 — ON / OFF をここで 1 回だけ決める (判定は isUndercityOnTV の 1 か所)。
      OFF (?undercity=0) / 部品の読み込み失敗 = #plazaViewport を DOM から remove する
