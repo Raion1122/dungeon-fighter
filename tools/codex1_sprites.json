@@ -377,6 +377,54 @@
       "attack_dir": "red-dragon-wyrmling/red-dragon-wyrmling-walk-attack-right-6-aligned/*attack*frame-*.png",
       "note": "コボルドの巣穴の隠し要素「卵の親」(#111) の若い赤竜 (レッド・ドラゴン・ワームリング) (2026-11-07 新設・codex1 依頼文 2026-11-07_red-dragon-wyrmling.md・v1)。⚠ キャンバスは 256x180 と小さい (walk 体高 H_max 81px)。四つ足 + 翼の横長なのでセル 192 (冬狼・巨人と同じ) で幅で決まる: char_ratio 0.47 は attack が右へ 8px・0.45 は 4px・0.44 は 1px はみ出す ⇒ 0.43 = fit left=24 right=191 top=95 (cell=192) クリップ無し。scale 1.0193 = ほぼ等倍 (拡大は attack で最大 6%)。第3陣テンプレなので glob で分離する。新設なので --match-current の対象は無い。attack_scale=auto (walk 体高 74.0 / attack 71.0 = 1.0423)。check_sprite_doubling = 候補 2 コマ (row2 col1-2 thin?) は口の先の火の粉 (10〜11 画素の点) で体は 1 塊 = 分身ではない / check_alpha_bg_residue = 疑い 0 件 / check_attack_scale = +0.67%。本番の祭壇の間 (room_kobold-warren_n1_map.jpg) の床の上で目視して縁の残りなし (#111 項目1)。体高 83/192・体長 152/192 (walk)。displaySize 120 で画面上 高さ 52px・体長 95px (コボルド 48 / 族長 62 / 冬狼 60x112)。体の実寸比 (row2・alpha>0) bodyRatioX 0.792 / bodyRatioY 0.432 / bodyOffX 0.151 / bodyOffY 0.516。"
     },
+    {
+      "key": "forestWolf", "out": "assets/forestWolf_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.39, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "forest-wolf/forest-wolf-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "forest-wolf/forest-wolf-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "長編「灰鐘の修道院」第1話 (haigane-ch1) の手下、森狼 (フォレスト・ウルフ) (2026-12-08 納品・2026-12-10 取り込み・実装依頼書 2026-12-10_haigane-ch1.md 項目1・依頼文 codex1/requests/2026-12-08_haigane-forest-wolf.md)。codex1 (dnd-monster-sprites) 描き下ろし。中型の四足獣 (SRD Wolf 相当)。第3陣テンプレ (walk と attack が同一 -aligned ディレクトリ・ファイル名は *-walk-right-aligned-safe-frame-* / *-attack-right-aligned-safe-frame-*) なので glob で分離する。新設なので --match-current の対象は無い。⚠ 納品ログの申し送り = walk の幅/高さ比 1.994 は目安上限 1.95 を超えるが切れも無く許容 (横長の獣なので幅が支配的)。素材実測 (取り込み側) = canvas 400x320・walk max_bbox 325x165 (aspect 1.97)・attack 342x169 (aspect 2.02)。横長なので幅で決まる: 大型の winterWolf (cell 192 / char_ratio 0.47) と同じく feet-fit + 低い char_ratio。⚠ attack_scale=auto が小さめに描かれた attack を x1.0756 に拡大する (walk 体高 156.5 / attack 体高 145.5) ため幅がさらに伸び、char_ratio 0.47 では左右に CLIP した (10px/5px はみ出し)・0.40 でも左 1px → 0.39 で fit left=1 right=92 top=49 の CLIP 無し = 項目1 の暫定値。⚠ ENEMY_TYPES.forestWolf / displaySize / 最終 char_ratio は項目4 で確定 (中型の獣。⛔ displaySize < 176 なら bodyRatioX/Y は付けない = 既定導出で壁に収まる)。cell 96 は手下 (goblin / kobold) と同じ物差し。"
+    },
+    {
+      "key": "bugbearGrash", "out": "assets/bugbearGrash_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.80, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "bugbear-grash/bugbear-grash-walk-attack-right-6-v2-aligned/*walk*frame-*.png",
+      "attack_dir": "bugbear-grash/bugbear-grash-walk-attack-right-6-v2-aligned/*attack*frame-*.png",
+      "note": "長編「灰鐘の修道院」第1話 (haigane-ch1) の頭目ボス、グラッシュ (バグベア・チーフ) (2026-12-08 納品・2026-12-10 取り込み・実装依頼書 2026-12-10_haigane-ch1.md 項目1・依頼文 codex1/requests/2026-12-08_haigane-bugbear-grash.md)。codex1 (dnd-monster-sprites) 描き下ろし。モーニングスターを持つ毛むくじゃらの人型 (SRD Bugbear Chief 寄り)。⚠⚠ 取り込み元は **-v2-aligned/** (v1 は手足が隣のコマに入ったため切り直し = 納品ログの申し送り)。第3陣テンプレなので glob で分離する。新設なので --match-current の対象は無い。素材実測 (取り込み側) = canvas 512x724・walk max_bbox 350x445 (aspect 0.79)・attack 345x446 (aspect 0.77)。人型なので高さで決まる。char_ratio 0.80 は項目1 の暫定値 (humanoid boss の tombWarden 0.78 / arcaneGuardian 0.80 と同格・CLIP 無しを確認して採用)。cell 96 は humanoid boss (goblinKing / scar) と同じ物差し。⚠⚠ ENEMY_TYPES.bugbearGrash (isBoss)・displaySize・最終 char_ratio は項目4 で確定。シルエットが人型でも大型なら bodyRatioX/Y を row2 の alpha bbox から **再測定** (★#107/サハギン)。displaySize ≥ 176 なら driver_wallbox の N_LARGE を言い直す (項目6)。"
+    },
+    {
+      "key": "maren", "out": "assets/maren_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.61, "scale_from": "walk", "center": "feet",
+      "attack_scale": 1.0,
+      "walk_dir": "haigane-maren/haigane-maren-walk-right-6-v1",
+      "attack_dir": "haigane-maren/haigane-maren-walk-right-6-v1",
+      "note": "長編「灰鐘の修道院」第1話 (haigane-ch1) の宿「眠れる猪亭」の女将マレン (2026-12-08 納品・2026-12-10 取り込み・実装依頼書 2026-12-10_haigane-ch1.md 項目1・依頼文 codex1/requests/2026-12-08_haigane-villagers.md)。codex1 (dnd-monster-sprites) 描き下ろし。⭐ **宿を歩く住人 (map-walk の crowd) として描く立ち止まりの NPC**。map-walk は SHEET_ROW_RIGHT=3 (row 3) を読むので、town-keeper / villager-man と同じく **walk 6 コマのみ**。⭐⭐ ただし本件は依頼書 §4/§6 が出力名を `assets/maren_anim.png`・パックを `pack_codex1_sprites.py` と明記しているため **format:\"enemy\"** にして enemy パッカへ回す (town 系の format:\"player\" ではない)。attack_out は持たず、attack_dir を walk_dir と同じ walk フォルダへ向ける (= row 3 に walk が入る = map-walk の read 行と一致)。⛔ npc-crowd.js の「*_anim.png を当てるな (段 3 = 攻撃)」は **本物の attack 行を持つ plaza 敵への警告**で、attack=walk の立ち絵には当たらない (段 3 = walk)。詳細は項目1 報告の判断2。素材実測 = canvas 512x724・walk max_bbox 236x440 (aspect 0.54・縦長なので幅は支配しない)。char_ratio 0.61 = 成人の町人 (villager-man 0.609 / town-commoner 0.6154) と同格 (map-walk の住人を同じ背丈に揃える)。1 コマ目が立ち姿 (hold:0 用)。フォルダ名に含まれる -source / -transparent / -sheet は \"frame-\" を含まないので glob から外れる。"
+    },
+    {
+      "key": "bram", "out": "assets/bram_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.61, "scale_from": "walk", "center": "feet",
+      "attack_scale": 1.0,
+      "walk_dir": "haigane-bram/haigane-bram-walk-right-6-v1",
+      "attack_dir": "haigane-bram/haigane-bram-walk-right-6-v1",
+      "note": "長編「灰鐘の修道院」第1話 (haigane-ch1) の宿に立つ村長ブラム (2026-12-08 納品・2026-12-10 取り込み・依頼文 codex1/requests/2026-12-08_haigane-villagers.md)。maren と同じ作り (map-walk の crowd・walk 6 コマのみ・format:\"enemy\" で `bram_anim.png` 出力・attack_dir=walk_dir で row 3=walk)。第1話の依頼主 (村長カード 22 から出発)。素材実測 = canvas 512x724・walk max_bbox 258x457 (aspect 0.56)。char_ratio 0.61 = 成人の町人と同格。1 コマ目が立ち姿。判断2 は maren を参照。"
+    },
+    {
+      "key": "ilza", "out": "assets/ilza_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.61, "scale_from": "walk", "center": "feet",
+      "attack_scale": 1.0,
+      "walk_dir": "haigane-ilza/haigane-ilza-walk-right-6-v2",
+      "attack_dir": "haigane-ilza/haigane-ilza-walk-right-6-v2",
+      "note": "長編「灰鐘の修道院」第1話 (haigane-ch1) の宿に立つ修道女イルザ (2026-12-08 納品・2026-12-10 取り込み・依頼文 codex1/requests/2026-12-08_haigane-villagers.md)。maren と同じ作り (map-walk の crowd・walk 6 コマのみ・format:\"enemy\" で `ilza_anim.png` 出力・attack_dir=walk_dir で row 3=walk)。⚠⚠ 取り込み元は **-v2/** (v1 は 2 コマ目の裾がピンクだったので衣の色に直した = 納品ログの申し送り)。素材実測 = canvas 512x724・walk max_bbox 216x436 (aspect 0.50)。char_ratio 0.61 = 成人の町人と同格。判断2 は maren を参照。"
+    },
+    {
+      "key": "coachman", "out": "assets/coachman_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.61, "scale_from": "walk", "center": "feet",
+      "attack_scale": 1.0,
+      "walk_dir": "haigane-coachman/haigane-coachman-walk-right-6-v1",
+      "attack_dir": "haigane-coachman/haigane-coachman-walk-right-6-v1",
+      "note": "長編「灰鐘の修道院」の辺境の御者 (2026-12-08 納品・2026-12-10 取り込み・依頼文 codex1/requests/2026-12-08_haigane-villagers.md)。⭐ 銀の鹿亭 (tavern) に立ち、廃坑クリア後だけ出て村へ連れていく NPC (REUNION 型の別配列・項目3)。maren と同じ作り (map-walk の crowd・walk 6 コマのみ・format:\"enemy\" で `coachman_anim.png` 出力・attack_dir=walk_dir で row 3=walk)。素材実測 = canvas 512x724・walk max_bbox 238x430 (aspect 0.55)。char_ratio 0.61 = 成人の町人と同格。判断2 は maren を参照。"
+    },
 
     {
       "key": "warrior", "out": "assets/warrior_walk.png", "attack_out": "assets/warrior_attack.png",
