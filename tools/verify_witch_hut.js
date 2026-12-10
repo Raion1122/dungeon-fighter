@@ -358,9 +358,11 @@ const SOURCE_FNS = ['initSwampNovice', 'tryApproachNovice', 'runNoviceDialog', '
    spawnShadowPuff / inflictWoundsTouch) は 5651eb6=current で不変 ⇒ BASE_REV のまま:
    ・showCharChoice    1c8e000 (2026-11-24 バッチ1 表示系3件の不具合修正 — showChoice が共有 #choiceDialog を作り直す直し)
    ・allyShadowStep    9034fc7 (2026-11-10 #114 項目2 不意打ちの第 1 ラウンド無防備)
-   ・checkDungeonClear 122db67 (2026-12-04 クリア締めナレが汎用に上書きされる不具合の修正。導入は ba20f77 11-30 クリア DM 締めナレ)
+   ・checkDungeonClear 4651985 (★[2026-12-11 灰鐘 項目6] 第1話 item4 が checkDungeonClear に
+       `if (scenarioId === "haigane-ch1") haiganeShowCard(1);` を 1 行足して正当に drift = 制覇時にカード1 を出すフック。
+       scenarioId ガードつきで魔女の小屋では no-op ⇒ 安全。前の基準は 122db67 (2026-12-04 クリア締めナレの不具合修正)。)
    ⛔ (6b) から関数を外して通さない (番人が 1 人減る)。理由の分かる drift だけ基準を前倒しする (理由不明なら赤のまま報告)。 */
-const KEEP_BASE = { showCharChoice: '1c8e000', allyShadowStep: '9034fc7', checkDungeonClear: '122db67' };
+const KEEP_BASE = { showCharChoice: '1c8e000', allyShadowStep: '9034fc7', checkDungeonClear: '4651985' };
 const _gitShowCache = {};
 function gitShowAt(rev, file) {
   const ck = rev + ':' + file;

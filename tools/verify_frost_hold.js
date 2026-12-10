@@ -152,14 +152,15 @@ const BASE_REV = '0298eca';          // #107 の着手前 (素材の受け取り
    (pickBossAction / tryReflectEnemySpell / tryCounterEnemySpell / counterspellWanted /
    hagMistPassage / checkTrapTrigger) は 0298eca=614270e=current で不変 ⇒ BASE_REV のまま:
    ・defeatEnemy       429e46a (11-24 B2 魔物図鑑の段階開示。以前は #108 項目3 614270e) — markHiddenFoeSlain 在中 ⇒ (0e) 継続
-   ・checkDungeonClear 122db67 (12-04 クリア締めナレが汎用に上書きされる不具合の修正。導入は ba20f77 11-30 クリア DM 締めナレ)
+   ・checkDungeonClear 4651985 (★[2026-12-11 灰鐘 項目6] 第1話 item4 が checkDungeonClear に `if (scenarioId === "haigane-ch1") haiganeShowCard(1);`
+                       を 1 行足して正当に drift = 制覇時にカード1 を出すフック。scenarioId ガードつきで霜の巨人の砦では no-op ⇒ 安全。前は 122db67 12-04 クリア締めナレ不具合修正)
    ・runEncounter      3cf5618 (12-07 地底の菌糸洞 本体。入口 A2 を見破っていれば n1 のグリックに #114 先制を当てる
                        1 行 `tryFungalForewarnSurprise();` を戦闘開始に足した = 罠A。cee74c8 比の差分はこの 1 行だけ・
                        HEAD===3cf5618 を git で確認。以前は cee74c8 11-29 mp3 BGM 層の復旧) ★[2026-12-08 項目4 §7]
    ・resolveElementDefense 3cf5618 (12-07 地底の菌糸洞 本体。シャンブリング・マウンドの雷吸収 Lightning Absorption の
                        分岐 9 行を足した = 罠C。0298eca 比の差分はこの雷吸収分岐だけ (削除 0 行)・HEAD===3cf5618 を git で確認。
                        以前は BASE_REV 0298eca のまま) ★[2026-12-08 項目4 §7] */
-const KEEP_BASE = { defeatEnemy: '429e46a', checkDungeonClear: '122db67', runEncounter: '3cf5618', resolveElementDefense: '3cf5618' };
+const KEEP_BASE = { defeatEnemy: '429e46a', checkDungeonClear: '4651985', runEncounter: '3cf5618', resolveElementDefense: '3cf5618' };
 const BASE_MOVE_REV = '614270e';     // 変異 basemove (罠 A) で BASE_REV の代わりに使う版
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。
  *   既定 = 項目2 (0fe80e2) の後の既定の地図 (依頼書 §12-2 (3) の実測)。1 段目 (retireGiant 後) = 241c718 (#106 完了) の既定。
