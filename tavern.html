@@ -7165,7 +7165,7 @@
        ⛔ 既定を変えるのは **ここ 1 か所** (HAIGANE_DEFAULT_ON)。項目4 で true にすれば全部が既定オンになる。
        ⇒ 既定 (スイッチ無し) では 1 バイトも見た目が変わらない (御者も宿も出ない)。 */
   var SS_HAIGANE = "dragonfighters.haiganeOn";
-  var HAIGANE_DEFAULT_ON = false;   /* ★ 項目4 で true へ (= 長編を既定オン) */
+  var HAIGANE_DEFAULT_ON = true;    /* ★ 項目4 で true へ (= 長編を既定オン)。第1話がヘッドレス煙テストで 1 周クリア+宿帰還を確認済 (2026-12-11)。?haigane=0 で従来どおり無効化できる */
   function haiganeEnabled() {
     try {
       var q = new URLSearchParams(location.search);
