@@ -34,9 +34,20 @@
  *
  * 使い方:
  *   node tools/verify_haigane_ch1.js                 素
- *   node tools/verify_haigane_ch1.js --negative      変異 (予告どおり赤を出すこと・⚠ この窓では全本流さない = ブリッジが流す)
- *   node tools/verify_haigane_ch1.js --mutate <name> 1 本だけ変異
+ *   node tools/verify_haigane_ch1.js --negative      変異を 1 本ずつ別のブラウザ起動で流し、
+ *                                                    1 本でも予告の赤が欠けたら exit 1 (下の ★否定テストの作法)
+ *   node tools/verify_haigane_ch1.js --mutate <name> 1 本だけ変異 (予告の赤が全部出れば exit 0)
+ *   node tools/verify_haigane_ch1.js --negative --subset a,b,c   否定テストを一部の変異だけで回す (時間短縮の下見用)
  * port 10796 (素)。変異の予約レンジ = 10796〜10808 (12 本)。
+ *
+ * ★否定テストの作法 (2026-12-11 直し・依頼書 §12-5 A):
+ *   旧 --negative は 12 本の変異を 1 回にまとめて配信し 1 回だけ流していた。これは
+ *     (1) 変異どうしが症状を隠し合い (例: nohandout が show を no-op にすると rngleak の
+ *         Math.random が実行されず (6) が赤くならない) 牙が抜ける、
+ *     (2) redHit >= 1 で exit 0 = 1 本でも赤が出れば予告の他の赤が欠けていても通る、
+ *   の 2 つの穴があった。直した --negative は **変異を 1 本ずつ (--mutate と同じ経路で) 別起動**し、
+ *   各変異について予告した赤が **全部** 出たかを見て、**1 本でも欠けたら exit 1**。
+ *   罠E/ANCHOR の自己検査 (本番非依存の静的検査) は 1 回でよい。
  *   ⚠ 依頼書 §8 の推奨 10791 は probe_wreck_longname の 10795 と衝突するため、
  *     着手時に tools/ の最大 port を実測し、10795 の上の空きブロック 10796〜10809 を取った (§12-5 判断9')。
  *   ⛔ 8765 は使わない。全数走査は直列。
@@ -55,7 +66,10 @@ function arg(name, def) { const i = argv.indexOf('--' + name); return (i >= 0 &&
 const HEADFUL = has('headful');
 const NEGATIVE = has('negative');
 const ONLY_MUT = arg('mutate', '');
+const SUBSET = arg('subset', '').split(',').map(s => s.trim()).filter(Boolean);   // --negative を一部の変異だけで回す下見用
 const PORT = parseInt(arg('port', '10796'), 10);
+// 配信中の変異 (1 本だけ or 素=null)。--negative は 1 本ずつこれを差し替えて別起動で流す。
+let CURRENT_MUT = ONLY_MUT || null;
 
 function loadPuppeteer() {
   try { return require('puppeteer-core'); } catch (e) {}
@@ -138,7 +152,9 @@ const MUTATIONS = {
 /* ── 配信バイトを組む (素 or 変異)。CRLF は配信から判定 (anchor/patch は LF で書く) ── */
 function servedBytes(rel) {
   let s = PRISTINE[rel];
-  const names = ONLY_MUT ? [ONLY_MUT] : (NEGATIVE ? Object.keys(MUTATIONS) : []);
+  // ⭐ 変異は「いま配信している 1 本」だけ (CURRENT_MUT)。--negative は 1 本ずつ差し替えて別起動で流す。
+  //    旧実装は NEGATIVE で全変異を重ねていたため、変異どうしが症状を隠し合っていた (§12-5 A)。
+  const names = CURRENT_MUT ? [CURRENT_MUT] : [];
   for (const name of names) {
     const m = MUTATIONS[name];
     if (!m || (m.files || ['index.html']).indexOf(rel) < 0) continue;
@@ -180,7 +196,9 @@ function startServer(port) {
   });
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const results = [];
+// ⭐ 可変: staticChecks()/runPass() が頭で新しい配列へ差し替える。check はこの束縛を閉じ込むので
+//    差し替え後は新配列へ push される (--negative が変異ごとに結果を分けて見るため)。
+let results = [];
 function check(name, cond, detail) {
   results.push({ name, ok: !!cond, detail: detail || '' });
   console.log((cond ? '  PASS' : '  FAIL') + ' ' + name + (detail ? '  — ' + detail : ''));
@@ -204,15 +222,11 @@ function SEED(cfg) {
 
 const TAV = (q) => 'tavern.html?dev=1&recruittalk=0&handout=1' + (q || '');
 
-(async () => {
-  const puppeteer = loadPuppeteer();
-  const browserPath = findBrowser();
-  let srv;
-  try { srv = await startServer(PORT); }
-  catch (e) { console.error('[vh] ポート ' + PORT + ' を開けません: ' + e.message); process.exit(2); }
-  console.log('[vh] serving ' + ROOT + '  :' + PORT + (NEGATIVE ? '  (NEGATIVE)' : ONLY_MUT ? ('  (mutate ' + ONLY_MUT + ')') : ''));
-
-  // §0 起動時検算: 全変異のアンカーが対象の本体 (pristine) に 1 箇所ずつ当たる (素でも必ず通す)。
+/* §0 静的検査 (本番非依存・1 回でよい):
+ *   ・全変異のアンカーが対象の本体 (pristine) に 1 箇所ずつ当たる (ANCHOR:*)
+ *   ・罠E = 自分の変異アンカーが他の tools/*.js に 1 本も出てこない (= 本番固有・部分注入で走らない) */
+function staticChecks() {
+  results = [];
   for (const name of Object.keys(MUTATIONS)) {
     const m = MUTATIONS[name];
     const rel = (m.files || ['index.html'])[0];
@@ -222,8 +236,6 @@ const TAV = (q) => 'tavern.html?dev=1&recruittalk=0&handout=1' + (q || '');
     const n = src.split(anchor).length - 1;
     check('(ANCHOR:' + name + ') 変異アンカーが ' + rel + ' に 1 箇所', n === 1, 'count=' + n + ' expect=' + (m.expect || []).join(','));
   }
-
-  // §0 罠E: 自分の変異アンカーが他の tools/*.js に 1 本も出てこない (= アンカーが本番固有・部分注入で走らない)。
   (function trapE() {
     const selfName = path.basename(__filename);
     const files = fs.readdirSync(path.join(ROOT, 'tools')).filter(f => f.endsWith('.js') && f !== selfName);
@@ -236,7 +248,14 @@ const TAV = (q) => 'tavern.html?dev=1&recruittalk=0&handout=1' + (q || '');
     }
     check('(罠E) 変異アンカーが他の tools/*.js に出てこない (本番固有)', clash.length === 0, clash.length ? clash.join(',') : 'clean');
   })();
+  return results;
+}
 
+/* 1 回ぶんのブラウザ走行 (素 or 変異 1 本 = CURRENT_MUT が配信を決める)。結果の配列を返す。
+ *   ⭐ --negative はこの runPass を変異ごとに別起動で呼ぶ (--mutate と同じ経路)。 */
+async function runPass(puppeteer, browserPath) {
+  results = [];
+  const pageerr = [];
   const profile = makeProfile('df_haiganev_');
   const browser = await puppeteer.launch({
     executablePath: browserPath, headless: !HEADFUL,
@@ -244,7 +263,6 @@ const TAV = (q) => 'tavern.html?dev=1&recruittalk=0&handout=1' + (q || '');
            '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
            '--user-data-dir=' + profile] });
   const page = await browser.newPage();
-  const pageerr = [];
   page.on('pageerror', (e) => { if (pageerr.length < 10) pageerr.push(e.message); });
   await page.setViewport({ width: 420, height: 820 });   // 縦画面 (計画 §2 決定3 = 小画面で本文が読めるか)
   await page.evaluateOnNewDocument(SEED, { cleared: ['goblin-mine'], xp: 3000 });
@@ -556,18 +574,69 @@ const TAV = (q) => 'tavern.html?dev=1&recruittalk=0&handout=1' + (q || '');
   } catch (e) {
     check('(FATAL) 例外なく通し', false, String((e && e.message) || e));
   } finally {
-    await browser.close(); srv.close();
+    await browser.close();
+  }
+  return results;
+}
+
+/* 変異 1 本を単独で流したとき、予告した赤が「全部」出たか。1 本でも欠ければ ok=false。 */
+function redVerdict(name, res) {
+  const expect = (MUTATIONS[name].expect || []);
+  const seen = expect.filter(x => res.some(r => !r.ok && r.name.indexOf(x) === 0));
+  const missing = expect.filter(x => seen.indexOf(x) < 0);
+  return { name, expect, seen, missing, ok: missing.length === 0 };
+}
+
+(async () => {
+  const puppeteer = loadPuppeteer();
+  const browserPath = findBrowser();
+  let srv;
+  try { srv = await startServer(PORT); }
+  catch (e) { console.error('[vh] ポート ' + PORT + ' を開けません: ' + e.message); process.exit(2); }
+  console.log('[vh] serving ' + ROOT + '  :' + PORT + (NEGATIVE ? '  (NEGATIVE)' : ONLY_MUT ? ('  (mutate ' + ONLY_MUT + ')') : ''));
+
+  // §0 静的検査 (罠E/ANCHOR) は本番非依存なので 1 回でよい。
+  const statics = staticChecks();
+  const staticFail = statics.filter(r => !r.ok);
+
+  /* ══ --negative: 変異を 1 本ずつ別起動で流し、予告の赤が 1 本でも欠けたら exit 1 ══ */
+  if (NEGATIVE) {
+    const names = (SUBSET.length ? SUBSET : Object.keys(MUTATIONS)).filter(n => MUTATIONS[n]);
+    if (SUBSET.length) console.log('[vh] --subset: ' + names.join(',') + ' のみ流す (下見)');
+    const verdicts = [];
+    for (const name of names) {
+      CURRENT_MUT = name;
+      const m = MUTATIONS[name];
+      console.log('\n── 変異 ' + name + ' を単独で流す (' + m.why + ') ──');
+      const res = await runPass(puppeteer, browserPath);
+      const v = redVerdict(name, res);
+      verdicts.push(v);
+      console.log('  [' + name + '] 予告 ' + v.expect.join(',') + ' / 赤 ' + (v.seen.join(',') || '(なし)') +
+        (v.ok ? '  ✓' : '  ★欠け ' + v.missing.join(',')));
+    }
+    srv.close();
+    console.log('\n══ --negative 総括 (変異を 1 本ずつ) ══');
+    for (const v of verdicts) console.log('  ' + (v.ok ? 'OK ' : 'NG ') + v.name + '  予告=' + v.expect.join(',') + '  赤=' + (v.seen.join(',') || '(なし)') + (v.ok ? '' : '  欠け=' + v.missing.join(',')));
+    console.log('  罠E/ANCHOR 装置: ' + (staticFail.length === 0 ? 'clean' : 'FAIL ' + staticFail.map(r => r.name).join(',')));
+    const bad = verdicts.filter(v => !v.ok);
+    const exitBad = bad.length > 0 || staticFail.length > 0;
+    console.log('  → ' + (exitBad
+      ? ('赤の欠けた変異 ' + bad.length + ' 本' + (staticFail.length ? ' + 装置赤 ' + staticFail.length : '') + ' = exit 1')
+      : ('全 ' + verdicts.length + ' 本が予告どおり赤 = exit 0')));
+    process.exit(exitBad ? 1 : 0);
   }
 
-  const pass = results.filter(r => r.ok).length, total = results.length;
+  /* ══ 素 or --mutate 1 本 ══ */
+  CURRENT_MUT = ONLY_MUT || null;
+  const res = await runPass(puppeteer, browserPath);
+  srv.close();
+  const all = statics.concat(res);
+  const pass = all.filter(r => r.ok).length, total = all.length;
   console.log('\n  ' + pass + '/' + total + (pass === total ? '  PASSED   FAILED 0' : '  FAILED ' + (total - pass)));
-  if (NEGATIVE || ONLY_MUT) {
-    const expectRed = new Set();
-    const names = ONLY_MUT ? [ONLY_MUT] : Object.keys(MUTATIONS);
-    for (const n of names) (MUTATIONS[n].expect || []).forEach(x => expectRed.add(x));
-    const redHit = results.filter(r => !r.ok && [...expectRed].some(x => r.name.indexOf(x) === 0)).length;
-    console.log('  [negative] 予告した赤 ' + [...expectRed].join(',') + ' のうち ' + redHit + ' 本が実際に赤');
-    process.exit(redHit >= 1 ? 0 : 1);
+  if (ONLY_MUT) {
+    const v = redVerdict(ONLY_MUT, res);
+    console.log('  [mutate ' + ONLY_MUT + '] 予告した赤 ' + v.expect.join(',') + ' / 実際に赤 ' + (v.seen.join(',') || '(なし)') + (v.ok ? '  ✓' : '  ★欠け ' + v.missing.join(',')));
+    process.exit(v.ok ? 0 : 1);
   }
   process.exit(pass === total ? 0 : 1);
 })();
