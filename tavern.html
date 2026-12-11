@@ -7223,17 +7223,52 @@
      ⭐ .npcBubble ではない = 吹き出しを数える既存 golden (verify_tower_mother_b の watchScene 等) に混ざらない。 */
   function showCoachNotice() {
     if (document.getElementById("coachNotice")) return;   /* 二重に出さない */
+    /* ★[灰鐘] 御者本体 (.npcUnit[data-npc="coachman"]) が実際に居るときだけ出す。
+       haiganeCoachShown() が true でも、古い js/npc-crowd.js がキャッシュに残っていて
+       CROWD.HAIGANE_COACH が無いと、御者は 1 人も足されないのに一言だけ出てしまう
+       (姿も名札も無いのに「訪ねてきている」= 依頼者 2026-12-11 の症状)。
+       ⛔ 握り潰さない = 理由を console.warn に必ず残す (Ctrl+F5 の案内つき)。 */
+    var coach = document.querySelector('.npcUnit[data-npc="coachman"]');
+    if (!coach) {
+      console.warn("[haigane] 御者 (.npcUnit[data-npc=coachman]) が居ないので入店の一言を出さない。" +
+        "js/npc-crowd.js が古い (キャッシュに HAIGANE_COACH が無い版が残っている) 可能性 → 再読み込み (Ctrl+F5) してください。");
+      return;
+    }
     var banner = document.createElement("div");
     banner.id = "coachNotice";
     banner.className = "coachNotice";
     banner.textContent = HAIGANE_COACH_GREET_LINE;
+    /* ★[灰鐘] 帯は御者・名札に重ならない位置に出す。御者は地図の最上段 (row 1) に立つので
+       画面の上側に出る。旧 top:168px は PC 1280 で御者の矩形 (≒ x600 y168 79x79) を丸ごと覆っていた。
+       既定は画面下寄り (bottom)。⛔ pointer-events:none のまま (告知であって操作面ではない)。 */
     banner.style.cssText =
-      "position:fixed;top:168px;left:50%;transform:translateX(-50%);" +
+      "position:fixed;left:50%;transform:translateX(-50%);bottom:24px;top:auto;" +
       "padding:12px 24px;background:var(--parchment-bg);border:2px double #e0b43c;" +
       "box-shadow:var(--parchment-shadow);color:var(--parchment-ink);pointer-events:none;" +
       "font-family:'MedievalSharp',serif;font-size:15px;letter-spacing:1px;z-index:14;" +
       "transition:opacity 0.5s;line-height:1.5;max-width:min(88vw,560px);text-align:center;";
     document.body.appendChild(banner);
+    /* 念のため実測で御者 (+名札) と重なっていないか確かめ、重なっていたら空きの広い側へ逃がす
+       (御者が画面の下側に来る極端な寸法の保険)。⚠ 測るのは御者の矩形とその名札 (.coachLabel) の和。 */
+    try {
+      var vh = window.innerHeight || document.documentElement.clientHeight || 600;
+      var cr = coach.getBoundingClientRect();
+      var avoidTop = cr.top, avoidBottom = cr.bottom;
+      var lbl = coach.querySelector(".coachLabel");
+      if (lbl) { var lr = lbl.getBoundingClientRect(); avoidTop = Math.min(avoidTop, lr.top); avoidBottom = Math.max(avoidBottom, lr.bottom); }
+      var br = banner.getBoundingClientRect();
+      var overlaps = !(br.bottom <= avoidTop || avoidBottom <= br.top);
+      if (overlaps) {
+        var spaceAbove = avoidTop, spaceBelow = vh - avoidBottom;
+        if (spaceAbove >= spaceBelow) {
+          banner.style.bottom = "auto";
+          banner.style.top = Math.max(8, avoidTop - br.height - 12) + "px";
+        } else {
+          banner.style.top = "auto";
+          banner.style.bottom = Math.max(8, vh - avoidBottom - br.height - 12) + "px";
+        }
+      }
+    } catch (e) {}
     setTimeout(function () { banner.style.opacity = "0"; }, 5000);
     setTimeout(function () { if (banner.parentNode) banner.remove(); }, 5700);
   }

@@ -18,9 +18,15 @@ port = "8765"
 url  = "http://localhost:" & port & "/title.html"
 
 ' Start the HTTP server in a HIDDEN window (style 0), from the project folder.
-' If a server is already running on this port the new one just fails silently
-' and the browser still connects to the existing one.
-serverCmd = "cmd /c cd /d """ & here & """ && (py -m http.server " & port & " 2>nul || python -m http.server " & port & " 2>nul)"
+' We use tools\serve_local.py (NOT "py -m http.server") so every response carries
+' Cache-Control: no-cache. Otherwise the browser may keep using an old cached .js
+' (e.g. js/npc-crowd.js) while the html is new, so the page and its scripts fall
+' out of sync (that is what hid the border coachman in the tavern).
+' NOTE: if an OLD server (started before this change, without no-cache) is still
+' running on this port, this new one cannot take the port and the browser just
+' connects to the old caching server. In that case stop it first with the
+' stop-server batch file, then start again.
+serverCmd = "cmd /c cd /d """ & here & """ && (py tools\serve_local.py " & port & " 2>nul || python tools\serve_local.py " & port & " 2>nul)"
 shell.Run serverCmd, 0, False   ' 0 = hidden window, False = do not wait
 
 ' Give the server a moment to come up, then open the game in the browser.
