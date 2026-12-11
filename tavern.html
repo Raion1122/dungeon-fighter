@@ -3068,6 +3068,31 @@
        ⛔ font-size / padding / top / z-index / pointer-events には 1 文字も触れない
          (#57 の 3 条件と #60 の注記を崩さない)。 */
     .npcUnit.faceLeft .patronLabel { transform: translateX(-50%) scaleX(-1); }
+    /* ★[灰鐘] 辺境の御者の頭上名札。⚠⚠ 卓の 4 人の .patronLabel とは **別クラス**。
+       #57 の 3 条件 (z-index 3 / pointer-events none / 絶対配置で親の矩形を広げない) は同じく守るが、
+       .patronLabel[data-patron] を数える既存 golden (verify_class_line 等) に 1 枚も混ざらないよう名前を分ける。
+       ⛔ .patronLabel 本体の規則は 1 文字も触らない。出すのは n.nameLabel があるとき = 御者だけ (tavern の forEach)。 */
+    .coachLabel {
+      position: absolute;
+      left: 50%;
+      top: -18px;                 /* 頭の少し上。親からはみ出すが親の矩形は広がらない (#57 の 3 条件 (1)) */
+      transform: translateX(-50%);
+      z-index: 3;                 /* [#57] 3 条件の (2)。4 以上にしない (席札が 4) */
+      pointer-events: none;       /* [#57] 3 条件の (3)。NPC がタップを食う板にしない */
+      white-space: nowrap;
+      font-size: 12px;
+      line-height: 1.25;
+      padding: 1px 7px 2px;
+      color: #ffe7b4;             /* 金寄りの字 = 特別な来客として目立たせる */
+      background: rgba(12,8,3,0.9);
+      border: 1px solid #e0b43c;  /* 約束済み札と同じ金 (#60) = 直値。:root へ昇格させない */
+      border-radius: 3px;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+    }
+    body.compact .coachLabel { font-size: 11px; padding: 1px 6px 2px; top: -16px; }
+    /* 左向きの御者は .npcUnit に scaleX(-1) が掛かるので、子の札を二重反転して文字を立て直す
+       (.patronLabel と同型。箱の getBoundingClientRect は 1px も動かない)。 */
+    .npcUnit.faceLeft .coachLabel { transform: translateX(-50%) scaleX(-1); }
     /* ★[#60 STEP4] 約束済みの席の札だけ **枠を金・背景を濃く**。
        ⛔ 光り物 (glow / box-shadow) は足さない —— #57 の --holdGlow が実機未確認のまま
          (依頼書 §8-1)。⛔ font-size / padding / top には 1 文字も触らない ——
@@ -7181,6 +7206,36 @@
   function haiganeCoachShown() {
     if (!haiganeEnabled()) return false;
     try { return progress.cleared.has("goblin-mine"); } catch (e) { return false; }
+  }
+  /* ★[灰鐘] 御者の「訪ねてきている」入店の一言。毎回しつこく出さないため、御者に話しかける or 宿へ入ったら
+     印を立てて以後は出さない (localStorage なので遷移・再訪をまたいで残る)。?haigane=0 では御者ごと出ない
+     (haiganeCoachShown が false)。印は接頭辞 dragonfighters. なので save-slots の前置詞総なめ (新規ゲーム消去) に乗る。 */
+  var HAIGANE_COACH_GREET_KEY = "dragonfighters.haiganeCoachGreeted";
+  function haiganeCoachGreeted() {
+    try { return localStorage.getItem(HAIGANE_COACH_GREET_KEY) === "1"; } catch (e) { return false; }
+  }
+  function markHaiganeCoachGreeted() {
+    try { localStorage.setItem(HAIGANE_COACH_GREET_KEY, "1"); } catch (e) {}
+  }
+  var HAIGANE_COACH_GREET_LINE = "宿の主人「辺境の御者がおまえさんを訪ねてきているよ。暖炉のそばで待っている ― 話しかけてみな」";
+  /* 中央上の帯で 1 回知らせる (showReturnBanner と同じ羊皮紙の通り道。⛔ showReturnBanner 本体は触らない)。
+     ⚠ pointer-events:none = タップを一切食わない (見つけやすさの告知であって操作面ではない)。
+     ⭐ .npcBubble ではない = 吹き出しを数える既存 golden (verify_tower_mother_b の watchScene 等) に混ざらない。 */
+  function showCoachNotice() {
+    if (document.getElementById("coachNotice")) return;   /* 二重に出さない */
+    var banner = document.createElement("div");
+    banner.id = "coachNotice";
+    banner.className = "coachNotice";
+    banner.textContent = HAIGANE_COACH_GREET_LINE;
+    banner.style.cssText =
+      "position:fixed;top:168px;left:50%;transform:translateX(-50%);" +
+      "padding:12px 24px;background:var(--parchment-bg);border:2px double #e0b43c;" +
+      "box-shadow:var(--parchment-shadow);color:var(--parchment-ink);pointer-events:none;" +
+      "font-family:'MedievalSharp',serif;font-size:15px;letter-spacing:1px;z-index:14;" +
+      "transition:opacity 0.5s;line-height:1.5;max-width:min(88vw,560px);text-align:center;";
+    document.body.appendChild(banner);
+    setTimeout(function () { banner.style.opacity = "0"; }, 5000);
+    setTimeout(function () { if (banner.parentNode) banner.remove(); }, 5700);
   }
   /* 長編の保存 (版 / 選択の結果)。⭐ 集めたカードは DFHandout が自前のキー
      (dragonfighters.handout.collected) で持つので **ここには写さない** (二重管理を避ける・§12-2(d))。
@@ -12989,6 +13044,7 @@
   }
   function openHaiganeInn() {
     if (!haiganeEnabled()) return false;
+    markHaiganeCoachGreeted();   /* ★[灰鐘] 宿へ入ったら入店の一言はもう出さない */
     var s = document.getElementById("haiganeInnScreen");
     if (!s || !window.MAP_WALK || !window.NPC_CROWD) return false;
     if (!haiganeInnWalk) haiganeInnWalk = buildHaiganeInnWalk();
@@ -13009,6 +13065,7 @@
   }
   function onTapCoachman() {
     /* 御者 → 情景カード (ハシバミ村) を見せ、「宿へ向かう」で眠れる猪亭へ。?handout=0 では直接宿を開く。 */
+    markHaiganeCoachGreeted();   /* ★[灰鐘] 話しかけたら入店の一言はもう出さない */
     var shown = false;
     try { shown = !!(window.DFHandout && DFHandout.show(12, { accept: { label: "宿へ向かう →", onClick: openHaiganeInn } })); } catch (e) { shown = false; }
     if (!shown) openHaiganeInn();
@@ -13023,6 +13080,7 @@
       window.__haiganeTV = {
         enabled: haiganeEnabled,
         coachShown: haiganeCoachShown,
+        coachGreeted: haiganeCoachGreeted,
         openInn: openHaiganeInn,
         closeInn: closeHaiganeInn,
         innOpen: function () { var el = document.getElementById("haiganeInnScreen"); return !!el && getComputedStyle(el).display !== "none"; },
@@ -14003,6 +14061,15 @@
           patronLabelPaint(lb, seatMember);
           el.appendChild(lb);
         }
+        /* ★[灰鐘] 御者だけ頭上に名札 (n.nameLabel)。⚠ 卓の 4 人の .patronLabel とは **別クラス・別判定**
+           (isPatronLabelOn/seatMember には乗らない = patronLabel[data-patron] を数える golden を 1 枚も動かさない)。
+           ⭐ 子の absolute 配置なので親 .npcUnit の矩形は 1px も広がらない (#57 の 3 条件と同じ)。 */
+        if (n.nameLabel) {
+          var nlb = document.createElement("div");
+          nlb.className = "coachLabel";
+          nlb.textContent = n.nameLabel;   /* ⛔ innerHTML を使わない */
+          el.appendChild(nlb);
+        }
         layer.appendChild(sh);
         layer.appendChild(el);
         var hold = (n.kind === "stand") ? (((n.hold || 0) % 6) + 6) % 6 : 0;
@@ -14245,6 +14312,14 @@
           npcBubbleShow(who, RED_EGG_LINE);
           redEggSceneLog.push({ key: "keeper", say: RED_EGG_LINE, at: Date.now() });
         }, REUNION_FIRST_MS);
+      }
+      /* ★[灰鐘] 辺境の御者が来ているとき、酒場に入ったら中央上の帯で 1 回知らせる (見つけやすさ)。
+         ⚠ 再会 (#83) / 卵 (#103) の場面が出る回は譲る (__towerReunionPending / __redEggPending)。
+         御者に話しかける or 宿へ入ると markHaiganeCoachGreeted() で以後は出さない。?haigane=0 なら
+         haiganeCoachShown() が false。⛔ .npcBubble は使わない = 吹き出しを数える golden に混ざらない。 */
+      if (haiganeCoachShown() && !haiganeCoachGreeted()
+          && window.__towerReunionPending !== true && window.__redEggPending !== true) {
+        setTimeout(function () { try { showCoachNotice(); } catch (e) {} }, REUNION_FIRST_MS);
       }
     })();
   })();

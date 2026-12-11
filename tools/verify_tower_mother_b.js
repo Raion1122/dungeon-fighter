@@ -363,6 +363,7 @@ const TAV_PROBE = () => {
   return { units, n: units.length, tavernLen: N.TAVERN.length, rv, vR, nSigns: signs.length,
            harold: !!document.querySelector('#npcLayer .npcUnit[data-npc="harold"]'),
            mother: !!document.querySelector('#npcLayer .npcUnit[data-npc="towerMother"]'),
+           coach: !!document.querySelector('#npcLayer .npcUnit[data-npc="coachman"]'),
            mark: localStorage.getItem('dragonfighters.towerMotherHome'), cleared, facts };
 };
 /* 酒場: 母子を 1 人押す (要素の画面内の部分の中心 = K16) → 吹き出しと主人公
@@ -738,8 +739,12 @@ async function runSuite(browser, port, mutKey, label) {
         mEnd: { phase: fb.mEnd.phase, doneBy: fb.mEnd.doneBy, followMs: Math.round(fb.mEnd.followMs || 0), capMs: fb.mEnd.capMs }, lastResult: fb.lastResult, obsMs: fb.obsMs });
     /* ── §3 ── */
     const hasFamily = (t) => t.harold && t.mother && J(t.rv.keys) === J(REUNION_KEYS);
-    R.check('(3a)', 'tower-mother のクリアを置いて酒場を開く → 印 "1"・harold と towerMother の .npcUnit が在る',
-      t1.mark === '1' && hasFamily(t1) && t1.n === t1.tavernLen + REUNION_KEYS.length, { mark: t1.mark, keys: t1.rv.keys, n: t1.n, tavernLen: t1.tavernLen });
+    /* ⚠ 灰鐘 (2026-12-11): seed PRE は goblin-mine を含み、HAIGANE_DEFAULT_ON=true なので
+       辺境の御者 (coachman) が 1 体出る。.npcUnit の数は TAVERN + REUNION(2) + 御者(1)。
+       ⛔ 緩めず **測定点を移す** = 御者が居ること (t1.coach) も確かめ、総数に +1 を正しく足す。 */
+    R.check('(3a)', 'tower-mother のクリアを置いて酒場を開く → 印 "1"・harold と towerMother の .npcUnit が在る (廃坑クリア済みなので辺境の御者も 1 体出る)',
+      t1.mark === '1' && hasFamily(t1) && t1.coach === true && t1.n === t1.tavernLen + REUNION_KEYS.length + 1,
+      { mark: t1.mark, keys: t1.rv.keys, coach: t1.coach, n: t1.n, tavernLen: t1.tavernLen });
     const sceneKeys = t1.rv.scene.map((s) => s.key);
     const seenKeys = seen1.map((s) => s.split('|')[0]);
     R.check('(3b)', '初回は再会の吹き出しが順に 3 件 (' + SCENE_ORDER.join(' → ') + ')・同じ保存で 2 回目は母子は居るが場面 0 件',

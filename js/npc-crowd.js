@@ -153,11 +153,18 @@
 
   /* ★[灰鐘の修道院 第1話] 辺境の御者。REUNION と同じく **別の配列**。廃坑 (goblin-mine) をクリアした印が
    *   あるときだけ、tavern.html の initNpcCrowd が CROWD.TAVERN.concat(...) で銀の鹿亭に足す。
-   *   押すと宿「眠れる猪亭」へ案内する (tavern.html の onTapCoachman)。⚠ tile は酒場マスク (15x10) の歩けないタイル。
-   *   ⚠ 立ち絵は 576x480 なので sheetRows:5 (酒場の initNpcCrowd も段数を見て拡縮する)。 */
+   *   押すと宿「眠れる猪亭」へ案内する (tavern.html の onTapCoachman)。⚠ 立ち絵は 576x480 なので sheetRows:5
+   *   (酒場の initNpcCrowd も段数を見て拡縮する)。
+   *   ⭐ 置き場所 = 暖炉 (F) の前の tile [7,1]。酒場マスク (15x10) の歩けないタイル (I1) で、主人公の初期位置
+   *     (door = [7,8]) と **同じ列 7** = 小画面 (360/390) でも PC でも最初からカメラの中央に入る (見つけやすさ)。
+   *     dy:18 で暖炉の少し前に立たせる (I3 = ±TILE/2 以内)。(7,2) が歩ける床なので I2 も満たす。
+   *     ⛔ 卓・札・通り道・他 NPC とぶつからない (npc-crowd.js の validate I1〜I5 を通す = tools の実測で確認済み)。
+   *   ⭐ nameLabel = 頭上の名札。⚠⚠ 卓の 4 人の名札 (.patronLabel・#57 の 3 条件・todaysPatrons) とは
+   *     **別のクラス (.coachLabel) / 別の判定 (n.nameLabel があるとき)** で出す (tavern.html の forEach)。
+   *     patronLabel を数える既存 golden (verify_class_line 等) を 1 枚も動かさないため。 */
   var HAIGANE_COACH = [
-    { key: "coachman", kind: "stand", tile: [10, 8], dx: 0, dy: -14, face: "left",
-      sprite: "assets/coachman_anim.png", sheetRows: 5, hold: 0,
+    { key: "coachman", kind: "stand", tile: [7, 1], dx: 0, dy: 18, face: "left",
+      sprite: "assets/coachman_anim.png", sheetRows: 5, hold: 0, nameLabel: "辺境の御者",
       say: "村長ブラムの使いで参った。支度ができたら、いつでもハシバミ村へお連れする。" }
   ];
 
