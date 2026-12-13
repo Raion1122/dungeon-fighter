@@ -756,6 +756,9 @@ async function runSuite(browser, port, label) {
     /* ★[地底の菌糸洞 2026-12-07] 後から足した本筋外テーマ (着手前 cdaaf91 に無いキー = (4b2) は「差分あり」と数える)。
      *   全数走査 r1208 の素 (4b) で差分として出た = 魔女の司祭チケットが触ったのではなく、後続の新シナリオが正当に足した絵。 */
     'fungal-cave': '#地底の菌糸洞 (2026-12-07 3cf5618) 地底の菌糸洞を新設 (n0big 光る菌糸の回廊 / n1big 鍾乳洞の地底湖)',
+    /* ★[灰鐘 第1話 2026-12-13] 長編「灰鐘の修道院」第1話の専用テーマ (着手前 cdaaf91 に無いキー = (4b2) は「差分あり」と数える)。
+     *   全数走査 (329本・main 5a588b5) の素 (4b) で差分として出た = 沼の司祭チケットが触ったのではなく、灰鐘の追加が正当に足した絵。 */
+    'haigane-ch1': '#灰鐘 第1話 (2026-12-11 4651985) 狼煙の村を新設 (n0big 燃える納屋 / n1big ゴブリンの巣 / n2big 頭目の間)',
   };
   const otherThemes = Object.keys(cat).filter(t => t !== 'lizard-swamp' && !THEME_EXCEPTIONS[t]);
   const themeDiff = baseCat ? otherThemes.filter(t => JSON.stringify(cat[t]) !== JSON.stringify(baseCat[t])) : null;

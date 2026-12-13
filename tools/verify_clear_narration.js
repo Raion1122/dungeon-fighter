@@ -56,7 +56,7 @@ const MAINLINE = ['goblin-mine', 'bandits-forest', 'lizard-swamp', 'orc-fort', '
 // ★ Phase2 (2026-11-30): 本筋外の行き先に固有の締めナレを追加。byId がそれぞれ非空の固有文を返すべき。
 const SIDEQUESTS = ['tower-mother', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold',
                     'arcane-tower', 'raider-camp', 'sea-wreck', 'misty-manor', 'desert-tomb',
-                    'crater-shrine', 'fungal-cave'];   // ★[2026-12-04] 火口の社 / ★[2026-12-05] 地底の菌糸洞 (固有クリアナレ追加 = 本筋外 12 件目)
+                    'crater-shrine', 'fungal-cave', 'haigane-ch1'];   // ★[2026-12-04] 火口の社 / ★[2026-12-05] 地底の菌糸洞 / ★[2026-12-13] 灰鐘 第1話「狼煙の村」(長編の入口・SCENARIOS["haigane-ch1"].clearNarration を持ち byId が固有文を返す = 本筋外 13 件目)
 // kobold-warren は意図的に clearNarration を持たない (クリアの瞬間に「赤い卵」の固有バナーが上書きするため・
 //   Phase1 の設計判断)。resolve は汎用行で受けるべき = 下の (1f) で汎用に落ちることを確かめる。
 const GEN_ID   = 'generated-quest-xyz';   // 固有文を持たない id (汎用行で受けるべき)
@@ -251,7 +251,7 @@ function judge(src, run) {
 
   check('(0a) CLEAR_NARR_ON 定数が 1 箇所', sf.constCount === 1, 'count=' + sf.constCount);
   check('(0a) checkDungeonClear が fireClearNarration() を 1 回呼ぶ', sf.fireCall === 1, 'count=' + sf.fireCall);
-  check('(0a) SCENARIOS の clearNarration が 17 件 (本筋5 + 本筋外12)', sf.clearNarrCount === (MAINLINE.length + SIDEQUESTS.length), 'count=' + sf.clearNarrCount);
+  check('(0a) SCENARIOS の clearNarration が 18 件 (本筋5 + 本筋外13)', sf.clearNarrCount === (MAINLINE.length + SIDEQUESTS.length), 'count=' + sf.clearNarrCount);
   check('(0a) dragon-lair の定義に clearNarration が無い', sf.dragonFound && !sf.dragonHasNarr, 'found=' + sf.dragonFound + ' hasNarr=' + sf.dragonHasNarr);
 
   for (const sid of MAINLINE) {

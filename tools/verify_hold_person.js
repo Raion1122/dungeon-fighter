@@ -151,10 +151,15 @@ if (NEGATIVE) {
   mutate('/tavern.html', 'labelhit (札の pointer-events を auto にする)',
     '      pointer-events: none;       /* [#57] 3 条件の (3)。#41 の「NPC がタップを食う板」の再発防止 */',
     '      pointer-events: auto;   /* labelhit */');
-  /* labelz: 席札 (z-index 4) を奪う高さへ上げる。 */
-  mutate('/tavern.html', 'labelz (札の z-index を 5 にする = 席札 4 を奪う)',
-    '      z-index: 3;                 /* [#57] 3 条件の (2)。4 以上にしない (席札が 4) */',
-    '      z-index: 5;   /* labelz */');
+  /* labelz: 卓の 4 人の名札 .patronLabel の z-index を席札 (4) を奪う高さへ上げる。
+     ⚠ ★[2026-12-13 灰鐘] 2802b44 が御者の .coachLabel に同じ z-index 行を写したので、z-index 行だけでは
+       tavern.html に 2 箇所ヒット (「アンカーが腐っています」= exit 3)。⇒ アンカーを直後の pointer-events 行まで
+       伸ばして一意にする (この行は .patronLabel だけが「#41」を含む = .coachLabel の文面とは別物)。.patronLabel だけを狙う。 */
+  mutate('/tavern.html', 'labelz (卓の名札 .patronLabel の z-index を 5 にする = 席札 4 を奪う)',
+    '      z-index: 3;                 /* [#57] 3 条件の (2)。4 以上にしない (席札が 4) */' + CRLF
+    + '      pointer-events: none;       /* [#57] 3 条件の (3)。#41 の「NPC がタップを食う板」の再発防止 */',
+    '      z-index: 5;   /* labelz */' + CRLF
+    + '      pointer-events: none;       /* [#57] 3 条件の (3)。#41 の「NPC がタップを食う板」の再発防止 */');
   /* labelsib: .npcUnit の子ではなく兄弟にする = 親の矩形の外へ出る。 */
   mutate('/tavern.html', 'labelsib (札を .npcUnit の兄弟にして親の外へ出す)',
     '          el.appendChild(lb);',

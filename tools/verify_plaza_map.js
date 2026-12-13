@@ -102,22 +102,26 @@ for (const rel of ['tavern.html', 'js/tavern-map.js', 'js/town-map.js', 'town.ht
   catch (e) { console.error('[driver] git show ' + BASE_REV + ':' + rel + ' が読めません: ' + String(e.message || e).slice(0, 200)); process.exit(2); }
 }
 
-/* ★[2026-12-07 取り直し] (5a) initTavernMap と (5b) の town.html は「触らない約束の範囲」だが、c310d8c 以降
-   プラザとは別のチケットが多数、この 2 つの範囲を**正当に**書き換えた (= プラザの退行ではない)。代表例:
+/* ★[2026-12-07 取り直し / 2026-12-13 灰鐘で再前倒し] (5a) initTavernMap と (5b) の town.html / js/npc-crowd.js は
+   「触らない約束の範囲」だが、c310d8c 以降 プラザとは別のチケットが多数、これらの範囲を**正当に**書き換えた
+   (= プラザの退行ではない)。代表例:
      ・UI 重厚感 Phase1-3 (8bd009b / ac513ca / 9c480b3 / 6c5036e / ef4d657 / cb63daa 他)  … 羊皮紙テーマ・卓・めくり
      ・新シナリオ/行き先 (b1c6474 arcane-tower / 07d2946 raider-camp / 60a1e96 sea-wreck / 8bd3080 misty-manor /
        e5784f2 desert-tomb / f2bc493 火口の社) の SITES・UNLOCK・依頼票
      ・仲間 Lv±2 連動 938d72e / 掲示板撤去 0077992 / 固有ボス化 1dac40e・4f9333b / D-1 推奨表示 6af15f1 /
        cast (#117/#121) / 足音 7ebbe42 / タブ名統一 90842aa / mp3 BGM 復旧 cee74c8 / 起動画面 1ac64d0・ab515f5
-   (5c) の品の表 2 つ / refreshPlazaStock と (5b) のプラザ由来 JS 3 本 (tavern-map / town-map / npc-crowd) は
-   c310d8c と今もバイト一致 = プラザ本体は無傷。⇒ ドリフトした 2 範囲の照合基準だけを、現在の正当な姿を持つ
-   最近のコミット SHELL_REV へ前倒しする (frost_hold a2fbeea / witch_hut 0445dc9 と同じ「基準を last-touch へ移す」手当て)。
-   00614bf = 全数走査 (sweep1205) の複製元。tavern.html / town.html とも作業ツリーと LF 正規化でバイト一致を確認済み
-   (= 将来この 2 範囲が動けば (5a)(5b) はまた赤 = 退行検知は生きている)。
-   ⛔ c310d8c (BASE) は (5c) とプラザ由来 JS 3 本の基準なので動かさない。 */
-const SHELL_REV = '00614bf';
+     ・★灰鐘 第1話 (7e0cc63 / 2802b44 / ba7a589) … 眠れる猪亭の御者と長編の表。initTavernMap (tavern.html) に御者の
+       NPC/名札/一言/帯を、js/npc-crowd.js に御者ブロックを**足した** (= TAVERN / TOWN / REUNION / validate のプラザ不変部は無傷)。
+   (5c) の品の表 2 つ / refreshPlazaStock と (5b) の闇市由来 JS 2 本 (tavern-map / town-map) は
+   c310d8c と今もバイト一致 = 闇市本体は無傷。⇒ ドリフトした 3 範囲 (initTavernMap / town.html / npc-crowd.js) の
+   照合基準だけを、現在の正当な姿を持つ最近のコミット SHELL_REV へ前倒しする (frost_hold a2fbeea / witch_hut 0445dc9
+   と同じ「基準を last-touch へ移す」手当て)。
+   5a588b5 = 全数走査 (sweep1213) の複製元・= 現在の HEAD。tavern.html / town.html / js/npc-crowd.js とも作業ツリーと
+   LF 正規化でバイト一致を確認済み (= 将来この 3 範囲が動けば (5a)(5b) はまた赤 = 退行検知は生きている)。
+   ⛔ c310d8c (BASE) は (5c) と闇市由来 JS 2 本 (tavern-map / town-map) の基準なので動かさない (= 闇市が変わっていないことの確かめは残す)。 */
+const SHELL_REV = '5a588b5';
 const SHELL = {};
-for (const rel of ['tavern.html', 'town.html']) {
+for (const rel of ['tavern.html', 'town.html', 'js/npc-crowd.js']) {
   try { SHELL[rel] = execFileSync('git', ['show', SHELL_REV + ':' + rel], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }); }
   catch (e) { console.error('[driver] git show ' + SHELL_REV + ':' + rel + ' が読めません: ' + String(e.message || e).slice(0, 200)); process.exit(2); }
 }
@@ -799,8 +803,9 @@ async function mainFlow(browser, vpName) {
     /* ★[#99] index.html は (5b) の対象から外した。理由 = #99 で装備の名前を変えた (独自品 19 品を SRD の名前へ・
      *   旧名の移し替え DF_GATED_RENAME)。index の恒等は verify_plaza_curio が 54f6409 との差で見る。 */
     /* ★[#100] js/npc-crowd.js は #100 で地下街の住人の配列 PLAZA (冒頭コメント付きの 1 ブロック) と公開行の
-     *   " PLAZA: PLAZA," を**足した** (依頼書 §5-1)。その 2 つだけを取り除いた残りが基準とバイト一致 =
-     *   TAVERN / TOWN / REUNION / validate は 1 バイトも動いていない、を見る (足した以外の変化は今までどおり赤)。 */
+     *   " PLAZA: PLAZA," を足した。★[2026-12-13 灰鐘] 以降は npc-crowd.js を SHELL_REV と直に比べる (灰鐘の御者ブロックの
+     *   追加を正当な差として拾わないため) ので、この drop100 は残る BASE 群 (tavern-map / town-map) では恒等 = npc-crowd には実質呼ばれない。
+     *   ⚠ npc-crowd を再び BASE 群へ戻すとき (#100 PLAZA だけ除いて c310d8c と比べる) に備えて式は残す。 */
     const drop100 = (rel, s) => rel !== 'js/npc-crowd.js' ? s
       : s.replace(/\n  \/\* ★\[#100\][^\n]*\n(?:   \*[^\n]*\n)*  var PLAZA = \[\n[\s\S]*?\n  \];\n/, '').replace(' PLAZA: PLAZA,', '');
     /* ★[#101] town.html は #101 で「📜 更新情報」の窓を**足した** (依頼書 2026-10-26_town-changelog.md §5):
@@ -822,16 +827,17 @@ async function mainFlow(browser, vpName) {
     };
     const b5 = ['js/tavern-map.js', 'js/town-map.js', 'town.html', 'js/npc-crowd.js'].map((rel) => {
       const now = frozen(rel);
-      if (rel === 'town.html') {
-        /* ★[2026-12-07] town.html は SHELL_REV (現在の正当な姿) と直に比べる (c310d8c 以降の UI 重厚感 Phase1-3 等の
-           正当な書き換えを拾わないため)。SHELL は既に #101/#102 を含むので drop101 / undo102 は当てない。
-           プラザ由来の JS 3 本は従来どおり c310d8c (BASE) と #100 の PLAZA だけ除いて比べる (いまもバイト一致)。 */
+      if (rel === 'town.html' || rel === 'js/npc-crowd.js') {
+        /* ★[2026-12-07] town.html / ★[2026-12-13] js/npc-crowd.js は SHELL_REV (現在の正当な姿) と直に比べる
+           (town.html = c310d8c 以降の UI 重厚感 Phase1-3 等 / npc-crowd.js = 灰鐘の御者ブロックの追加 を、正当な差として拾わないため)。
+           SHELL は既に #100 PLAZA / #101 / #102 / 灰鐘を含むので drop100 / drop101 / undo102 は当てない。
+           残る闇市由来の JS 2 本 (tavern-map / town-map) は従来どおり c310d8c (BASE) とバイト一致 = 闇市側は無傷。 */
         return { rel, same: lf(now) === lf(SHELL[rel]), raw: Buffer.compare(now, SHELL[rel]) === 0, bytes: now.length, base: SHELL_REV };
       }
       const base = BASE[rel];
       return { rel, same: drop100(rel, lf(now)) === lf(base), raw: Buffer.compare(now, base) === 0, bytes: now.length, base: BASE_REV };
     });
-    check('(5b) js/tavern-map.js / js/town-map.js / js/npc-crowd.js は ' + BASE_REV + ' (#100 の PLAZA を除いて)・town.html は ' + SHELL_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
+    check('(5b) js/tavern-map.js / js/town-map.js は ' + BASE_REV + ' (闇市側・バイト一致)・town.html / js/npc-crowd.js は ' + SHELL_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
     const parts5c = [['const PLAZA_ITEMS_TV = {', '\n  };'], ['const PLAZA_ITEMS_COMMON_TV = {', '\n  };'], ['function refreshPlazaStock(', '\n  }\n']].map(([a, z]) => {
       const n = sliceTo(tvNow, a, z), bb = sliceTo(tvBase, a, z);
       return { from: a, len: n && n.length, same: !!n && n.length > 200 && n === bb };
