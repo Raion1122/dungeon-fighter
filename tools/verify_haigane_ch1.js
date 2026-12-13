@@ -9,14 +9,19 @@
  *    openPrep(synthetic) → departToScenario で index.html へ直行する (罠L)。御者 = 廃坑クリアで酒場に出る別配列。
  *    カードの器 = 共有 js/handout-cards.js (window.DFHandout)。既定 HAIGANE_DEFAULT_ON=true (?haigane=0 で無効)。
  *
- * ★ §8 からの読み替え (項目4 の実装に合わせる・依頼書 §12-4(d)):
- *    ・カード13 (牙の洞窟) は **n1 入場** で出す (n0 は燃える納屋なので絵と整合させ移動した)。
- *    ・入口の隠密 A2 は **n0** (A2_EVENTS は RUN.graph.entry 固定)。
+ * ★ [2026-12-13 項目3] 第1話マップが廃坑縮尺の **2 大部屋**へ畳まれた (依頼書 2026-12-13_haigane-ch1-maps §8)。
+ *    既定 (?haiganemap 未指定) = n0「森の道」(a0big 33×22・start) → n1「牙の洞窟」(a1big 39×23・boss)。敵 8 体
+ *    (goblin 6・forestWolf 1・bugbearGrash 1) を 2 区画へ分けて置く。旧 3 ノード (燃える納屋 / ゴブリンの巣 /
+ *    頭目の間・24×16) は **?haiganemap=0** で 1 バイトも変えずに戻る (廃坑 ?minefold=0 と同型の退避口)。
+ *    ・カード13 (牙の洞窟) は **n1 入場** で出す (変更なし・n1 = 洞窟)。
+ *    ・入口の隠密 A2 は **n0** (A2_EVENTS は RUN.graph.entry 固定)。既定では spot を村の門の前 nodeEventSpot(5,1) へ寄せる。
+ *    ・カード24 (トビー救出) = 既定は檻の前の接近イベント registerNodeEvent("haigane_cage"・n1)。?haiganemap=0 は commitExit n1→n2。
+ *    ・カード26 (グラッシュ) = 既定は玉座接近でボス扱いになった瞬間 latchBossApproachIfReached。?haiganemap=0 は toId==="n2" 到着。
  *    ・グラッシュ (bugbearGrash) は HP45 (台本 27 にボス補正)。
  *
  * 節:
  *   §0 装置   … DFHandout / __haiganeTV / 宿の onNpcTap フックが 1 回以上捉えている (空振り永久緑を防ぐ) /
- *               カタログ 27 件は本番の実体から引く (写経でない) / 3 ノードが組み上がり敵 > 0 / pageerror 0 /
+ *               カタログ 27 件は本番の実体から引く (写経でない) / 既定 2 ノードが組み上がり敵 > 0 / pageerror 0 /
  *               全変異のアンカーが本体に 1 箇所ずつ当たる起動時検算 (ANCHOR:*) / 罠E = 自分のアンカーが
  *               他の tools/*.js に出てこない自己検査
  *   §1 カードの器 … show で裏→めくり→表 / 2 回目は裏を飛ばす / reduced-motion は最初から表 /
@@ -27,6 +32,12 @@
  *   §3b 御者  … goblin-mine クリアで御者が出る / 未クリアでは出ない (フラグの反転)
  *   §3c 依頼受け … buildHaiganeCh1Synthetic の id が haigane-ch1 (罠L の配線が届く)
  *   §3d ダンジョン内カード … 戦闘中/autoplay は札帖に記録のみ (出さない) / 1 枚 1 回
+ *   §8 マップ受入 (項目3 で追加) … (A1) n0=a0big(33×22) / n1=a1big(39×23) で largeRoomSize 非 null (引きのズーム) /
+ *                 (A2) MASK を 4 近傍 BFS = 起点→出口・入場→玉座/敵/スネク/檻へ到達・孤立 0 /
+ *                 (A3) 敵 8 体 (goblin 6・forestWolf 1・bugbearGrash 1)・どの敵も起点から 6 タイル以上 /
+ *                 (A4) カード24 = 檻イベント (haigane_cage・n1)・カード26 = 玉座接近ラッチ (latchBossApproachIfReached) /
+ *                 (A5) ?haiganemap=0 で 3 ノード・旧 n0big/n1big/n2big・旧カードの出方へ戻る (両腕の反転) /
+ *                 (A6) 起動時 [graph] lint error 0 (graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch を名指し)
  *   §4 語り・撤退・保存 … 開幕 4 行 / クリア締め固有文 / A2 = stealth DC12 rogue 無罰 / 鳴き声 (cry) 2 体 /
  *                        ?haigane=0 で御者も宿も無い / 勝ちで campaign+cleared / 負けで campaign 書かない /
  *                        帰還が宿へ戻る (dfReturnPage)
@@ -88,8 +99,9 @@ function findBrowser() {
 }
 
 /* ══ 配信バイトの凍結 (本番は 1 バイトも触らない) ══
- *   index.html / tavern.html / js/handout-cards.js の 3 本を凍結して、変異はこの 3 本にだけ乗る。 */
-const FROZEN = ['index.html', 'tavern.html', 'js/handout-cards.js'];
+ *   index.html / tavern.html / js/handout-cards.js / js/df-mapdef.js の 4 本を凍結して、変異はこの 4 本にだけ乗る。
+ *   ★[項目3] js/df-mapdef.js を足したのは負のコントロール noaspect (LINT_PAINTING_ASPECTS の 39:23 を外す) のため。 */
+const FROZEN = ['index.html', 'tavern.html', 'js/handout-cards.js', 'js/df-mapdef.js'];
 const PRISTINE = {};
 for (const rel of FROZEN) {
   const fp = path.join(ROOT, rel);
@@ -147,6 +159,23 @@ const MUTATIONS = {
   rngleak: { files: ['js/handout-cards.js'], expect: ['(6)'], why: 'カードの器で Math.random を 1 つ引く (恒等が割れる)',
     anchor: '    var state = { front: false, sayIdx: 0 };',
     patch:  '    Math.random();   /* ★変異rngleak */\n    var state = { front: false, sayIdx: 0 };' },
+  /* ══ ★[項目3・§8 負のコントロール] 新 2 ノードの受入 (A1〜A6) を証明する 4 本 ══ */
+  // (A6) LINT_PAINTING_ASPECTS から 39:23 を外す → a1big (39×23) が起動時 lint の graph-painting-aspect を鳴らす
+  noaspect: { files: ['js/df-mapdef.js'], expect: ['(A6-lint)'], why: 'LINT_PAINTING_ASPECTS の 39:23 を外す (a1big が graph-painting-aspect を鳴らす)',
+    anchor: '    { w: 39, h: 23, label: "ノード大部屋 39×23 (39:23)" },',
+    patch:  '    /* ★変異noaspect: 39:23 を外した */' },
+  // (A2) a1big の MASK で入場の列 (col0-5) を塞ぐ → 起点が孤立し BFS が玉座/敵へ届かない
+  blockentry: { files: ['index.html'], expect: ['(A2-bfs-n1)'], why: 'a1big の入場の列を塞ぐ (BFS が届かない)',
+    anchor: '               "................##...############..###.",',
+    patch:  '               "######..........##...############..###.",   /* ★変異blockentry */' },
+  // (A4) latchBossApproachIfReached のカード26 呼び口を消す → 玉座接近でカード26 が出ない
+  card26off: { files: ['index.html'], expect: ['(A4-card26)'], why: '玉座接近ラッチのカード26 呼び口を消す',
+    anchor: '      if (scenarioId === "haigane-ch1" && !HAIGANE_MAP_OFF) haiganeShowCard(26);',
+    patch:  '      if (false && scenarioId === "haigane-ch1" && !HAIGANE_MAP_OFF) haiganeShowCard(26);   /* ★変異card26off */' },
+  // (0b/A1) HAIGANE_MAP_OFF を常に真に → 既定の腕でも旧 3 ノードが出る (2 ノード前提が崩れる)
+  mapoff: { files: ['index.html'], expect: ['(0b)', '(A1-paint)'], why: 'HAIGANE_MAP_OFF を常に真に (既定でも旧 3 ノードが出る)',
+    anchor: '      try { return new URLSearchParams(window.location.search).get("haiganemap") === "0"; }',
+    patch:  '      try { return true;   /* ★変異mapoff */ }' },
 };
 
 /* ── 配信バイトを組む (素 or 変異)。CRLF は配信から判定 (anchor/patch は LF で書く) ── */
@@ -263,7 +292,9 @@ async function runPass(puppeteer, browserPath) {
            '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
            '--user-data-dir=' + profile] });
   const page = await browser.newPage();
+  const graphWarns = [];   // ★[A6] 起動時 lint の console.warn("[graph] <code>: …") を拾う
   page.on('pageerror', (e) => { if (pageerr.length < 10) pageerr.push(e.message); });
+  page.on('console', (m) => { try { const t = m.text(); if (/^\[graph\]/.test(t)) graphWarns.push(t); } catch (e) {} });
   await page.setViewport({ width: 420, height: 820 });   // 縦画面 (計画 §2 決定3 = 小画面で本文が読めるか)
   await page.evaluateOnNewDocument(SEED, { cleared: ['goblin-mine'], xp: 3000 });
 
@@ -415,7 +446,8 @@ async function runPass(puppeteer, browserPath) {
     });
     check('(3c) 依頼受けの synthetic が id=haigane-ch1 / target=index.html / __campaign=haigane', c3c.id === 'haigane-ch1' && c3c.target === 'index.html' && c3c.campaign === 'haigane', JSON.stringify(c3c));
 
-    /* ══════════ Phase 2: 第1話ダンジョン (index・synthetic で直行) ══════════ */
+    /* ══════════ Phase 2: 第1話ダンジョン (index・synthetic で直行・既定 = 新 2 ノード) ══════════ */
+    const graphBefore = graphWarns.length;   // ★[A6] 既定の腕の起動時 lint だけを切り出す
     const kick = await page.evaluate(() => {
       try { prepScenario = window.__haiganeTV.buildSynthetic(); regeneratePartyMembers(); departToScenario(); return { ok: true }; }
       catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
@@ -452,7 +484,119 @@ async function runPass(puppeteer, browserPath) {
         tex: g(() => !!SCENARIO_TEX['haigane-ch1'], false),
       };
     });
-    check('(0b) index 着地 / 3 ノード / entry n0 / boss n2=bugbearGrash / 敵スロット > 0', /\/index\.html/.test(String(landed)) && gE.scen === 'haigane-ch1' && gE.nodeCount === 3 && gE.entry === 'n0' && gE.bossNode === 'n2' && gE.bossKind === 'bugbearGrash' && gE.slotTotal > 0, 'landed=' + landed + ' nodes=' + gE.nodeCount + ' entry=' + gE.entry + ' boss=' + gE.bossKind + ' slots=' + gE.slotTotal);
+    check('(0b) index 着地 / 既定 2 ノード / entry n0 / boss n1=bugbearGrash / 敵スロット > 0', /\/index\.html/.test(String(landed)) && gE.scen === 'haigane-ch1' && gE.nodeCount === 2 && gE.entry === 'n0' && gE.bossNode === 'n1' && gE.bossKind === 'bugbearGrash' && gE.slotTotal > 0, 'landed=' + landed + ' nodes=' + gE.nodeCount + ' entry=' + gE.entry + ' boss=' + gE.bossKind + ' slots=' + gE.slotTotal);
+
+    /* ══ ★[項目3・§8 追加 A1〜A4/A6] 廃坑縮尺の 2 大部屋マップの受入 (既定 = 新 2 ノード) ══ */
+    // A1: n0=a0big(33×22) / n1=a1big(39×23)・largeRoomSize() が両方で非 null (引きのズーム)
+    const gA1 = await page.evaluate(() => {
+      const g = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return d; } };
+      const pr = (typeof ROOM_PAINTINGS_DEF !== 'undefined') ? ROOM_PAINTINGS_DEF['haigane-ch1'] : null;
+      const dim = (tb) => (Array.isArray(tb) ? { w: tb[3] - tb[1] + 1, h: tb[2] - tb[0] + 1 } : null);
+      const a0 = pr ? pr.a0big : null, a1 = pr ? pr.a1big : null;
+      const d0 = a0 ? dim(a0.tileBounds) : null, d1 = a1 ? dim(a1.tileBounds) : null;
+      const pk = (id) => { try { return RUN.byId[id].mapDef.rooms[0].painting; } catch (e) { return null; } };
+      const big = (d) => !!d && (d.w > 26 || d.h > 20);                    // ZOOM_LARGE_W=26 / ZOOM_LARGE_H=20
+      return {
+        n0key: (pk('n0') || {}).key, n1key: (pk('n1') || {}).key,
+        d0, d1, big0: big(d0), big1: big(d1),
+        liveLarge: g(() => isLargeRoomNow(), null),                        // 着地は n0 なので n0 の実測
+      };
+    });
+    check('(A1-paint) n0=a0big(33×22) / n1=a1big(39×23)・両方が大部屋ズームの対象 / 着地 n0 で isLargeRoomNow()',
+      gA1.n0key === 'a0big' && gA1.n1key === 'a1big' &&
+      gA1.d0 && gA1.d0.w === 33 && gA1.d0.h === 22 && gA1.d1 && gA1.d1.w === 39 && gA1.d1.h === 23 &&
+      gA1.big0 === true && gA1.big1 === true && gA1.liveLarge === true, JSON.stringify(gA1));
+
+    // A2: MASK を 4 近傍 BFS (ROOM_PAINTINGS_DEF の blocked を直読み・sealRing の外周は除外)
+    const gA2 = await page.evaluate(() => {
+      const pr = (typeof ROOM_PAINTINGS_DEF !== 'undefined') ? ROOM_PAINTINGS_DEF['haigane-ch1'] : null;
+      function bfs(def, startL, targets) {
+        if (!def || !Array.isArray(def.blocked) || !def.blocked.length) return { ok: false, reason: 'no-blocked' };
+        const g = def.blocked, H = g.length, W = g[0].length;
+        const inside = (r, c) => r > 0 && r < H - 1 && c > 0 && c < W - 1;   // 外周 = sealRing が塞ぐ
+        const walk = (r, c) => inside(r, c) && g[r][c] === '.';
+        let total = 0; for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) if (g[r][c] === '.') total++;
+        const seen = new Set(), key = (c, r) => c + ',' + r;
+        const sc = startL[0], sr = startL[1], startWalk = walk(sr, sc);
+        const q = []; if (startWalk) { q.push([sc, sr]); seen.add(key(sc, sr)); }
+        while (q.length) { const cur = q.shift(), c = cur[0], r = cur[1];
+          [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { const nc = c + d[0], nr = r + d[1];
+            if (walk(nr, nc) && !seen.has(key(nc, nr))) { seen.add(key(nc, nr)); q.push([nc, nr]); } }); }
+        const tgt = targets.map(t => ({ at: t, walk: walk(t[1], t[0]), reached: seen.has(key(t[0], t[1])) }));
+        return { ok: true, W, H, total, reached: seen.size, isolated: total - seen.size, startWalk,
+                 targets: tgt, allReached: startWalk && seen.size > 0 && (total - seen.size) === 0 && tgt.every(x => x.reached) };
+      }
+      // 絵ローカル [col,row]。起点/敵/出口は buildHaiganeCh1Run の global を tileBounds で引いた値。
+      // a0big: 起点(1,11) / 出口の口(29,6) / 納屋前ゴブリン(3,5)(4,5)(5,6)。
+      const a0 = bfs(pr && pr.a0big, [1, 11], [[29, 6], [3, 5], [4, 5], [5, 6]]);
+      // a1big: 入場(2,10) / ボス=玉座の前(34,6) / 見張り(5,4)(7,5) / 狼の寝床(28,13) / 玉座前ゴブリン(32,7) /
+      //        スネクの spot(14,9) / 檻の spot(15,2)。
+      const a1 = bfs(pr && pr.a1big, [2, 10], [[34, 6], [5, 4], [7, 5], [28, 13], [32, 7], [14, 9], [15, 2]]);
+      return { a0, a1 };
+    });
+    check('(A2-bfs-n0) a0big: 起点→出口の口+納屋前ゴブリン / 4 近傍 BFS で孤立 0',
+      gA2.a0 && gA2.a0.ok && gA2.a0.allReached, JSON.stringify(gA2.a0));
+    check('(A2-bfs-n1) a1big: 入場→玉座+見張り+狼+玉座前+スネク+檻 / 4 近傍 BFS で孤立 0',
+      gA2.a1 && gA2.a1.ok && gA2.a1.allReached, JSON.stringify(gA2.a1));
+
+    // A3: 敵 8 体 (goblin 6・forestWolf 1・bugbearGrash 1)・どの敵も起点から 6 タイル以上
+    const gA3 = await page.evaluate(() => {
+      const kinds = {}; let minDist = Infinity;
+      for (const id of Object.keys(RUN.byId)) {
+        const node = RUN.byId[id], rooms = (node.mapDef && node.mapDef.rooms) || [];
+        const st = (node.mapDef && node.mapDef.start) || { tx: 36, ty: 13 };
+        for (const r of rooms) {
+          for (const s of (r.enemySlots || [])) { const k = s[2] || '?'; kinds[k] = (kinds[k] || 0) + 1;
+            minDist = Math.min(minDist, Math.hypot(s[0] - st.tx, s[1] - st.ty)); }
+          if (r.bossSlot) { const k = r.bossSlot[2] || r.bossSlot.kind || '?'; kinds[k] = (kinds[k] || 0) + 1;
+            minDist = Math.min(minDist, Math.hypot(r.bossSlot[0] - st.tx, r.bossSlot[1] - st.ty)); }
+        }
+      }
+      return { kinds, minDist: Math.round(minDist * 100) / 100 };
+    });
+    check('(A3-enemy) 敵 8 体 (goblin 6 / forestWolf 1 / bugbearGrash 1)・最短でも起点から 6 タイル以上',
+      gA3.kinds.goblin === 6 && gA3.kinds.forestWolf === 1 && gA3.kinds.bugbearGrash === 1 && gA3.minDist >= 6,
+      JSON.stringify(gA3));
+
+    // A4: カード24 = 檻イベント (haigane_cage・n1) の run が出す / カード26 = 玉座接近ラッチが出す
+    const gA4c24 = await page.evaluate(() => {
+      const H = window.DFHandout; try { localStorage.removeItem('dragonfighters.handout.collected'); } catch (e) {}
+      haiganeShownOnce.clear(); H._resetSeen();
+      const ev = (typeof NODE_EVENTS !== 'undefined') ? NODE_EVENTS.find(e => e.key === 'haigane_cage') : null;
+      let fired = false;
+      if (ev && typeof ev.run === 'function') { try { ev.run(ev); fired = true; } catch (e) {} }
+      const card24 = H.collected().indexOf(24) >= 0 || haiganeShownOnce.has(24);
+      try { H.close(); } catch (e) {}
+      return { hasEv: !!ev, nodeId: ev ? ev.nodeId : null, fired, card24 };
+    });
+    check('(A4-card24) 檻イベント haigane_cage (n1) の run がカード24 を出す (札帖に記録)',
+      gA4c24.hasEv === true && gA4c24.nodeId === 'n1' && gA4c24.card24 === true, JSON.stringify(gA4c24));
+    const gA4c26 = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const H = window.DFHandout; try { localStorage.removeItem('dragonfighters.handout.collected'); } catch (e) {}
+      haiganeShownOnce.clear(); H._resetSeen();
+      const savedNode = currentNodeId, savedLatch = bossApproachLatched, savedN = enemies.length;
+      // 玉座に詰めた瞬間を作る: ボス扱いの敵を主人公の足元へ 1 体・ボスノードへ移す・ラッチ未了・戦闘外
+      enemies.push({ alive: true, def: { isBoss: true, displaySize: 96 }, x: playerX, y: playerY });
+      currentNodeId = RUN.bossNodeId; bossApproachLatched = false; window.__inBossRoom = false;
+      encounterActive = false; encounterRunning = false; window.__autoplay = 0;
+      const large = (function () { try { return isLargeRoomNow(); } catch (e) { return null; } })();
+      const latched = latchBossApproachIfReached();
+      await sleep(40);
+      const card26 = H.collected().indexOf(26) >= 0 || haiganeShownOnce.has(26);
+      while (enemies.length > savedN) enemies.pop();                 // 後始末
+      currentNodeId = savedNode; bossApproachLatched = savedLatch;
+      try { H.close(); } catch (e) {}
+      return { large, latched, card26 };
+    });
+    check('(A4-card26) 玉座接近でボス扱いになった瞬間 (latchBossApproachIfReached) がカード26 を出す',
+      gA4c26.latched === true && gA4c26.card26 === true, JSON.stringify(gA4c26));
+
+    // A6: 既定の腕の起動時 [graph] lint error 0 (名指しの 3 コード)
+    const dGraph = graphWarns.slice(graphBefore);
+    const lintBad = dGraph.filter(w => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w));
+    check('(A6-lint) 既定の腕の起動時 lint error 0 (graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch)',
+      lintBad.length === 0, lintBad.length ? lintBad.join(' | ') : (dGraph.length + ' 件の [graph] ログに名指し 3 コードなし'));
     check('(0b-enemy) forestWolf (AC13 HP11 中型) / bugbearGrash (AC16 HP45 ボス)・両者 bodyRatio 無し', !!gE.wolf && !!gE.grash && gE.wolf.ac === 13 && gE.wolf.hp === 11 && gE.wolf.boss === false && !gE.wolf.ratio && gE.grash.ac === 16 && gE.grash.hp === 45 && gE.grash.boss === true && !gE.grash.ratio && gE.grash.disp < 176, 'wolf=' + JSON.stringify(gE.wolf) + ' grash=' + JSON.stringify(gE.grash));
     check('(4a) 開幕の語り 4 行 / クリア締め固有文あり / タイトル=狼煙の村 / SCENARIO_TEX 解決', gE.narr === 4 && gE.clearNar === true && gE.title === '狼煙の村' && gE.tex === true, 'narr=' + gE.narr + ' clear=' + gE.clearNar + ' title=' + gE.title + ' tex=' + gE.tex);
     check('(4-a2) A2 = stealth / DC12 / rogue / damageOnFumble=false (無罰)', gE.a2 && gE.a2.check === 'stealth' && gE.a2.dc === 12 && gE.a2.classes === 'rogue' && gE.a2.fumble === false, JSON.stringify(gE.a2));
@@ -512,6 +656,63 @@ async function runPass(puppeteer, browserPath) {
 
     await sleep(300);
     check('(Z-index) index でページ例外 0', pageerr.length === 0, pageerr.length ? JSON.stringify(pageerr) : 'none');
+
+    /* ══════════ Phase 2b: ?haiganemap=0 で旧 3 ノードへ戻る (§8 追加 A5・両腕の反転) ══════════
+     *   ⚠ 宿から入ると ?haiganemap=0 は index へ自動で渡らないので、synthetic の target を書き換えて
+     *      index.html?haiganemap=0 を直起動する (依頼書 §7)。departToScenario は target が ? を含むとき & で継ぐ。 */
+    await page.goto('http://localhost:' + PORT + '/' + TAV(), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForFunction("window.__haiganeTV && typeof departToScenario === 'function' && typeof regeneratePartyMembers === 'function'", { timeout: 20000 });
+    await sleep(200);
+    const kick0 = await page.evaluate(() => {
+      try {
+        prepScenario = window.__haiganeTV.buildSynthetic();
+        prepScenario.target = 'index.html?haiganemap=0';
+        regeneratePartyMembers(); departToScenario(); return { ok: true };
+      } catch (e) { return { ok: false, err: String((e && e.message) || e) }; }
+    });
+    check('(A5-depart) ?haiganemap=0 で出発できた', kick0.ok === true, 'err=' + (kick0.err || ''));
+    let landed0 = 'NONE';
+    try { await page.waitForFunction("/haiganemap=0/.test(location.href) && typeof RUN !== 'undefined' && RUN && RUN.graph && typeof ROOM_PAINTINGS_DEF !== 'undefined'", { timeout: 40000 }); landed0 = page.url(); }
+    catch (e) { landed0 = 'TIMEOUT ' + page.url(); }
+    await sleep(400);
+    const g5 = await page.evaluate(() => {
+      const paint = (id) => { try { return RUN.byId[id].mapDef.rooms[0].painting; } catch (e) { return null; } };
+      let nodeCount = -1, entry = null, bossNode = null, bossKind = null;
+      try {
+        nodeCount = Object.keys(RUN.byId).length; entry = RUN.graph.entry; bossNode = RUN.bossNodeId;
+        const bn = RUN.byId[bossNode].mapDef.rooms.find(r => r.bossSlot);
+        bossKind = bn && bn.bossSlot ? (bn.bossSlot[2] || bn.bossSlot.kind) : null;
+      } catch (e) {}
+      const cageEv = (typeof NODE_EVENTS !== 'undefined') ? NODE_EVENTS.find(e => e.key === 'haigane_cage') : null;
+      return { off: (typeof HAIGANE_MAP_OFF !== 'undefined') ? HAIGANE_MAP_OFF : null,
+               nodeCount, entry, bossNode, bossKind,
+               p0: (paint('n0') || {}).key, p1: (paint('n1') || {}).key, p2: (paint('n2') || {}).key,
+               hasCage: !!cageEv };
+    });
+    check('(A5-struct) ?haiganemap=0 で 3 ノード / entry n0 / boss n2=bugbearGrash / HAIGANE_MAP_OFF=true',
+      /\/index\.html/.test(String(landed0)) && g5.off === true && g5.nodeCount === 3 && g5.entry === 'n0' && g5.bossNode === 'n2' && g5.bossKind === 'bugbearGrash',
+      'landed=' + landed0 + ' ' + JSON.stringify(g5));
+    check('(A5-paint) 旧 n0big / n1big / n2big に戻る (a0big/a1big は使われない)',
+      g5.p0 === 'n0big' && g5.p1 === 'n1big' && g5.p2 === 'n2big', JSON.stringify([g5.p0, g5.p1, g5.p2]));
+    // 旧経路では檻イベントを張らない (カード24 は commitExit n1→n2) / ボス接近ラッチでカード26 を出さない (toId==="n2" 側)
+    const g5card = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const H = window.DFHandout; try { localStorage.removeItem('dragonfighters.handout.collected'); } catch (e) {}
+      haiganeShownOnce.clear(); H._resetSeen();
+      const savedNode = currentNodeId, savedLatch = bossApproachLatched, savedN = enemies.length;
+      enemies.push({ alive: true, def: { isBoss: true, displaySize: 96 }, x: playerX, y: playerY });
+      currentNodeId = RUN.bossNodeId; bossApproachLatched = false; window.__inBossRoom = false;
+      encounterActive = false; encounterRunning = false; window.__autoplay = 0;
+      const latched = latchBossApproachIfReached();      // 旧 n2 は 24×16 の小部屋 = isLargeRoomNow() false → ラッチしない
+      await sleep(40);
+      const card26 = H.collected().indexOf(26) >= 0 || haiganeShownOnce.has(26);
+      while (enemies.length > savedN) enemies.pop();
+      currentNodeId = savedNode; bossApproachLatched = savedLatch;
+      try { H.close(); } catch (e) {}
+      return { latched, card26 };
+    });
+    check('(A5-cards) 旧経路は檻イベントを張らず / ボス接近でカード26 を出さない (toId===n2 側へ)',
+      g5.hasCage === false && g5card.card26 === false, 'hasCage=' + g5.hasCage + ' card26=' + g5card.card26 + ' latched=' + g5card.latched);
 
     /* ══════════ Phase 3: 保存 (tavern・consumeResult を勝ち/負けで通す) ══════════ */
     // (4-save) 勝ち: campaign に選択結果 + cleared に haigane-ch1
