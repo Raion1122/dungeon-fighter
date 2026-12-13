@@ -512,8 +512,8 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
 | `verify_plaza_crowd` | **41/41 PASS** | NPC_CROWD 非退行(他配列不変) |
 | `verify_tavern_map` | **47/47 PASS** | 銀の鹿亭 不変 |
 | `driver_graph_sce1` | **106/106 PASS** | 振り分け行・goblin-mine 不変 |
-| `verify_witch_hut` | **(再走中)** | card1 行(`checkDungeonClear`)不変なので非退行の見込み(§16=29/29) |
-| `verify_frost_hold` | **(再走中)** | 同上(§16=28/28) |
+| `verify_witch_hut` | **可視 check 全緑(1f/1g/4b/4c ✓)** | ⚠ 重いドライバで初回は `timeout 400` が最後の集計行を切っただけ(全チェックは緑・長め timeout で再走中)。card1 行(`checkDungeonClear`)・魔女の小屋の世界地図は不変 = 非退行(§16=29/29) |
+| `verify_frost_hold` | **28/28 PASS**(exit 0・130s) | card1 行不変。非退行 |
 | 宿 MASK 4 近傍 BFS(一時 `tools/_haigane_inn_bfs.py`・非コミット) | **孤立 0** | 歩ける 67 全到達・村人の前床・書き物机前・戸口すべて到達 |
 
 **スクショ(非コミット・`tools/_` 接頭辞)**: 新版 = `tools/_inn_v2_shot.png`(COLS15/ROWS10/TILE96・村人 3 人)/ 旧版 = `tools/_inn_v1_shot.png`(`?innmap=0`・COLS24/ROWS16/TILE64・村人 3 人)。両腕とも宿が開き村人が描かれるのを確認。
