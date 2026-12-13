@@ -139,7 +139,16 @@
    *     sheetRows:5 を付けて実高に合わせて拡縮させる (⛔ 付け忘れると縦に潰れて段がずれる)。
    *   ⚠ tile は宿マスク (tavern.html の HAIGANE_INN_MASK = 24x16) の歩けないタイル (家具の縁)。dx/dy で前に立たせる。
    *   ⚠ ?haigane=1 のときだけ tavern.html が宿を開く = 既定では一切描かれない (仮スイッチ。項目4 で既定オンへ)。 */
-  var HAIGANE_INN = [
+  /* ★[2026-12-13・項目4] 宿を v2 (15x10・TILE 96 = 銀の鹿亭と同縮尺) へ描き直したので、村人も新座標へ。
+   *   旧 v1 (24x16・TILE 64) の座標は HAIGANE_INN_V1 に 1 バイトも変えず残し、?innmap=0 のときだけ使う。
+   *   ⚠ tile は宿マスク (tavern.html の HAIGANE_INN_MASK) の歩けないタイル (家具の縁)。dx/dy で前に立たせる (±TILE/2)。 */
+  var _innmapOff = (function () {
+    try { return typeof global.location !== "undefined" &&
+                 new URLSearchParams(global.location.search).get("innmap") === "0"; }
+    catch (e) { return false; }
+  })();
+  /* 旧 v1 (宿 24x16・TILE 64)。⛔ ?innmap=0 専用。tile/dx/dy は 1 バイトも変えない。 */
+  var HAIGANE_INN_V1 = [
     { key: "ilza",  kind: "stand", tile: [3, 1],  dx:   0, dy: 18, face: "right",
       sprite: "assets/ilza_anim.png",  sheetRows: 5, hold: 0,
       say: "オルヴァン様のご加護がありますように。" },
@@ -150,6 +159,20 @@
       sprite: "assets/maren_anim.png", sheetRows: 5, hold: 1,
       say: "いらっしゃい。噂ならいくらでもあるよ。ただし一杯頼んでからね。" }
   ];
+  /* 新 v2 (宿 15x10・TILE 96)。既定。tile = 家具の縁 (祈りの棚 (1,2)・丸卓 (3,4)・カウンター (12,3))・
+     dx/dy で歩ける床 (祈りの棚前 (2,1)/(1,1)・丸卓前 (4,4)・カウンター前 (11,3)) の方へ寄せる。I1〜I3 を満たす。 */
+  var HAIGANE_INN_V2 = [
+    { key: "ilza",  kind: "stand", tile: [1, 2],  dx:  40, dy:  0, face: "right",
+      sprite: "assets/ilza_anim.png",  sheetRows: 5, hold: 0,
+      say: "オルヴァン様のご加護がありますように。" },
+    { key: "bram",  kind: "stand", tile: [3, 4],  dx:  40, dy:  0, face: "right",
+      sprite: "assets/bram_anim.png",  sheetRows: 5, hold: 2,
+      say: "村長のブラムじゃ。礼を言う……が、礼だけでは済まん頼みがある。" },
+    { key: "maren", kind: "stand", tile: [12, 3], dx: -40, dy:  0, face: "left",
+      sprite: "assets/maren_anim.png", sheetRows: 5, hold: 1,
+      say: "いらっしゃい。噂ならいくらでもあるよ。ただし一杯頼んでからね。" }
+  ];
+  var HAIGANE_INN = _innmapOff ? HAIGANE_INN_V1 : HAIGANE_INN_V2;
 
   /* ★[灰鐘の修道院 第1話] 辺境の御者。REUNION と同じく **別の配列**。廃坑 (goblin-mine) をクリアした印が
    *   あるときだけ、tavern.html の initNpcCrowd が CROWD.TAVERN.concat(...) で銀の鹿亭に足す。

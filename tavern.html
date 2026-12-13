@@ -12977,8 +12977,14 @@
      ⛔ 闇市とは overlay も map も共有しない (別物)。⛔ 闇市の呼び口には onNpcTap を渡さない (= 闇市は不変)。
      ⚠ 判断1: synthetic に __generated を付けない = index 側は SCENARIOS["haigane-ch1"]+buildScenarioRun で組む (項目4)。
        departToScenario は currentScenario に id を焼くだけ (viaWorld は SITES 不在で false = そのまま index.html へ直行)。 */
-  /* 宿の通行マスク (24x16・TILE 64)。§12-1(c) の草案を文字列へ。`#` 歩けない / `.` 歩ける。row 7 は端まで開く。 */
-  var HAIGANE_INN_MASK = [
+  /* ★[2026-12-13・項目4] 宿の通行マスクを **銀の鹿亭と同縮尺** (15x10・TILE 96) へ。旧 v1 (24x16・TILE 64) は
+     HAIGANE_INN_MASK_V1 に 1 バイトも変えず残し、?innmap=0 のときだけ使う。`#` 歩けない / `.` 歩ける。 */
+  var HAIGANE_INN_MAP_OFF = (function () {
+    try { return new URLSearchParams(window.location.search).get("innmap") === "0"; }
+    catch (e) { return false; }
+  })();
+  /* 旧 v1 (24x16・TILE 64)。⛔ ?innmap=0 専用。1 バイトも変えない。 */
+  var HAIGANE_INN_MASK_V1 = [
     "########################",   /* row 0  外壁 */
     "####.....#####....######",   /* row 1  左上の卓 / 暖炉 / 階段・樽棚 */
     "#.................######",   /* row 2  獣皮の敷物 (平置き=歩ける) / 樽棚 */
@@ -12996,8 +13002,24 @@
     "#......................#",   /* row 14 */
     "########################"    /* row 15 外壁 */
   ];
+  /* 新 v2 (15x10・TILE 96)。既定。notes/haigane-inn/inn-v2.walk.txt から焼いた MASK。E=(7,8) 南の戸口・
+     暖炉前 (7,2)・カウンター前 (11,3)・丸卓前 (4,4)・祈りの棚前 (2,1)・書き物机前 (3,7)。孤立床 (1,3) は塞ぐ。 */
+  var HAIGANE_INN_MASK_V2 = [
+    "###############",   /* row 0  外壁 */
+    "#...###########",   /* row 1  北西=祈りの棚 / 北中央〜北東=暖炉・樽・階段 */
+    "##..........###",   /* row 2  暖炉前 (7,2)・獣皮の敷物 (平置き=歩ける) */
+    "###.........###",   /* row 3  カウンター前 (11,3) / (1,3) 孤立床は塞ぐ */
+    "####........###",   /* row 4  丸卓前 (4,4) */
+    "#.##..........#",   /* row 5 */
+    "#.........###.#",   /* row 6  南東=長卓 */
+    "###.......###.#",   /* row 7  書き物机前 (3,7) / 長卓 */
+    "##..##...##...#",   /* row 8  ★南中央の戸口 E=(7,8) / 小卓 (4,8)(5,8) */
+    "###############"    /* row 9  外壁 */
+  ];
+  var HAIGANE_INN_MASK = HAIGANE_INN_MAP_OFF ? HAIGANE_INN_MASK_V1 : HAIGANE_INN_MASK_V2;
   var HAIGANE_INN_MAP = (function () {
-    var COLS = 24, ROWS = 16, TILE = 64, M = HAIGANE_INN_MASK;
+    var V2 = !HAIGANE_INN_MAP_OFF;
+    var COLS = V2 ? 15 : 24, ROWS = V2 ? 10 : 16, TILE = V2 ? 96 : 64, M = HAIGANE_INN_MASK;
     function inBounds(c, r) { return c >= 0 && c < COLS && r >= 0 && r < ROWS; }
     function isWalkable(c, r) { return inBounds(c, r) && M[r].charAt(c) === "."; }
     /* 4 近傍 A* (js/tavern-map.js と同じ形・始点を含まない列を返す・到達不能は null)。 */
@@ -13030,7 +13052,9 @@
     }
     return { COLS: COLS, ROWS: ROWS, TILE: TILE, inBounds: inBounds, isWalkable: isWalkable, findPath: findPath };
   })();
-  var HAIGANE_INN_SPAWN = { c: 11, r: 13 };
+  var HAIGANE_INN_SPAWN_V1 = { c: 11, r: 13 };          /* ?innmap=0 専用 (旧 24x16)。1 バイトも変えない */
+  var HAIGANE_INN_SPAWN_V2 = { c: 7, r: 8 };            /* 新 15x10・南中央の戸口の内側 (E) */
+  var HAIGANE_INN_SPAWN = HAIGANE_INN_MAP_OFF ? HAIGANE_INN_SPAWN_V1 : HAIGANE_INN_SPAWN_V2;
   var haiganeInnWalk = null, haiganeInnWired = false;
   function cardOfVillager(key) { return ({ maren: 23, bram: 22, ilza: 17 })[key] || null; }
   function haiganeInnHeroSheet() {
@@ -13065,16 +13089,18 @@
     var vp = document.getElementById("haiganeInnViewport");
     var w = window.MAP_WALK.create({
       map: HAIGANE_INN_MAP, viewport: vp,
-      image: "assets/room_haigane-inn_map.jpg",
+      image: HAIGANE_INN_MAP_OFF ? "assets/room_haigane-inn-v1_map.jpg" : "assets/room_haigane-inn_map.jpg",
       heroSheet: haiganeInnHeroSheet(),
       spawn: HAIGANE_INN_SPAWN,
       signPrefix: "haiganeInnSign_",
       crowd: (window.NPC_CROWD && NPC_CROWD.HAIGANE_INN) || null,
       onNpcTap: haiganeInnOnNpcTap
     });
-    /* 書き物机の前の札で札帖を開く (歩いて着いてから = 闇市の露店と同じ作法)。 */
-    w.addSign({ key: "handoutBook", name: "📖 札帖", desc: "集めたカードを見返す", tile: [2, 10],
-      onClick: function () { w.walkTo(4, 11, function () { try { if (window.DFHandout) DFHandout.openBook(); } catch (e) {} }, "handoutBook"); } });
+    /* 書き物机の前の札で札帖を開く (歩いて着いてから = 闇市の露店と同じ作法)。v2 は机の縁 (2,7)→前 (3,7)。 */
+    var bookTile = HAIGANE_INN_MAP_OFF ? [2, 10] : [2, 7];
+    var bookWalk = HAIGANE_INN_MAP_OFF ? [4, 11] : [3, 7];
+    w.addSign({ key: "handoutBook", name: "📖 札帖", desc: "集めたカードを見返す", tile: bookTile,
+      onClick: function () { w.walkTo(bookWalk[0], bookWalk[1], function () { try { if (window.DFHandout) DFHandout.openBook(); } catch (e) {} }, "handoutBook"); } });
     return w;
   }
   function openHaiganeInn() {
