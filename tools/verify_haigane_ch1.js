@@ -398,7 +398,7 @@ async function runPass(puppeteer, browserPath) {
       window.MAP_WALK.create = function (opts) {
         try {
           var vid = (opts && opts.viewport && opts.viewport.id) || null;
-          window.__mwCreateSpy.push({ id: vid, hasTap: typeof (opts && opts.onNpcTap) === 'function' });
+          window.__mwCreateSpy.push({ id: vid, hasTap: typeof (opts && opts.onNpcTap) === 'function', spriteScale: (opts && opts.spriteScale) });
         } catch (e) {}
         return orig.apply(this, arguments);
       };
@@ -406,6 +406,10 @@ async function runPass(puppeteer, browserPath) {
       let innOpened = false;
       try { innOpened = !!window.__haiganeTV.openInn(); } catch (e) {}
       await sleep(250);
+      // ★[2026-12-14・項目5] 既定 v2 の宿は人を 2 倍で描く。インライン style.width (= SP = SPRITE×倍率) を読む。
+      let heroW = null, npcW = null;
+      try { const h = document.querySelector('#haiganeInnViewport .mwHero'); heroW = h ? parseFloat(h.style.width) : null; } catch (e) {}
+      try { const nn = document.querySelector('#haiganeInnViewport .mwNpc'); npcW = nn ? parseFloat(nn.style.width) : null; } catch (e) {}
       // 村人マレンを実クリック (map-walk の .mwNpc 経由で onNpcTap → カード)
       const tap0 = window.__haiganeTV.tapCount();
       const maren = document.querySelector('.mwNpc[data-mw-npc="maren"]');
@@ -440,7 +444,7 @@ async function runPass(puppeteer, browserPath) {
         innBfs = { total: cells.length, reached: seen.size, isolated: cells.length - seen.size };
       } catch (e) { innBfs = { total: -1, isolated: -1 }; }
       return { innOpened, plazaOpened, innEntry, plazaEntry, marenFound: !!maren, cardAfterTap: !!cardBd, tap0, tap1,
-               mapDims, innVal, innBfs,
+               mapDims, innVal, innBfs, heroW, npcW,
                npcKeys: Array.from(document.querySelectorAll('#haiganeInnViewport .mwNpc')).map(e => e.getAttribute('data-mw-npc')) };
     });
     check('(3-innhook) 宿の map-walk に onNpcTap フックが在る', !!c3.innEntry && c3.innEntry.hasTap === true, 'innEntry=' + JSON.stringify(c3.innEntry));
@@ -450,6 +454,8 @@ async function runPass(puppeteer, browserPath) {
     check('(3-innmap) 宿 map-walk が v2 縮尺 (COLS 15 / ROWS 10 / TILE 96 = 1 マス=人 1 人)', !!c3.mapDims && c3.mapDims.COLS === 15 && c3.mapDims.ROWS === 10 && c3.mapDims.TILE === 96, JSON.stringify(c3.mapDims));
     check('(3-innbfs) 宿 MASK v2 を 4 近傍 BFS = 歩ける床が全連結 (孤立 0)', !!c3.innBfs && c3.innBfs.total > 0 && c3.innBfs.isolated === 0, JSON.stringify(c3.innBfs));
     check('(3-innnpc) 村人 3 人がすべて歩ける床に隣接 (NPC_CROWD.validate I1/I2/I3 合格)', !!c3.innVal && c3.innVal.ok === true && c3.npcKeys.length === 3, 'ok=' + (c3.innVal && c3.innVal.ok) + ' problems=' + JSON.stringify(c3.innVal && c3.innVal.problems) + ' keys=' + JSON.stringify(c3.npcKeys));
+    // ★[2026-12-14・項目5] 既定 v2 では宿の人を 2 倍 (spriteScale=2 → 主人公/村人の描画幅 192px = 96×2)。?innbig=0 の腕は (5b) で測る。
+    check('(3-innbig) 宿の人が既定で 2 倍 (spriteScale=2 → 主人公/村人の描画が 192px)', !!c3.innEntry && c3.innEntry.spriteScale === 2 && c3.heroW === 192 && c3.npcW === 192, 'scale=' + (c3.innEntry && c3.innEntry.spriteScale) + ' heroW=' + c3.heroW + ' npcW=' + c3.npcW);
 
     // §3b 御者: goblin-mine クリアで出る / 未クリアで出ない (フラグの反転)
     const c3b = await page.evaluate(() => {
@@ -793,6 +799,24 @@ async function runPass(puppeteer, browserPath) {
       return { enabled, shown, bd, got, collected: H.collected().length };
     });
     check('(1-handout) ?handout=0 で器は無効・カードが出ない・札帖は空のまま開く', c5.enabled === false && c5.shown === false && c5.bd === false && c5.got === 0 && c5.collected === 0, JSON.stringify(c5));
+
+    /* ══════════ Phase 5b: ?innbig=0 で宿は v2 のまま人は 1 倍 (96px) へ戻る (撤退スイッチ・項目5) ══════════
+     *   ⚠ Phase 4 の ?haigane=0 が sessionStorage に "無効" を焼くので、ここは ?haigane=1 で長編を開き直す。 */
+    await page.goto('http://localhost:' + PORT + '/' + TAV('&haigane=1&innbig=0'), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForFunction("window.__haiganeTV && window.MAP_WALK && window.NPC_CROWD", { timeout: 20000 });
+    const c5b = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      let opened = false; try { opened = !!window.__haiganeTV.openInn(); } catch (e) {}
+      await sleep(250);
+      let heroW = null, npcW = null, dims = null;
+      try { const h = document.querySelector('#haiganeInnViewport .mwHero'); heroW = h ? parseFloat(h.style.width) : null; } catch (e) {}
+      try { const nn = document.querySelector('#haiganeInnViewport .mwNpc'); npcW = nn ? parseFloat(nn.style.width) : null; } catch (e) {}
+      try { const m = window.__haiganeTV.map; dims = { COLS: m.COLS, ROWS: m.ROWS, TILE: m.TILE }; } catch (e) {}
+      try { window.__haiganeTV.closeInn(); } catch (e) {}
+      return { opened, heroW, npcW, dims };
+    });
+    check('(5b-innbig0) ?innbig=0 で宿は v2 (15×10・TILE96) のまま人は 1 倍 (96px) へ戻る',
+      c5b.opened === true && c5b.heroW === 96 && c5b.npcW === 96 && !!c5b.dims && c5b.dims.COLS === 15 && c5b.dims.ROWS === 10 && c5b.dims.TILE === 96, JSON.stringify(c5b));
 
   } catch (e) {
     check('(FATAL) 例外なく通し', false, String((e && e.message) || e));
