@@ -422,12 +422,34 @@ async function runPass(puppeteer, browserPath) {
       window.MAP_WALK.create = orig;
       const innEntry = (window.__mwCreateSpy || []).find(e => e.id === 'haiganeInnViewport') || null;
       const plazaEntry = (window.__mwCreateSpy || []).find(e => e.id === 'plazaViewport') || null;
+      // ★[2026-12-13・項目4] 宿 v2 (15x10・TILE96) の受入: 寸法 / MASK の 4 近傍 BFS 孤立 0 / 村人が歩ける床に隣接
+      const innMap = window.__haiganeTV ? window.__haiganeTV.map : null;
+      const mapDims = innMap ? { COLS: innMap.COLS, ROWS: innMap.ROWS, TILE: innMap.TILE } : null;
+      let innVal = null;
+      try { innVal = window.NPC_CROWD.validate(window.NPC_CROWD.HAIGANE_INN, innMap, []); }
+      catch (e) { innVal = { ok: false, problems: [{ why: 'ex', detail: String(e) }] }; }
+      let innBfs = null;
+      try {
+        const M = innMap, W = M.COLS, H = M.ROWS, cells = [];
+        for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (M.isWalkable(c, r)) cells.push([c, r]);
+        const seen = new Set(), st = [cells[0]]; seen.add(cells[0][0] + ',' + cells[0][1]);
+        while (st.length) { const [c, r] = st.pop();
+          for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nc = c + dc, nr = r + dr;
+            if (M.isWalkable(nc, nr) && !seen.has(nc + ',' + nr)) { seen.add(nc + ',' + nr); st.push([nc, nr]); } } }
+        innBfs = { total: cells.length, reached: seen.size, isolated: cells.length - seen.size };
+      } catch (e) { innBfs = { total: -1, isolated: -1 }; }
       return { innOpened, plazaOpened, innEntry, plazaEntry, marenFound: !!maren, cardAfterTap: !!cardBd, tap0, tap1,
+               mapDims, innVal, innBfs,
                npcKeys: Array.from(document.querySelectorAll('#haiganeInnViewport .mwNpc')).map(e => e.getAttribute('data-mw-npc')) };
     });
     check('(3-innhook) 宿の map-walk に onNpcTap フックが在る', !!c3.innEntry && c3.innEntry.hasTap === true, 'innEntry=' + JSON.stringify(c3.innEntry));
     check('(3-plazahook) 闇市の呼び口には onNpcTap を渡していない (罠H 非退行)', !!c3.plazaEntry && c3.plazaEntry.hasTap === false, 'plazaEntry=' + JSON.stringify(c3.plazaEntry) + ' opened=' + c3.plazaOpened);
     check('(3-tap) 宿で村人 (マレン) をタップするとカードが出る + 検証シームが捉える', c3.cardAfterTap === true && c3.tap1 > c3.tap0, 'card=' + c3.cardAfterTap + ' tap=' + c3.tap0 + '→' + c3.tap1 + ' keys=' + JSON.stringify(c3.npcKeys));
+    // ★[2026-12-13・項目4] 宿 v2 = 銀の鹿亭と同縮尺 (15x10・TILE96)。既定の腕で測る (?innmap=0 は旧のまま)。
+    check('(3-innmap) 宿 map-walk が v2 縮尺 (COLS 15 / ROWS 10 / TILE 96 = 1 マス=人 1 人)', !!c3.mapDims && c3.mapDims.COLS === 15 && c3.mapDims.ROWS === 10 && c3.mapDims.TILE === 96, JSON.stringify(c3.mapDims));
+    check('(3-innbfs) 宿 MASK v2 を 4 近傍 BFS = 歩ける床が全連結 (孤立 0)', !!c3.innBfs && c3.innBfs.total > 0 && c3.innBfs.isolated === 0, JSON.stringify(c3.innBfs));
+    check('(3-innnpc) 村人 3 人がすべて歩ける床に隣接 (NPC_CROWD.validate I1/I2/I3 合格)', !!c3.innVal && c3.innVal.ok === true && c3.npcKeys.length === 3, 'ok=' + (c3.innVal && c3.innVal.ok) + ' problems=' + JSON.stringify(c3.innVal && c3.innVal.problems) + ' keys=' + JSON.stringify(c3.npcKeys));
 
     // §3b 御者: goblin-mine クリアで出る / 未クリアで出ない (フラグの反転)
     const c3b = await page.evaluate(() => {
