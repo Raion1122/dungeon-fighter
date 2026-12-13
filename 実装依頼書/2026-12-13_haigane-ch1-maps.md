@@ -562,3 +562,31 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
 - `verify_haigane_ch1.js`(素・宿の check に倍率 2/1 の確認を追加)+ `--negative` / `verify_plaza_crowd`(闇市不変 = row0 言い直し後も緑)/ `verify_tavern_map`(銀の鹿亭不変)/ `driver_graph_sce1`。
 - 宿を開いた画面のスクショ(既定 2 倍・`?innbig=0` 1 倍)を `tools/_` 接頭辞で 2 枚(非コミット)。
 - **実機確認が残る**: PC で宿を開いて人がぼやけない/家具と釣り合う背丈か、スマホの縮尺でも自然か。ヘッドレスでは寸法・倍率・switch までしか測れない。
+
+### 18-完了(✅ 完了 `b5bb3b2`(map-walk)/ `296a90f`(tavern)/ 2026-12-14・この実行)
+
+**まとめ**: 眠れる猪亭(既定 v2)の人の絵を **2 倍**で描くようにした。倍率は map-walk の共有部品に `opts.spriteScale`(既定 1)を足して渡すだけ = **闇市ポドルプラザ・他の map-walk 利用は 1 バイトも変わらない**(既定 1 のとき `SP===SPRITE===96` で生成 style が完全一致)。撤退 `?innbig=0`(v2 のまま 1 倍)/ `?innmap=0`(旧 v1・1 倍)。
+
+**map-walk.js(`b5bb3b2`)**: create に `var spriteScale = (opts.spriteScale > 0) ? opts.spriteScale : 1; var SP = SPRITE * spriteScale;` を足し、主人公 `elHero`(幅/高さ/`backgroundSize`)・`placeHero`(足元 `SP/2`・`SP*FOOT`・`backgroundPosition`)・吹き出し `sayFollow`(`SP*FOOT`)・住人 `folkDraw`(足元/`backgroundPosition`)・住人 `el`(幅/高さ/`backgroundSize`)の **SPRITE を使う描画 10 か所を SP へ**。`geom()` の `sprite: SPRITE`・module 公開・定数定義は据置。`verify_plaza_crowd` の `row0` 変異アンカーを新 folkDraw 行(`-SP`)へ言い直し(`frozen` が作業ツリーを読むため必須)。
+
+**tavern.html(`296a90f`)**: `HAIGANE_INN_BIG_OFF`(`?innbig=0`)+ `HAIGANE_INN_SPRITE_SCALE`(`(!HAIGANE_INN_MAP_OFF && !HAIGANE_INN_BIG_OFF) ? 2 : 1`)を `HAIGANE_INN_SPAWN` の隣に宣言。`buildHaiganeInnWalk` の create に `spriteScale: HAIGANE_INN_SPRITE_SCALE,` を**新しい 1 行**として追加(`crowd:`/`onNpcTap:` は逐語のまま)。changelog 1 行(「眠れる猪亭の人を大きく描くように」)。
+
+**検証(前景・1 本ずつ)**:
+
+| ドライバ | 結果 | 備考 |
+|---|---|---|
+| `verify_haigane_ch1`(素) | **61/61 PASS** | 既存 59 + 新 2 = `(3-innbig)` 既定で spriteScale=2・主人公/村人の描画幅 192px / `(5b-innbig0)` `?innbig=0` で宿は v2(15×10・TILE96)のまま人は 96px へ |
+| `verify_haigane_ch1 --negative --subset innhookmiss,mapoff,noaspect` | **3/3 OK**(exit 0) | 全変異が予告どおり赤。`innhookmiss`(宿 create 周辺)の anchor が `spriteScale:` 挿入後も 1 件で有効・罠E/ANCHOR clean。⚠ 全 18 変異の `--negative` は 1 本 10 分・Bash 600 秒上限のため §16 と同じく subset へ(新変異は足していないので母集団は不変) |
+| `verify_plaza_crowd` | **41/41 PASS**(82s) | 闇市不変(SP=96 で byte 一致)+ `row0` 言い直しの起動時アンカー検算も緑 |
+| `verify_tavern_map` | **47/47 PASS** | 銀の鹿亭(`js/tavern-map.js`)不変 |
+| `driver_graph_sce1` | **106/106 PASS** | 振り分け行・goblin-mine 不変 |
+
+**スクショ(非コミット・`tools/_` 接頭辞)**: 既定 2 倍 = `tools/_inn_big2.png`(heroW=192・npcW=192・村人 3 人)/ `?innbig=0` 1 倍 = `tools/_inn_big1.png`(heroW=96・npcW=96・村人 3 人)。目視 = 既定は主人公・村人が家具(1 マス)と釣り合う背丈・1 倍は従来どおり小さい。分身/背景残りは無し(pageerror 0)。
+
+**判断**:
+- ① 影(`.mwHeroShadow` 44/16px・`.mwNpcShadow` 40/14px)は **SPRITE を使っていない固定値**なので触らなかった(依頼の「SPRITE を使う所を倍率に合わせる」の範囲・最小変更)。足元の位置(= タイル中心)は倍率に関係なく不変なので影は足元に正しく付く。2 倍の人の下で影がやや小さく見えるのは許容範囲(気になれば別途スケール可)。
+- ② 村人の `dx/dy`(`js/npc-crowd.js` `HAIGANE_INN_V2`)は**変えていない**。倍率を上げても足元(床の接地点 = tile+dx/dy)は不変なので村人は同じ床の上に立ち、`validate` の I1/I2/I3 も倍率非依存で合格のまま(`(3-innnpc)` 緑)。大きくなった絵は上方向(頭上)へ伸びるだけで、家具に食い込む/宙に浮く挙動は出ない見込み。実機で家具との重なりが気になれば dx/dy を見直す(別途報告)。
+- ③ `geom()` の `sprite: SPRITE` は据置(闇市の byte 一致を保つため)。倍率の検証は実 DOM の `style.width`(= SP)と create spy の `opts.spriteScale` で測った。
+- ④ `?innmap=0`(旧 v1)では `spriteScale: 1` を渡す = 描画は従来どおり(1 バイト不変)。
+
+**実機確認が残る(§10)**: PC/スマホで宿を開き、(a)2 倍の人がぼやけない(96px シートを 192px へ拡大しても許容できる鮮明さか)、(b)家具と釣り合う背丈に見えるか、(c)村人が家具に重なって不自然でないか。ヘッドレスでは寸法・倍率・到達・switch までしか測れない。
