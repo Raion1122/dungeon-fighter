@@ -16,6 +16,7 @@
 | 1 絵の取り込み **✅ 完了 `f905957`**(実測は §14) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / `LINT_PAINTING_ASPECTS` に 39:23 / MASK 2 枚(§4) | 焼き上がり 2 枚・3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0 |
 | 2 2 ノードの本体 **✅ 完了 `a9ed522`**(実測は §15) | `HAIGANE_MAP_OFF`(`?haiganemap=0`)+ `buildHaiganeCh1Run` の新しい 2 ノード / 旧 3 ノードは無改修で残す / 敵・入口・出口・イベント・カードの付け替え(§5・§6) | 1 周クリア(Lv3・4 人)→ 宿へ帰還。`?haiganemap=0` で今の 3 ノードが出る |
 | 3 受入 + 強さ + 言い直し **✅ 完了 `e46efb6`/`9d58297`**(実測は §16) | `verify_haigane_ch1.js` の 3 ノード前提を言い直し + 新しい check(§8)/ `probe_haigane_balance.js` N=10 / 名指しの既存ドライバ(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑・強さの実測を §12 へ |
+| 4 宿の地図の差し替え(実測は §17) | `make_grid_map` GRIDS "haigane-inn" を v2(15×10・96px)へ焼き直し(旧 v1 の焼き絵は別名で残す)/ `tavern.html` の `HAIGANE_INN_MASK`/`HAIGANE_INN_MAP`/`HAIGANE_INN_SPAWN`・背景画像を v2 へ・`?innmap=0` で旧 24×16/64px/v1 へ / `js/npc-crowd.js` の `HAIGANE_INN` を新座標へ | 宿が銀の鹿亭と同じ縮尺(1 マス=人 1 人)・MASK 15×10 が 4 近傍 BFS で孤立 0・`?innmap=0` で旧に戻る・検証緑 |
 
 - ★ 1 項目 = 裏実行 60 分。index.html を触る STEP ごとに changelog 1 行(§11)。
 - ★ 走行中は自分で `verify_* / driver_* / probe_*` を並行で流さない(port がぶつかる)。
@@ -433,3 +434,49 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
 
 - **判断**: ① `driver_mapeditor_painting` は申し送りの「+2」ではなく実態(18 テーマ)へ全同期した(でないと全緑にできない)。1d2 の不変条件「label 種類数 = size 種類数」は label が key を含むようになり成立不能なので「各エントリが自分の size を label に含む」へ置換(検出力は向上・dropentry で確認)。② 強さの N は 60 分枠と Bash 600 秒上限に合わせ N=4 へ縮小(assert しない計測なので可)。③ `verify_swamp_novice (4b)` は緑なので触らない(§15 の見立てどおり)。
 - **実機確認が残る(§10)**: PC/スマホで第1話を通しで遊び、(a)道中=村→森→洞窟の口・洞窟=区画を回って玉座へ、の流れが廃坑と同じ縮尺に見えるか、(b)引きのズームで敵と味方が小さすぎないか(廃坑と同程度か)、(c)門と丸太橋で隊列が詰まりすぎないか。ヘッドレスでは構造・到達・カード・強さ(時間/HP/クリア率)までしか測れない。
+
+---
+
+## 項目4 宿の地図の差し替え(眠れる猪亭 = 灰鐘の宿・tavern.html の map-walk)
+
+- **起草**: 2026-12-13(この実行)。依頼者の決定(2026-12-13)= 宿の店内マップを **v2(銀の鹿亭と同じ縮尺)** に差し替える。
+- **前提**: 第1話の宿「眠れる猪亭」は `tavern.html` の map-walk overlay(`#haiganeInnViewport`)。現状は **24×16・TILE 64・v1 の焼き絵**(`assets/room_haigane-inn_map.jpg`)。これを **15×10・TILE 96**(銀の鹿亭 `js/tavern-map.js TAVERN_MAP` と同縮尺 = map-walk の人の絵は 96px なので 1 マス=人 1 人)へ。戦闘マップ(項目1〜3)とは別物。
+
+### 17-1. 目的
+
+1. 宿の店内を銀の鹿亭と同じ縮尺(15×10・96px)で描き直し、人と家具が小さすぎないようにする。
+2. 旧 24×16/64px/v1 はスイッチ **`?innmap=0`** で 1 バイトも変えずに戻せるように残す。
+
+### 17-2. 絵(codex1 は読むだけ)
+
+- `C:\Users\PC_User\Desktop\codex1\assets\maps\haigane-inn-v2.png` / `haigane-inn-v2-nogrid.png`(1440×960・15×10・96px 格子・原点 0)。
+- リポジトリの `assets/maps/` へ写す(provenance・他シナリオの source png と同じ扱い)。焼き = `make_grid_map.py` の GRIDS "haigane-inn" を v2 へ(src v2・period 96・cells 15×10・tile 96・desc はそのまま)→ `assets/room_haigane-inn_map.jpg` を上書き。旧 v1 の焼き絵は `assets/room_haigane-inn-v1_map.jpg` に退避(`?innmap=0` 用)。
+
+### 17-3. MASK(15×10・`#` 歩けない・`.` 歩ける)
+
+- 歩行表 = `notes/haigane-inn/inn-v2.walk.txt`(計画窓が絵を見て map-walk-check で 1 マス幅合格)。E=(7,8) が南の戸口・O/X は暖炉前 (7,2)・カウンター (11,3)・丸卓 (4,4)・祈りの棚 (2,1)・書き物机 (3,7) の前。
+- 孤立した床((1,3) は 4 近傍で完全に孤立)は塞ぐ。O/X/E はすべて `.`(歩ける)。
+
+### 17-4. 変える所
+
+| ファイル | 変更 |
+|---|---|
+| `tools/make_grid_map.py` | GRIDS "haigane-inn" を v2(src `..\assets\maps\haigane-inn-v2.png`・period 96・cells 15×10・tile 96・desc 据置)。block コメントを v2 へ |
+| `assets/` | `room_haigane-inn_map.jpg`(v2 で上書き)+ `room_haigane-inn-v1_map.jpg`(旧 v1 を退避) |
+| `assets/maps/` | `haigane-inn-v2.png` / `haigane-inn-v2-nogrid.png`(provenance) |
+| `tavern.html` | `HAIGANE_INN_MAP_OFF`(`?innmap=0`)/ `HAIGANE_INN_MASK`(v2 15×10・旧は `_V1` で据置)/ `HAIGANE_INN_MAP` COLS15 ROWS10 TILE96 / `HAIGANE_INN_SPAWN` 戸口の内側 / 背景画像の分岐 / 札帖の札のマスの分岐。changelog 1 行 |
+| `js/npc-crowd.js` | `HAIGANE_INN` を v2 新座標へ(旧は `_V1` で据置・`?innmap=0` で旧)。女将/村長/修道女が家具の縁の前に立ち歩ける床に隣接 |
+
+⛔ **触らない**: 銀の鹿亭(`js/tavern-map.js`・`TAVERN_MAP`)・港町・`buildScenarioRun` の振り分け行・`checkDungeonClear` のカード 1 の行・灰鐘の戦闘マップ(項目1〜3)・`HAIGANE_COACH`(御者は銀の鹿亭の広間に立つ別配列 = 既に 15×10)。
+
+### 17-5. 撤退スイッチ `?innmap=0`
+
+- 旧 24×16・TILE 64・v1 の焼き絵・旧 MASK・旧 NPC 座標・旧 SPAWN(11,13)へ戻す。旧の値は 1 バイトも変えず残し、分岐で選ぶ(`HAIGANE_INN_MASK_V1`/`HAIGANE_INN_SPAWN_V1`・npc-crowd の `HAIGANE_INN_V1`)。
+
+### 17-6. 検証
+
+- 宿 MASK の 4 近傍 BFS(戸口 → 各 NPC の立ち位置の隣・書き物机の前・孤立 0)。
+- `verify_haigane_ch1.js`(宿の check に 2〜3 本追加)+ `--negative` / `verify_tavern_map` / `verify_plaza_crowd` / `driver_graph_sce1` / `verify_witch_hut` / `verify_frost_hold`。
+- 宿を開いた画面のスクショ(新版・`?innmap=0`)。
+
+(実測は下の §17-完了 に記録)
