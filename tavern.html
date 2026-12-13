@@ -13055,6 +13055,14 @@
   var HAIGANE_INN_SPAWN_V1 = { c: 11, r: 13 };          /* ?innmap=0 専用 (旧 24x16)。1 バイトも変えない */
   var HAIGANE_INN_SPAWN_V2 = { c: 7, r: 8 };            /* 新 15x10・南中央の戸口の内側 (E) */
   var HAIGANE_INN_SPAWN = HAIGANE_INN_MAP_OFF ? HAIGANE_INN_SPAWN_V1 : HAIGANE_INN_SPAWN_V2;
+  /* ★[2026-12-14・項目5] 宿の人を 2 倍で描く (v2 は 96px マスに対し人の背が約 6 割で家具に負けるため)。
+     既定 (v2) = 2 倍。?innmap=0 (旧 v1・TILE 64) は今のまま 1 倍。撤退 ?innbig=0 で v2 のまま 1 倍へ。
+     ⛔ 倍率は map-walk の共有部品 (opts.spriteScale) に渡すだけ = 闇市・他の利用には影響しない。 */
+  var HAIGANE_INN_BIG_OFF = (function () {
+    try { return new URLSearchParams(window.location.search).get("innbig") === "0"; }
+    catch (e) { return false; }
+  })();
+  var HAIGANE_INN_SPRITE_SCALE = (!HAIGANE_INN_MAP_OFF && !HAIGANE_INN_BIG_OFF) ? 2 : 1;
   var haiganeInnWalk = null, haiganeInnWired = false;
   function cardOfVillager(key) { return ({ maren: 23, bram: 22, ilza: 17 })[key] || null; }
   function haiganeInnHeroSheet() {
@@ -13093,6 +13101,7 @@
       heroSheet: haiganeInnHeroSheet(),
       spawn: HAIGANE_INN_SPAWN,
       signPrefix: "haiganeInnSign_",
+      spriteScale: HAIGANE_INN_SPRITE_SCALE,   /* ★[項目5] 宿の人だけ 2 倍 (?innbig=0 / ?innmap=0 で 1) */
       crowd: (window.NPC_CROWD && NPC_CROWD.HAIGANE_INN) || null,
       onNpcTap: haiganeInnOnNpcTap
     });
