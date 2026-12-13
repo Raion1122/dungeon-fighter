@@ -495,6 +495,15 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
           labels: Array.from(new Set(es.map(e => e.label))).sort(),
           // ★P3: label の種類数と「tw×th の種類数」が一致するか (1 種でも取り違えたら割れる)
           sizeKinds: new Set(es.map(e => e.tw + 'x' + e.th)).size,
+          /* ★[2026-12-13 項目3] label が key を含むようになり (例「部屋a0big 33×22」)、同じ size を
+           *   別の key が持つと label 種類数 > size 種類数 になる (a0big と goblin-mine n0 が共に 33×22 等)。
+           *   「label==size 種類数」は成り立たなくなったので、各エントリの label が **自分の size (tw×th)** を
+           *   必ず含むか = 無言の取り違えの検出へ置き換える (×は全角 U+00D7)。 */
+          labelOk: es.every(e => typeof e.label === 'string' && e.label.length > 0 &&
+            String(e.label).indexOf(e.tw + '×' + e.th) >= 0),
+          labelBad: es.filter(e => !(typeof e.label === 'string' && e.label.length > 0 &&
+            String(e.label).indexOf(e.tw + '×' + e.th) >= 0))
+            .map(e => e.theme + '/' + e.key + ':' + e.label + '≠' + e.tw + '×' + e.th).slice(0, 6),
           hit: M.paintingSrcFor('goblin-mine', '1'),
           hitNum: M.paintingSrcFor('goblin-mine', 1),
           unknownTheme: M.paintingSrcFor('__no_such__', '1'),
@@ -521,9 +530,15 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
        * ★[#104] + 本筋の外 (消えた積み荷 lost-cargo) 1 = 9。
        * ★[#105] + 本筋の外 (沈黙の墓所 silent-tomb) 1 = 10。
        * ★[#106] + 本筋の外 (霧の中の魔女の小屋 witch-hut) 1 = 11。
-       * ★[#107] + 本筋の外 (霜の巨人の砦 frost-hold) 1 = 12。 */
-      check('§1 1a ★paintingEntries() が本編カタログを 1 件も落としていない / 13 テーマ (★[#82][#103][#104][#105][#106][#107][A] 本筋 6 + 塔の母 1 + 巣穴 1 + 積み荷 1 + 墓所 1 + 魔女の小屋 1 + 霜の巨人の砦 1 + 近海の難破船 1)',
-        CAT_N > 0 && c1.n === CAT_N && c1.n >= 24 && c1.themes.length === 13 &&
+       * ★[#107] + 本筋の外 (霜の巨人の砦 frost-hold) 1 = 12。
+       * ★[A] + 近海の難破船 sea-wreck 1 = 13。
+       * ★[2026-12-13 項目3 棚卸し] この driver は crater-shrine / fungal-cave / misty-manor / desert-tomb /
+       *   灰鐘 haigane-ch1 がテーマへ加わった間に同期されず golden が 13 のまま腐っていた (4 件赤)。
+       *   実態へ合わせて **18 テーマ**へ: + 霧の湖畔の廃屋敷 misty-manor 1 + 砂漠の墳墓 desert-tomb 1 +
+       *   火口の社 crater-shrine 1 + 地底の菌糸洞 fungal-cave 1 + 灰鐘 第1話 haigane-ch1 1 = 18。
+       *   ⭐ 本筋 6 は名前で数えず「中核 4 キーを持つテーマ」で数える (下の filter)。新テーマは全部 SIDE 扱い。 */
+      check('§1 1a ★paintingEntries() が本編カタログを 1 件も落としていない / 18 テーマ (本筋 6 + 本筋外 12: 塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・難破船・廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話)',
+        CAT_N > 0 && c1.n === CAT_N && c1.n >= 24 && c1.themes.length === 18 &&
         c1.themes.filter(t => ['1', '2', 'n4', 'n7'].every(k => (c1.byTheme[t] || []).indexOf(k) >= 0)).length === 6,
         'n=' + c1.n + ' index.html の実数=' + CAT_N + ' themes=' + c1.themes.join(','));
       /* ⚠ 完全一致 (=== ['1','2','n4','n7']) だと**キーを 1 つ増やしただけで赤くなる**。
@@ -536,9 +551,13 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
        * ★[#106] 霧の中の魔女の小屋 witch-hut も同じ型 (n0big 霧の森の小道 / n1big 魔女の小屋) ⇒ 同じ要求を足す。
        * ★[#107] 霜の巨人の砦 frost-hold も同じ型 (n0big 雪の峠道 / n1big 氷の砦の大広間) ⇒ 同じ要求を足す。 */
       /* ★[A 2026-11-28] 近海の難破船 sea-wreck も本筋外の 2 枚もの (n0big 砂浜に乗り上げた甲板 /
-       *   n1big 海蝕洞の船尾・祭壇) ⇒ SIDE_THEMES へ足す (以前は lost-cargo 流用で専用テーマ無しだった)。 */
-      const SIDE_THEMES = ['tower-mother', 'kobold-warren', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold', 'sea-wreck'];
-      check('§1 1a2 ★本筋 6 テーマが 1 / 2 / n4 / n7 の 4 キーをそろえている (取りこぼしゼロ) / ★[#82][#103][#104][#105][#106][#107][A] 塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・近海の難破船は n0big / n1big をそろえている',
+       *   n1big 海蝕洞の船尾・祭壇) ⇒ SIDE_THEMES へ足す (以前は lost-cargo 流用で専用テーマ無しだった)。
+       * ★[2026-12-13 項目3 棚卸し] crater-shrine / fungal-cave / misty-manor / desert-tomb / haigane-ch1 の 5 つを追加
+       *   (この間 driver が同期されず golden が腐っていた)。全 12 本筋外とも n0big / n1big を持つ
+       *   (desert-tomb は +n2big・haigane-ch1 は +a0big/a1big/n2big = **超集合**なので n0big/n1big 要求は満たす)。 */
+      const SIDE_THEMES = ['tower-mother', 'kobold-warren', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold', 'sea-wreck',
+                           'misty-manor', 'desert-tomb', 'crater-shrine', 'fungal-cave', 'haigane-ch1'];
+      check('§1 1a2 ★本筋 6 テーマが 1 / 2 / n4 / n7 の 4 キーをそろえている (取りこぼしゼロ) / 本筋外 12 (塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・難破船・廃屋敷・墳墓・火口の社・菌糸洞・灰鐘) は n0big / n1big をそろえている',
         c1.themes.filter(t => SIDE_THEMES.indexOf(t) < 0).length === 6 &&
         c1.themes.filter(t => SIDE_THEMES.indexOf(t) < 0).every(t => ['1', '2', 'n4', 'n7']
           .every(k => (c1.byTheme[t] || []).indexOf(k) >= 0)) &&
@@ -561,10 +580,10 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
       check('§1 1d key は文字列に正規化 / 中核 4 種の label が揃っている',
         c1.keysAreStr && ['ノードボス 9×6', 'ノード山場 7×6', 'ボス 22×18', '山場 20×16']
           .every(l => c1.labels.indexOf(l) >= 0), J(c1.labels));
-      check('§1 1d2 ★label は全件が非空で、種類数 = 縦横サイズの種類数 (無言の取り違えの検出)',
-        c1.labels.every(l => typeof l === 'string' && l.length > 0) &&
-        c1.labels.length === c1.sizeKinds,
-        'labels=' + J(c1.labels) + ' サイズ種類数=' + c1.sizeKinds);
+      check('§1 1d2 ★label は全件が非空で、各エントリが自分の size (tw×th) を label に含む (無言の取り違えの検出・key を含むので size 種類数とは一致しない)',
+        c1.labelOk === true,
+        (c1.labelBad && c1.labelBad.length) ? '不一致: ' + c1.labelBad.join(' / ')
+          : 'ラベル ' + c1.labels.length + ' 件すべて自サイズを含む (size 種類数=' + c1.sizeKinds + ')');
       check('§1 1e paintingSrcFor("goblin-mine","1") が本編の実 src (数値キーでも同じ)',
         c1.hit === 'assets/room_goblin-mine_1_bs.jpg' && c1.hitNum === c1.hit, String(c1.hit));
       check('§1 1f ★未知テーマは null (テクスチャと違い既定テーマへ落とさない)',
@@ -654,8 +673,8 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
       });
       /* ★P3: 在庫の総数を直書きしない。UI は「カタログ全件 + 『なし』1 件」であるべきなので、
        *   基準は上で index.html から数えた CAT_N (別経路なので両方が同じ誤りを共有しない)。 */
-      check('§3 3e ★paintSel = 「なし」+ カタログ全件 / optgroup 13 (テーマごと。★[#82] 塔の母・★[#103] 巣穴・★[#104] 積み荷・★[#105] 墓所・★[#106] 魔女の小屋・★[#107] 霜の巨人の砦・★[A] 近海の難破船を足した数)',
-        ui.options === CAT_N + 1 && ui.groups.length === 13,
+      check('§3 3e ★paintSel = 「なし」+ カタログ全件 / optgroup 18 (テーマごと。本筋 6 + 本筋外 12・★[2026-12-13 項目3] 廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話を同期)',
+        ui.options === CAT_N + 1 && ui.groups.length === 18,
         'options=' + ui.options + ' 期待=' + (CAT_N + 1) + ' groups=' + J(ui.groups));
       check('§3 3f optgroup の label は M.THEMES の name (themeSel と同じ表記)',
         ui.groups.length > 0 && ui.groups.every(g => ui.themeNames.indexOf(g) >= 0), J(ui.groups));
