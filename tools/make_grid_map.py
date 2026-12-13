@@ -824,6 +824,39 @@ GRIDS = {
         "tile": 64,
         # ⚠ 行数 16 = 偶数 → midR = 絵ローカル row 7。24x16 = 3:2。歩ける床の MASK は項目4 で焼く (本節の MASK 草案)。
     },
+    # ★[2026-12-13 納品・取り込み] 第1話の戦場を**廃坑の縮尺**へ描き直した 2 枚 (実装依頼書
+    #   2026-12-13_haigane-ch1-maps.md 項目1)。旧 3 部屋 (barn/den/chief = 各 24x16) を
+    #   道中 1 枚 (33x22) + 洞窟 1 枚 (39x23) に畳む = 廃坑 goblin-mine の n0 (33x22) / n1 (39x23) と同縮尺。
+    #   codex1 dnd-map-maker 納品 (haigane-approach-v2.png / haigane-cave-v7.png)。
+    #   ⭐⭐⭐ barn/den/chief と同じ作り方 (格子の無い絵 + コードで重ねた原点 0・64px 丁度の線 + -nogrid)。
+    #   受け取り側の実測 (本命 vs -nogrid の差分) = すべて x か y = 64 の倍数の線の上 (線の外は 0・off-grid 0)
+    #   = 純粋なオーバーレイなので真値は phase 0 / period 64.000。⛔ --fit の端を捨てた偽解は採らない。
+    # ⚠ out 名は旧 room_haigane-ch1_nN_map と衝突させない (a0/a1。旧 3 枚の jpg は消さない)。
+    #   ★貼り付け (ROOM_PAINTINGS_DEF の a0big/a1big) と buildHaiganeCh1Run の 2 ノード化は**項目2** (次実行)。
+    "haigane-approach": {
+        "src": r"..\assets\maps\haigane-approach-v2.png",
+        "out": "room_haigane-ch1_a0_map",     # ★貼り先 = 第1話 道中ノード a0「森の道」(廃坑 n0 と同じ 33x22・項目2 で貼る)
+        "desc": "森の道 (夜のハシバミ村から牙の洞窟の口まで・西に村の開いた門・東西に走る土の道・北に森の脇道と草地・中ほどに丸太橋の架かる小川・燃える納屋は道の北・東端に洞窟の口・row 10〜11 = 村道の入口から洞窟の口まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,               # 等倍 (2112x1408 をそのまま 33x22 マスに切る = 恒等の焼き)。
+        # ⚠ 33x22 = 3:2 = 既存 LINT_PAINTING_ASPECTS の「ノードボス 9x6 (3:2)」と同比なので在庫に行は要らない
+        #   (33*6 = 198 = 22*9)。廃坑 goblin-mine n0 (ENTRY=33x22) と同サイズ。
+    },
+    "haigane-cave": {
+        "src": r"..\assets\maps\haigane-cave-v7.png",
+        "out": "room_haigane-ch1_a1_map",     # ★貼り先 = 第1話 ボスノード a1「牙の洞窟」(廃坑 n1 と同じ 39x23・項目2 で貼る)
+        "desc": "牙の洞窟 (左の入口の見張りの間 → 広間 → 狼の寝床 → 玉座の前まで貫く横断路・南に地下水路・東の玉座に頭目グラッシュ・北中ほどの檻にトビー・row 10 付近 = 左の入口から玉座の前まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        # ⚠ 39x23 = 1.6957 はどの既存 LINT_PAINTING_ASPECTS 行とも比が一致しない → 在庫へ 1 行足す
+        #   (js/df-mapdef.js。項目2 で a1big を ROOM_PAINTINGS_DEF へ登録すると、足していないと起動時 lint が
+        #    この在庫へ落ちて graph-painting-aspect の warning を出し driver_graph_p6 (2c-haigane-ch1) が赤くなる)。
+        #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23) と同サイズだが、既存のどの行とも比が一致しないので新規。
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
