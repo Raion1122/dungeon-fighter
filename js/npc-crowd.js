@@ -168,7 +168,11 @@
     { key: "bram",  kind: "stand", tile: [3, 4],  dx:  40, dy:  0, face: "right",
       sprite: "assets/bram_anim.png",  sheetRows: 5, hold: 2,
       say: "村長のブラムじゃ。礼を言う……が、礼だけでは済まん頼みがある。" },
-    { key: "maren", kind: "stand", tile: [12, 3], dx: -40, dy:  0, face: "left",
+    { key: "maren", kind: "stand", tile: [12, 3], dx: -48, dy:  0, face: "left",
+      /* ★[2026-12-14] 女将をカウンター (col 12) の天板から部屋側 (西) の床へ。tile は家具の縁 (I1) のまま、
+         dx を西端の -48 (= -TILE/2・I3 の限界) まで寄せ、足元をカウンター西縁 (x=1152) へ出す。col 11 (前の床) は
+         歩けるので I1 で tile を置けず、カウンター直西に歩けないマスも無いため、決まりの範囲で最も手前。face は
+         部屋 (客) 向き = left。 */
       sprite: "assets/maren_anim.png", sheetRows: 5, hold: 1,
       say: "いらっしゃい。噂ならいくらでもあるよ。ただし一杯頼んでからね。" }
   ];
