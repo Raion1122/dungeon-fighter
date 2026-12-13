@@ -814,15 +814,19 @@ GRIDS = {
         "tile": 64,
         # ⚠ 行数 16 = 偶数 → midR = 絵ローカル row 7。玉座の前 (グラッシュの立つ場所) と row 7 の横断路は無遮蔽。
     },
+    # ★[2026-12-13・項目4] 眠れる猪亭の店内を **銀の鹿亭と同じ縮尺** (15x10・TILE 96) へ描き直した v2 へ差し替え
+    #   (実装依頼書 2026-12-13_haigane-ch1-maps.md 項目4)。旧 v1 (24x16・TILE 64) の焼き絵は
+    #   assets/room_haigane-inn-v1_map.jpg に退避し、tavern.html の ?innmap=0 で 1 バイトも変えずに戻る。
+    #   codex1 dnd-map-maker 納品 (haigane-inn-v2.png・1440x960・15x10・原点 0・96px 丁度の線 + -nogrid)。
+    #   ⭐ map-walk の人の絵は 96px なので 15x10・TILE 96 = 1 マス=人 1 人 (銀の鹿亭 TAVERN_MAP と同縮尺)。
     "haigane-inn": {
-        "src": r"..\assets\maps\haigane-inn-v1.png",
+        "src": r"..\assets\maps\haigane-inn-v2.png",
         "out": "room_haigane-inn_map",        # ★貼り先 = 眠れる猪亭の店内 (宿 overlay・tavern.html の map-walk)
         "desc": "眠れる猪亭の店内 (ハシバミ村の宿の一階・木の床と長卓・北中央に暖炉・東にカウンターと樽 (女将の立つ所)・西に丸卓 (村長の立つ所)・北西に小さな祈りの棚 (修道女の立つ所)・南西に書き物机 (札帖を開く所)・南中央に表の戸口・row 7 = 南の戸口から奥まで横断路が通る)",
         "phase": (0.00, 0.00),
-        "period": (64.000, 64.000),
-        "cells": (24, 16),
-        "tile": 64,
-        # ⚠ 行数 16 = 偶数 → midR = 絵ローカル row 7。24x16 = 3:2。歩ける床の MASK は項目4 で焼く (本節の MASK 草案)。
+        "period": (96.000, 96.000),
+        "cells": (15, 10),
+        "tile": 96,               # 等倍 (1440x960 をそのまま 15x10 マスに切る = 恒等の焼き)。銀の鹿亭と同縮尺。
     },
     # ★[2026-12-13 納品・取り込み] 第1話の戦場を**廃坑の縮尺**へ描き直した 2 枚 (実装依頼書
     #   2026-12-13_haigane-ch1-maps.md 項目1)。旧 3 部屋 (barn/den/chief = 各 24x16) を
