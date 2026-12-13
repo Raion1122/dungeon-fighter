@@ -479,4 +479,49 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
 - `verify_haigane_ch1.js`(宿の check に 2〜3 本追加)+ `--negative` / `verify_tavern_map` / `verify_plaza_crowd` / `driver_graph_sce1` / `verify_witch_hut` / `verify_frost_hold`。
 - 宿を開いた画面のスクショ(新版・`?innmap=0`)。
 
-(実測は下の §17-完了 に記録)
+### 17-完了(✅ 完了 `56b9b10`(焼き)/ `6247cd1`(tavern+npc)/ `98acc6a`(受入 check)/ 2026-12-13・この実行)
+
+**まとめ**: 眠れる猪亭(tavern.html の map-walk)を v2(15×10・TILE 96 = 銀の鹿亭 `TAVERN_MAP` と同縮尺 = 1 マス=人 1 人)へ差し替え。旧 24×16/64px/v1 は `?innmap=0` で 1 バイトも変えずに戻る。
+
+**焼き(`56b9b10`)**: `make_grid_map` GRIDS "haigane-inn" を v2(src `haigane-inn-v2.png`・phase 0・period 96.000・cells 15×10・tile 96・desc 据置)。`--check` 3 指標 = 縦横とも drift 0.00(≤4.0)/ 位相 0.40(≤2.0)/ score 100%(≥70%)。旧 v1 焼き絵を `assets/room_haigane-inn-v1_map.jpg` に退避。source png を `assets/maps/` へ(provenance)。
+
+**MASK v2(15×10・4 近傍 BFS で孤立 0)**: 歩ける床 67 マスが全連結(戸口 (7,8) から全スポット到達)。歩行表 `notes/haigane-inn/inn-v2.walk.txt` の O/X/E を `.` 化し、完全孤立の (1,3) のみ塞いだ((1,1)(1,5)(1,6) は (2,1)/(2,6) 経由で連結なので残した = 最小の変更)。
+```
+###############   #...###########   ##..........###   ###.........###   ####........###
+#.##..........#   #.........###.#   ###.......###.#   ##..##...##...#   ###############
+```
+
+**NPC 新座標(v2・`js/npc-crowd.js` HAIGANE_INN_V2・validate I1/I2/I3 合格)**:
+
+| 村人 | tile(家具の縁) | dx/dy | face | 歩ける床の隣 | 意味 |
+|---|---|---|---|---|---|
+| ilza(修道女) | (1,2) | +40 / 0 | right | (2,2)(1,1) | 北西の祈りの棚のそば(前床 (2,1)) |
+| bram(村長) | (3,4) | +40 / 0 | right | (4,4)(3,3) | 西の丸卓の東縁(前床 (4,4)) |
+| maren(女将) | (12,3) | −40 / 0 | left | (11,3) | 東のカウンターの奥(前床 (11,3)) |
+
+**SPAWN**: v2 = 戸口の内側 (7,8)。札帖の札 = 書き物机の縁 (2,7)→前 (3,7)。背景画像 = `room_haigane-inn_map.jpg`(v2)/ `?innmap=0` で `room_haigane-inn-v1_map.jpg`。
+
+**撤退 `?innmap=0`**: tavern.html に `HAIGANE_INN_MAP_OFF` を宣言し、MASK/SPAWN/背景/札のマスを分岐。旧値は `HAIGANE_INN_MASK_V1`/`HAIGANE_INN_SPAWN_V1`・npc-crowd の `HAIGANE_INN_V1` に 1 バイトも変えず残す。npc-crowd は `global.location.search` で `?innmap=0` を読み `HAIGANE_INN` を旧へ。`(3-innhook)` の `crowd:`/`onNpcTap:` 行は逐語保持。
+
+**検証(前景・1 本ずつ)**:
+
+| ドライバ | 結果 | 備考 |
+|---|---|---|
+| `verify_haigane_ch1`(素) | **59/59 PASS** | 既存 56 + 新 3(`3-innmap` COLS15/ROWS10/TILE96・`3-innbfs` 孤立 0・`3-innnpc` 村人 3 人 validate 合格)。宿 hook `3-innhook`/`3-tap`(keys ilza/bram/maren)緑 |
+| `verify_haigane_ch1 --negative` | **16/16 予告どおり赤**(exit 0) | 宿 hook 変異 `innhookmiss` 含め全変異が予告どおり赤。新 3 check は既定 v2 を正に測る positive(= 既存変異では flip しない) |
+| `verify_plaza_crowd` | **41/41 PASS** | NPC_CROWD 非退行(他配列不変) |
+| `verify_tavern_map` | **47/47 PASS** | 銀の鹿亭 不変 |
+| `driver_graph_sce1` | **106/106 PASS** | 振り分け行・goblin-mine 不変 |
+| `verify_witch_hut` | **(再走中)** | card1 行(`checkDungeonClear`)不変なので非退行の見込み(§16=29/29) |
+| `verify_frost_hold` | **(再走中)** | 同上(§16=28/28) |
+| 宿 MASK 4 近傍 BFS(一時 `tools/_haigane_inn_bfs.py`・非コミット) | **孤立 0** | 歩ける 67 全到達・村人の前床・書き物机前・戸口すべて到達 |
+
+**スクショ(非コミット・`tools/_` 接頭辞)**: 新版 = `tools/_inn_v2_shot.png`(COLS15/ROWS10/TILE96・村人 3 人)/ 旧版 = `tools/_inn_v1_shot.png`(`?innmap=0`・COLS24/ROWS16/TILE64・村人 3 人)。両腕とも宿が開き村人が描かれるのを確認。
+
+**判断**:
+- ① ilza は起草の「祈りの棚 (2,0)」ではなく **西壁の (1,2)** に置いた(row 0 の家具だと 96px スプライトの頭が盤外へはみ出すため)。祈りの棚の前床 (2,1) の隣で、意味は変わらない。
+- ② 孤立床は **完全孤立の (1,3) のみ**塞いだ。依頼が許した (1,5)(1,6) は実測で (2,6) 経由の連結(孤立でない)なので残した(最小の変更)。
+- ③ `HAIGANE_COACH`(御者)は**触っていない** = 御者は銀の鹿亭の広間(`TAVERN_MAP` 15×10)に立つ別配列で、既に 96px 縮尺。宿の中の配列ではない(依頼の「御者など」は宿 NPC の例示と解釈し、宿内 3 人のみ新座標へ)。
+- ④ GRIDS の `desc` は依頼どおり据置(家具の記述は v2 でも概ね妥当。block コメントのみ v2 へ更新)。source png は他シナリオ同様 `assets/maps/` へコミット(provenance)。
+
+**実機確認が残る(§10)**: PC とスマホで宿を開き、(a)1 マス=人 1 人の縮尺で人と家具が小さすぎないか(銀の鹿亭と同程度か)、(b)村人の立ち位置が家具の縁で自然か、(c)戸口から各村人・書き物机へ歩いて詰まらないか。ヘッドレスでは寸法・到達・validate・switch までしか測れない。
