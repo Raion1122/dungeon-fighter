@@ -15,7 +15,7 @@
 |---|---|---|
 | 1 絵の取り込み **✅ 完了 `f905957`**(実測は §14) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / `LINT_PAINTING_ASPECTS` に 39:23 / MASK 2 枚(§4) | 焼き上がり 2 枚・3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0 |
 | 2 2 ノードの本体 **✅ 完了 `a9ed522`**(実測は §15) | `HAIGANE_MAP_OFF`(`?haiganemap=0`)+ `buildHaiganeCh1Run` の新しい 2 ノード / 旧 3 ノードは無改修で残す / 敵・入口・出口・イベント・カードの付け替え(§5・§6) | 1 周クリア(Lv3・4 人)→ 宿へ帰還。`?haiganemap=0` で今の 3 ノードが出る |
-| 3 受入 + 強さ + 言い直し | `verify_haigane_ch1.js` の 3 ノード前提を言い直し + 新しい check(§8)/ `probe_haigane_balance.js` N=10 / 名指しの既存ドライバ(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑・強さの実測を §12 へ |
+| 3 受入 + 強さ + 言い直し **✅ 完了 `e46efb6`/`9d58297`**(実測は §16) | `verify_haigane_ch1.js` の 3 ノード前提を言い直し + 新しい check(§8)/ `probe_haigane_balance.js` N=10 / 名指しの既存ドライバ(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑・強さの実測を §12 へ |
 
 - ★ 1 項目 = 裏実行 60 分。index.html を触る STEP ごとに changelog 1 行(§11)。
 - ★ 走行中は自分で `verify_* / driver_* / probe_*` を並行で流さない(port がぶつかる)。
@@ -382,3 +382,54 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
   - `verify_haigane_ch1 (0b)` を `nodeCount===2 && entry==='n0' && bossNode==='n1' && bossKind==='bugbearGrash'` へ言い直し(§8)。ヘッダ注記(「3 ノードが組み上がり」「A2 は n0」「カード13 は n1 入場」)も新版へ。追加 check(§8 の 1〜6)と負のコントロール、強さ(§8 末)。
   - `driver_mapeditor_painting` の golden を +2(カタログ 65 / option 66 / haigane-ch1 の鍵に a0big/a1big / ラベル「部屋a0big 33×22」「部屋a1big 39×23」)。
   - 強さ(数値は変えず報告のみ): 288s・R13・HP18・倒れ 0 は単発 1 本。N=10 でクリア率/所要/倒れを採る。
+
+---
+
+## 16. 項目3 の実測(✅ 完了 `e46efb6`(受入言い直し)/ `9d58297`(driver golden)/ 2026-12-13・2 窓にまたぐ)
+
+### 16-0. まとめ
+
+- **項目3-1 `e46efb6`**: `verify_haigane_ch1.js` を §8 どおり言い直し。(0b) を既定 **2 ノード**(`nodeCount===2 && entry==='n0' && bossNode==='n1' && bossKind==='bugbearGrash'`)へ。ヘッダ注記を新版へ。追加 check A1〜A6 と、§8 の負のコントロール 4 本を新設(cardincombat / nocry は温存)。`js/df-mapdef.js` を FROZEN へ(noaspect 変異のため)。
+- **項目3-2 `9d58297`**: `driver_mapeditor_painting.js` の golden を実態へ同期。⭐ **判断の訂正**: §15-5 の申し送り「+2(a0big/a1big だけ)」は不正確で、実測すると crater-shrine / fungal-cave / misty-manor / desert-tomb も未同期のまま golden が **13 テーマ**で腐っており、4 件の赤は a0big/a1big だけが原因ではなかった。全緑にするため **18 テーマ**の実態へ同期した(下 16-2)。
+- 強さ(assert しない)= 新 2 ノードは **N=4 で全クリア(100%)・平均 289s・平均残 HP33・倒れ 0**。旧 3 ノード N=10(90%・残 HP32.3・倒れ 0.1)と**硬さはほぼ同等**で、違いは所要時間(大部屋を 1 マス 500ms で歩くぶん長い)だけ(下 16-3)。
+
+### 16-1. 検証の本数
+
+| ドライバ | 結果 | 備考 |
+|---|---|---|
+| `verify_haigane_ch1`(素) | **56/56 PASS** | (0b) 2 ノード + 追加 A1〜A6 + A5 両腕反転・Z-index 0 を含む |
+| `verify_haigane_ch1 --negative`(新 4 本) | **4/4 予告どおり赤**(exit 0) | noaspect→(A6-lint) / blockentry→(A2-bfs-n1) / card26off→(A4-card26) / mapoff→(0b),(A1-paint)。罠E/ANCHOR clean |
+| `verify_haigane_ch1 --negative`(温存 2 本) | **2/2 予告どおり赤**(exit 0) | cardincombat→(3d-combat) / nocry→(4d-cry)。新 runPass でも牙が残る |
+| `driver_mapeditor_painting`(素) | **106/106 PASS** | 1a(18 テーマ)/ 1a2(SIDE 12)/ 1d2(自サイズ含む)/ 3e(optgroup 18)が緑へ |
+| `driver_mapeditor_painting --mutate dropentry` | **99/106**(7 件赤・検出力維持) | 更新後の 1a も `n=64≠CAT_N 65` で取りこぼしを捕捉 |
+| `driver_graph_p6` | **250/250 PASS** | (E1) 例外 0 |
+| `driver_graph_sce1` | **106/106 PASS** | 振り分け行・goblin-mine 不変 |
+| `verify_witch_hut` | **29/29 PASS** | カード1 の行 不変 |
+| `verify_frost_hold` | **28/28 PASS** | カード1 の行 不変 |
+| `verify_swamp_novice` | **34/34 PASS** | (4b) haigane-ch1 は既に `THEME_EXCEPTIONS` に在り = 文言直し不要 |
+| `verify_clear_narration` | **30/30 PASS** | クリア締めナレ 非退行 |
+| `verify_plaza_crowd` | **41/41 PASS** | 闇市・酒場・港町 非退行 |
+
+### 16-2. 負のコントロール(§8・変異を 1 本ずつ別起動・予告の赤が欠けたら exit 1)
+
+- **noaspect**(`js/df-mapdef.js` の `LINT_PAINTING_ASPECTS` から 39:23 を外す)→ a1big(39×23)が起動時 lint の `graph-painting-aspect` を鳴らし **(A6-lint)** 赤 ✓。
+- **blockentry**(a1big の入場の列 col0-5 を塞ぐ)→ 入場が孤立し 4 近傍 BFS が玉座/敵へ届かず **(A2-bfs-n1)** 赤 ✓。
+- **card26off**(`latchBossApproachIfReached` のカード26 呼び口を `if (false && …)` へ)→ 玉座接近でカード26 が出ず **(A4-card26)** 赤 ✓。
+- **mapoff**(`HAIGANE_MAP_OFF` を常に真に)→ 既定の腕でも旧 3 ノードが出て **(0b)(A1-paint)** 赤 ✓。
+- 罠E(自分の変異アンカーが他の `tools/*.js` に出てこない)+ ANCHOR(全変異のアンカーが本体に 1 箇所ずつ)= 1 回とも clean。
+
+### 16-3. 強さの表(assert しない・数値は変えていない・推奨 Lv3・4 人)
+
+| 版 | N | クリア率 | 全滅 | timeout | 平均所要 | 平均ラウンド | 平均残 HP | 平均倒れ人数 |
+|---|---|---|---|---|---|---|---|---|
+| 旧 3 ノード(24×16 の 3 部屋・2026-12-11 §12-6) | 10 | 9/10(90%) | 1 | 0 | ≈160s/clear | 10.9 | 32.3 | 0.1 |
+| **新 2 ノード(33×22+39×23・本件 項目3)** | **4** | **4/4(100%)** | **0** | **0** | **289s** | **14** | **33** | **0** |
+
+- 新 2 ノードの N=4 の内訳(すべて clear・倒れ 0/4): 268s/R11/HP50、275s/R13/HP22(前窓 `--tries 2` 1 回目)/ 311s/R14/HP36、301s/R18/HP25(本窓 `--tries 1` ×2)。
+- ⭐ **N=10 は時間の都合で N=4 に縮めた**(新 2 ノードは 1 周 ≈290s で、N=10 を直列に回すと ~48 分かかり、1 本 60 分の枠に合わない)。Bash の実行上限が 600 秒のため、依頼書 §8 の「`--tries 2` ×2(各 660 秒)」は「`--tries 2` ×1(前窓)+ `--tries 1` ×2(本窓)」へ分割した。
+- **判断**: 残 HP(33 vs 32.3)・倒れ人数(0 vs 0.1)は旧 3 ノードとほぼ同じ = **敵の数値を変えていないので硬さは不変**。クリア率 100%(N=4)は旧 90%(N=10)より高く見えるが、旧の全滅 1/10 は小標本のばらつきの範囲で、N=4 では出なかっただけ。唯一の明確な差は **所要時間が約 1.8 倍(160s→289s)** = 大部屋(39×23)を autoplay 速度上限 30・主人公 1 マス 500ms で歩くぶん長いだけ(§15 の予告どおり)。数値は変えていない。
+
+### 16-4. 判断と実機確認が残る点(= §10)
+
+- **判断**: ① `driver_mapeditor_painting` は申し送りの「+2」ではなく実態(18 テーマ)へ全同期した(でないと全緑にできない)。1d2 の不変条件「label 種類数 = size 種類数」は label が key を含むようになり成立不能なので「各エントリが自分の size を label に含む」へ置換(検出力は向上・dropentry で確認)。② 強さの N は 60 分枠と Bash 600 秒上限に合わせ N=4 へ縮小(assert しない計測なので可)。③ `verify_swamp_novice (4b)` は緑なので触らない(§15 の見立てどおり)。
+- **実機確認が残る(§10)**: PC/スマホで第1話を通しで遊び、(a)道中=村→森→洞窟の口・洞窟=区画を回って玉座へ、の流れが廃坑と同じ縮尺に見えるか、(b)引きのズームで敵と味方が小さすぎないか(廃坑と同程度か)、(c)門と丸太橋で隊列が詰まりすぎないか。ヘッドレスでは構造・到達・カード・強さ(時間/HP/クリア率)までしか測れない。
