@@ -14,7 +14,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み **✅ 完了 `f905957`**(実測は §14) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / `LINT_PAINTING_ASPECTS` に 39:23 / MASK 2 枚(§4) | 焼き上がり 2 枚・3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0 |
-| 2 2 ノードの本体 | `HAIGANE_MAP_OFF`(`?haiganemap=0`)+ `buildHaiganeCh1Run` の新しい 2 ノード / 旧 3 ノードは無改修で残す / 敵・入口・出口・イベント・カードの付け替え(§5・§6) | 1 周クリア(Lv3・4 人)→ 宿へ帰還。`?haiganemap=0` で今の 3 ノードが出る |
+| 2 2 ノードの本体 **✅ 完了 `a9ed522`**(実測は §15) | `HAIGANE_MAP_OFF`(`?haiganemap=0`)+ `buildHaiganeCh1Run` の新しい 2 ノード / 旧 3 ノードは無改修で残す / 敵・入口・出口・イベント・カードの付け替え(§5・§6) | 1 周クリア(Lv3・4 人)→ 宿へ帰還。`?haiganemap=0` で今の 3 ノードが出る |
 | 3 受入 + 強さ + 言い直し | `verify_haigane_ch1.js` の 3 ノード前提を言い直し + 新しい check(§8)/ `probe_haigane_balance.js` N=10 / 名指しの既存ドライバ(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑・強さの実測を §12 へ |
 
 - ★ 1 項目 = 裏実行 60 分。index.html を触る STEP ごとに changelog 1 行(§11)。
@@ -312,3 +312,73 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
 
 - 敵・スネク・檻の予定タイルは §5/§6 の絵ローカル目安。項目2 で MASK の `.` に乗せ、起点から交戦距離(4.17 タイル)より十分離す(見張り 6 タイル以上)最終合わせを実機で行う。
 - ⚠ 残(項目2):MASK を `ROOM_PAINTINGS_DEF` の `a0big`/`a1big` へ貼る・脇道の開放判断・gates の lint 最終化・2 ノード化本体。
+
+---
+
+## 15. 項目2 の実測(✅ 完了 `a9ed522` / 2026-12-13・この実行)
+
+### 15-0. まとめ
+
+- `index.html` に 8 か所を入れた(1 コミット `a9ed522`・changelog 1 行同梱):
+  ① `HAIGANE_MAP_OFF`(`?haiganemap=0`)を `MINE_FOLD_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["haigane-ch1"]` に `a0big`(道中 33×22・outdoor)/ `a1big`(洞窟 39×23)を追加(旧 n0big/n1big/n2big 据置) / ③ `buildHaiganeCh1Run` の頭で `if (!HAIGANE_MAP_OFF)` の新 2 ノード枝(旧 3 ノードは 1 バイトも変えず下に残す)/ ④ A2 の spot を新 rect へ条件分岐 / ⑤ スネクの spot を条件分岐 + ⑥ 檻のカード24 を `registerNodeEvent("haigane_cage")` で新設 / ⑦ 旧カード24(commitExit)を `HAIGANE_MAP_OFF` 専用化 / ⑧ カード26 を `latchBossApproachIfReached`(玉座接近)へ新設・旧カード26(toId==="n2")を `HAIGANE_MAP_OFF` 専用化。
+- 既定 = 新 2 ノード(**森の道** start → **牙の洞窟** boss)。敵 8 体の顔ぶれ据置(goblin 6・forestWolf 1・bugbearGrash 1)。
+- ⛔ 触っていない: `buildScenarioRun` の振り分け行 / `checkDungeonClear` のカード1 の行 / 旧 3 ノードの中身 / `ENEMY_TYPES` / `tavern.html` / `js/handout-cards.js`。
+
+### 15-1. 最終 MASK(= §14-3 の下書きをそのまま採用。焼き上がり 2 枚を本番の背景の上で目視して確定)
+
+- 焼いた絵(`room_haigane-ch1_a0_map.jpg` 2112×1408 / `a1_map.jpg` 2496×1472)を目視: a0 は村(燃える納屋)→ 門 → 丸太橋 → 右の坂 → 洞窟の口 の**土の道が下側ルート**で読め、中央は森に囲まれた草地。a1 は西の入口 → 見張りの間 → 焚き火の広間 → 狼の寝床 → 玉座 の主通路と、南の水路・北東の玉座・北の檻が読める。
+- **判断**: §14-3 の下書き(厳しめの通り抜け表を 5 規則でゆるめ・脇道は保守的に閉じたまま)を**最終 MASK としてそのまま採用**。理由 = ①下側の土の道ルートと主通路は絵の道そのもので、全スポット(起点・出口・敵・スネク・檻)に 4 近傍 BFS で到達(孤立 0)②依頼書の許し「脇道は開けなくても下の全スポットに届く」に合致 ③森の草地を開けると木立を貫く恐れがあり、下書きは既に検証済み。§12 決定4 の門(列5-6・行10-11)と丸太橋(列14-16・行14-15)は下書きで既に 2 マス開いている(実測で `.`)。
+- 貼った後に index.html から **実抽出して再 BFS**(`_haigane_extract_check.py`):a0big = 22 行×33 列・孤立 0・起点(1,11)から 101 セル / a1big = 23 行×39 列・孤立 0・入場(2,10)から 329 セル。全スポット到達。
+
+### 15-2. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[29,6,"up"] }`:§14-4 どおり行 6 の床(行 5 は壁)。中心 (36,13) から |dx|=13>|dy|=4.5 で right = `graph-dir-mismatch` 鳴らず。global = (20+29,3+6) = **(49,9)** を出口 `at` に合わせた。`paintingGateTileFor` で tx=20+⌊29·33/33⌋=49 / ty=3+⌊6·22/22⌋=9 と一致。
+- **a1big** `gates:{ left:[0,10] }`:外周の列 0 に口(bandits `n7big` の `left:[0,14]` と同型・sealRing は gates を門番で素通し)。global = (17,12)、入場は `NODE_ENTRY_INSET=2` で **(19,12)**。
+- `outdoor:true` は a0big だけ(廃坑 n0 と同じ)。起動時 lint error 0・graph 警告 0(`driver_graph_p6` 250/250・(E1) console.error 0)。
+
+### 15-3. 敵と spot の座標・起点からの距離(交戦距離 4.17 タイル=engagePx400 / TILE=96px)
+
+| ノード | 起点(global) | 敵・spot(global) | 起点からの距離 |
+|---|---|---|---|
+| n0 森の道 | (21,14)=絵ローカル(1,11) | goblin ×3 = (23,8)(24,8)(25,9)=絵ローカル(3,5)(4,5)(5,6) | 6.3 / 6.7 / 6.4 タイル(全部 >4.17=入場即交戦しない) |
+|  |  | A2 spot = (25,14)=絵ローカル(5,11)=`nodeEventSpot(5,1)`(村の門の前) | — |
+|  |  | 出口 = right ゲート (49,9)=絵ローカル(29,6)(洞窟の口) | — |
+| n1 牙の洞窟 | (19,12)=絵ローカル(2,10) | 見張り goblin ×2 = (22,6)(24,7)=絵ローカル(5,4)(7,5) | 6.7 / 7.07 タイル |
+|  |  | 狼の寝床 forestWolf = (45,15)=絵ローカル(28,13) | 26.2 タイル |
+|  |  | 玉座前 goblin = (49,9)=絵ローカル(32,7) | 30.2 タイル |
+|  |  | **boss bugbearGrash** = (51,8)=絵ローカル(34,6)(玉座の前) | 32.3 タイル |
+|  |  | スネク spot = (31,11)=絵ローカル(14,9)=`nodeEventSpot(14,-2)`(焚き火の脇) | — |
+|  |  | 檻カード24 spot = (32,4)=絵ローカル(15,2)=`nodeEventSpot(15,-9)`(檻の前) | — |
+
+- 全敵タイルが MASK の `.`・4 近傍 BFS で到達・どれも起点から 6.3 タイル以上(見張り 6.7/7.07)。玉座から `BOSS_APPROACH_TILES=8` 以内でボス扱い → カード26。大部屋ズーム = `largeRoomSize()` が a0big/a1big とも非 null(実測 true)。
+
+### 15-4. 煙テスト・試走の結果
+
+- **煙テスト 2 腕**(`tools/_haigane_smoke.js`・非コミット・port 10833):
+  - **Arm A(既定=新 2 ノード)**: 2 ノード / entry n0 / **boss n1 / bugbearGrash / slots 8** / 大部屋ズーム true・pageerror 0。構造 PASS。
+  - **Arm B(`?haiganemap=0`)**: **3 ノード / entry n0 / boss n2 / bugbearGrash**。旧 3 ノードが組み上がる(構造のみ)。PASS。
+  - ⚠ Arm A の clear は 240s では間に合わず(洞窟が広く autoplay 速度上限 30・主人公 1 マス 500ms)→ 下の長めの試走で確定。
+- **1 周クリア試走**(`probe_haigane_balance.js --tries 1 --speed 30 --max 420`・port 10837):
+  - **clear 1/1(100%)・所要 288s・R13・残HP18・倒れ 0/4**。n0(ゴブリン 3)→ n1(見張り2・狼・玉座ゴブリン・グラッシュ)を autoplay で撃破 → **宿 tavern.html へ自動帰還**(autoplay は clear で `dfReturnPage()`=tavern へ)。
+  - 進行の診断(`_haigane_reach.js`): 実ゲームの `aStar` で全敵が到達可(pathLen 6〜32)・詰みではなく「広い洞窟を 1 マス 500ms で歩く+ Lv3 で HP45 ボスを削る」ので時間がかかるだけ。
+
+### 15-5. 検証の本数・赤の一覧
+
+| ドライバ | 結果 | 備考 |
+|---|---|---|
+| `driver_graph_p6` | **250/250 PASS** | 起動時 lint error 0・graph 警告 0・(E1) console.error 0 |
+| `driver_graph_sce1` | **106/106 PASS** | 振り分け行 / goblin-mine 不変 |
+| `verify_witch_hut` | **PASS**(1g/4b/4c 緑) | カード1 の行 不変 |
+| `verify_frost_hold` | **28/28 PASS** | カード1 の行 不変 |
+| `verify_swamp_novice` | **34/34 PASS** | (4b) 緑 = haigane-ch1 は既に `THEME_EXCEPTIONS` に在り → §9 の文言直しは**不要**(赤でないので触らない) |
+| `driver_mapeditor_painting` | **102/106**(赤 4) | 赤 = §1 1a(本編カタログ 63→**65**)/ §1 1a2(haigane-ch1 の鍵に a0big/a1big)/ §1 1d2(ラベル種類 +2)/ §3 3e(option 64→**66**)。**すべて a0big/a1big をカタログに足したことが原因**(= 項目3 の driver 言い直しで golden を +2)。§9 の「増えない見込み」は不正確で、絵の**サイズ種類**は増えないが**キー(=カタログ件数・ラベル・option)**は増える |
+| `verify_haigane_ch1`(素) | **40/41**(赤 1 = **(0b)**) | 予告どおり。(0b) は 3 ノード前提(`nodeCount===3 && bossNode==='n2'`)。実測 = **nodes=2 / entry=n0 / boss=bugbearGrash / slots=8**(新 2 ノードは正しい)。項目3 で (0b) を 2 ノード前提へ言い直す |
+
+### 15-6. 判断・項目3 への申し送り
+
+- **判断**: ① 最終 MASK は §14-3 下書きを採用(脇道は閉じたまま=絵の道だけ開く)。② a0 のゴブリン 3 は §5 の「目安 (3,6)(4,5)(5,7)」を **(3,5)(4,5)(5,6)** へ微修正し全部 6.3 タイル以上にした(庭が狭い制約の中で「6 タイル以上」を満たす)。③ カード24 は檻の前の proximity event(autoplay は候補無しで `haiganeShowCard(24)` を記録のみ)、カード26 は `latchBossApproachIfReached` の one-shot。④ `verify_swamp_novice (4b)` は緑なので触らない。
+- **項目3 への申し送り**:
+  - ⭐ **大部屋で試走に時間が要る** = 新 2 ノードは広く(39×23)、autoplay 速度上限 30・主人公 1 マス 500ms のため **1 周 ~290s**。`probe_haigane_balance.js` の N=10 は既定 `--max 200` だと**全部 timeout になる**ので、**`--max 420` 前後(直列 N=10 で ~50〜70 分)**で回すか、tries を分割すること。クリア率・倒れ・残HP は上の単発(clear 288s / HP18 / 倒れ0)を参考値に。
+  - `verify_haigane_ch1 (0b)` を `nodeCount===2 && entry==='n0' && bossNode==='n1' && bossKind==='bugbearGrash'` へ言い直し(§8)。ヘッダ注記(「3 ノードが組み上がり」「A2 は n0」「カード13 は n1 入場」)も新版へ。追加 check(§8 の 1〜6)と負のコントロール、強さ(§8 末)。
+  - `driver_mapeditor_painting` の golden を +2(カタログ 65 / option 66 / haigane-ch1 の鍵に a0big/a1big / ラベル「部屋a0big 33×22」「部屋a1big 39×23」)。
+  - 強さ(数値は変えず報告のみ): 288s・R13・HP18・倒れ 0 は単発 1 本。N=10 でクリア率/所要/倒れを採る。
