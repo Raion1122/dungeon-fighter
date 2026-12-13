@@ -159,8 +159,8 @@
       sprite: "assets/maren_anim.png", sheetRows: 5, hold: 1,
       say: "いらっしゃい。噂ならいくらでもあるよ。ただし一杯頼んでからね。" }
   ];
-  /* 新 v2 (宿 15x10・TILE 96)。既定。tile = 家具の縁 (祈りの棚 (1,2)・丸卓 (3,4)・カウンター (12,3))・
-     dx/dy で歩ける床 (祈りの棚前 (2,1)/(1,1)・丸卓前 (4,4)・カウンター前 (11,3)) の方へ寄せる。I1〜I3 を満たす。 */
+  /* 新 v2 (宿 15x10・TILE 96)。既定。tile = 家具の縁 (祈りの棚 (1,2)・丸卓 (3,4)・カウンター縁 (11,3))・
+     dx/dy で歩ける床 (祈りの棚前 (2,1)/(1,1)・丸卓前 (4,4)・女将の前の床 (10,3)) の方へ寄せる。I1〜I3 を満たす。 */
   var HAIGANE_INN_V2 = [
     { key: "ilza",  kind: "stand", tile: [1, 2],  dx:  40, dy:  0, face: "right",
       sprite: "assets/ilza_anim.png",  sheetRows: 5, hold: 0,
@@ -168,11 +168,12 @@
     { key: "bram",  kind: "stand", tile: [3, 4],  dx:  40, dy:  0, face: "right",
       sprite: "assets/bram_anim.png",  sheetRows: 5, hold: 2,
       say: "村長のブラムじゃ。礼を言う……が、礼だけでは済まん頼みがある。" },
-    { key: "maren", kind: "stand", tile: [12, 3], dx: -48, dy:  0, face: "left",
-      /* ★[2026-12-14] 女将をカウンター (col 12) の天板から部屋側 (西) の床へ。tile は家具の縁 (I1) のまま、
-         dx を西端の -48 (= -TILE/2・I3 の限界) まで寄せ、足元をカウンター西縁 (x=1152) へ出す。col 11 (前の床) は
-         歩けるので I1 で tile を置けず、カウンター直西に歩けないマスも無いため、決まりの範囲で最も手前。face は
-         部屋 (客) 向き = left。 */
+    { key: "maren", kind: "stand", tile: [11, 3], dx:  0, dy:  0, face: "left",
+      /* ★[2026-12-14 改] 女将をカウンターの手前の床へ。前の床 (11,3) を MASK で 1 マスだけ歩けない家具縁へ
+         変え (tavern.html の HAIGANE_INN_MASK_V2)、そこに立たせる (I1 合格)。足元 = tileCenter(11,3) = x=1104
+         → カウンター西縁 x=1152 より 48px 西の床 (依頼の「≥40px 西」を満たす)。隣 (10,3) が歩けるので I2・
+         |dx|=0≤48 で I3 も合格。dx は 0 (0〜+16 の範囲だが + にすると西の余裕が 48-dx px に減るため最西の 0)。
+         face は部屋 (客) 向き = left。 */
       sprite: "assets/maren_anim.png", sheetRows: 5, hold: 1,
       say: "いらっしゃい。噂ならいくらでもあるよ。ただし一杯頼んでからね。" }
   ];
