@@ -1,0 +1,210 @@
+# 灰鐘 第1話のマップを廃坑の縮尺へ — 3 部屋(24×16)を 2 枚(道中 33×22・洞窟 39×23)に
+
+- **起草**: 2026-12-13(計画窓) / **ステータス**: **承認済 2026-12-13**(§12 の 4 点はすべておすすめ案で決定)
+- **依頼者の決定(2026-12-13)**: 灰鐘 第1話のマップは **道中 v2 と 洞窟 v7 で決定**。「この 2 枚をゲームに入れるための実装依頼書づくりに進めて」。
+- **前提の経緯**: wiki `dungeon-fighters/戦闘マップの見直し案.md`(最近の行き先の絵が 24×16 で大味 → 最初のクエスト「廃坑」の縮尺・描き込みにそろえる試作。場所は灰鐘 第1話)。
+- **前例(写す元)**: 廃坑 `buildGoblinMineRun`(2 ノード = n0 屋外 33×22 → n1 坑内 39×23・旧 5 ノードは `?minefold=0` で 1 バイトも変えずに残す)。
+- **今の第1話**: 依頼書 `実装依頼書/2026-12-10_haigane-ch1.md`(完了済みの項目4 = `buildHaiganeCh1Run` の 3 ノード)。本件はその**部屋の作りだけ**を差し替える。宿・御者・カードの器・札帖・保存・敵 2 体の数値は変えない。
+- **着手前の実測**: §2 は main `64258c4` を読んで確かめた事実。⭐ 行番号は書かない(ずれる)。実装窓は着手前に**名前で**もう一度測り直す。
+
+---
+
+## 0. 項目の割り方(dev-loop・3 項目)
+
+| 項目 | 中身 | 終わりの印 |
+|---|---|---|
+| 1 絵の取り込み | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / `LINT_PAINTING_ASPECTS` に 39:23 / MASK 2 枚(§4) | 焼き上がり 2 枚・3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0 |
+| 2 2 ノードの本体 | `HAIGANE_MAP_OFF`(`?haiganemap=0`)+ `buildHaiganeCh1Run` の新しい 2 ノード / 旧 3 ノードは無改修で残す / 敵・入口・出口・イベント・カードの付け替え(§5・§6) | 1 周クリア(Lv3・4 人)→ 宿へ帰還。`?haiganemap=0` で今の 3 ノードが出る |
+| 3 受入 + 強さ + 言い直し | `verify_haigane_ch1.js` の 3 ノード前提を言い直し + 新しい check(§8)/ `probe_haigane_balance.js` N=10 / 名指しの既存ドライバ(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑・強さの実測を §12 へ |
+
+- ★ 1 項目 = 裏実行 60 分。index.html を触る STEP ごとに changelog 1 行(§11)。
+- ★ 走行中は自分で `verify_* / driver_* / probe_*` を並行で流さない(port がぶつかる)。
+
+---
+
+## 1. 目的
+
+1. 第1話の戦闘マップを、最初のクエスト「廃坑」と同じ縮尺・描き込みにする(1 枚が大きく、自動で引きのズームが掛かる)。
+2. 話の流れ「村(燃える納屋)→ 森の道 → 牙の洞窟」を、**道中 1 枚 + 洞窟 1 枚**で見せる(廃坑の「森 → 坑道」と同じ形)。
+3. 旧 3 部屋(燃える納屋 / ゴブリンの巣 / 頭目の間)はスイッチで戻せるように残す。
+
+---
+
+## 2. 着手前の実測(main `64258c4`・名前で確認)
+
+### 2-1. 今の第1話(`buildHaiganeCh1Run`)
+
+- `buildScenarioRun` から 1 行で振り分け: `if (scenId === "haigane-ch1") return buildHaiganeCh1Run();`(⛔ この行は `driver_graph_sce1` が逐語で握る = 縦揃えし直さない・変えない)。
+- 3 ノードとも `p6Node("haigane-ch1","haigane-ch1",id,name,[6,16,21,39],{paint:"nNbig",density:0,start:{tx:18,ty:13},slots…})`。rect は `[r1,c1,r2,c2]` = 24×16。
+  - n0 燃える納屋(start): goblin ×3。exit `{to:"n1",dir:"right",at:[39,13],hint:{…,always:true}}`
+  - n1 ゴブリンの巣(combat): goblin ×2 + forestWolf ×1。exit → n2(同型)
+  - n2 頭目の間(boss): goblin ×1 + boss `[35,13,"bugbearGrash"]`。exits `[]`
+- `ROOM_PAINTINGS_DEF["haigane-ch1"]` = `n0big`/`n1big`/`n2big`(`{src:"assets/room_haigane-ch1_nN_map.jpg", tileBounds:[6,16,21,39], node:true, sealRing:true, blocked:[16 行×24 桁]}`)。⚠ n1big の行 1〜3 は 25 文字に見える(既存の食い違い。本件では触らない・旧版は無改修)。
+- イベント:
+  - A2 入口の隠密 = `A2_EVENTS["haigane-ch1"]`(key `a2_haigane_approach`・stealth DC12)。`registerNodeEvent({nodeId: RUN.graph.entry, spot: () => nodeEventSpot(2,0)})`。
+  - スネクの 2 択 = `registerNodeEvent({key:"haigane_snek", nodeId:"n1", spot:() => nodeEventSpot(15,0), run: runHaiganeSnekEvent})`。
+  - `nodeEventSpot(dx,dy)` = `snapToWalkable({tx: c1+dx, ty: midR+dy})`(c1 = rect の西端の列・midR = 行の中央)。⚠ rect が変わると同じ dx でも場所の意味が変わる。
+  - ⚠ 依頼書 2026-12-10 の言う「`NODE_EVENT_SPECS`」は定数としては無い(実体は `A2_EVENTS` + `registerNodeEvent`)。
+- カード(`haiganeShowCard(id)` = 1 枚 1 回・戦闘中/autoplay/`?handout=0` は記録だけ):
+  - 13 牙の洞窟 = `enterNode` の到着で `toId === "n1"`
+  - 26 グラッシュ = 同じ所で `toId === "n2"`
+  - 24 トビー救出 = `commitExit` で `currentNodeId === "n1" && o.to === "n2"`
+  - 25 スネク = スネクのイベント
+  - 1 手紙 = `checkDungeonClear` の `if (scenarioId === "haigane-ch1") haiganeShowCard(1);`(⛔ この行は `verify_witch_hut.js` / `verify_frost_hold.js` が逐語で握る = 変えない)
+- そのほかの表(変えない): `SCENARIOS["haigane-ch1"]`(`trapTypeByNode:{n0:"pit",n1:"rockfall",n2:"rockfall"}`・hiddenChestCount 2 ほか)/ `SCENARIO_NARRATIONS` / `SCENARIO_TEX` / `ROAD_CHEST_GOLD` / `NODE_EXTRA_SPAWN_KINDS["haigane-ch1"] = {n0:["search","loot"], n1:["search","loot"], n2:["search"]}` / `SCENARIO_AMBIENT` / `ENEMY_TYPES.forestWolf`・`bugbearGrash`。
+- グラッシュの「HP 半分で逃げかけ」とトビーの檻の専用演出は**コードに無い**(カード 24 だけ)。本件でも作らない(§13)。
+
+### 2-2. 廃坑の 2 ノード(写す元)
+
+- `buildGoblinMineRun` は関数内の `node(id,name,rect,opt)` で組む。`ENTRY=[3,20,24,52]`(33×22)・`N1=[2,17,24,55]`(39×23)。どちらも中心が col 36 / row 13(遷移でカメラが飛ばないよう揃えてある)。
+- `ROOM_PAINTINGS_DEF["goblin-mine"]` の `n0` = `{tileBounds:[3,20,24,52], node:true, sealRing:true, outdoor:true, gates:{right:[25,4,"up"]}, blocked:[22 行×33 桁]}`、`n1` = `{tileBounds:[2,17,24,55], node:true, sealRing:true, gates:{left:[2,9], up:[17,1]}, blocked:[23 行×39 桁]}`。gates は絵ローカル座標。
+- 出口 `exits[].at` は `nodeGateTile` / `paintingGateOf` と一致させる(ずれると lint の `graph-gate-not-floor` / `graph-dir-mismatch`)。n1 の入場は左ゲート → `NODE_ENTRY_INSET = 2` だけ踏み込んだ所。
+- 敵は起点から 7.8〜9.2 タイル離す(交戦距離 `engagePx=400` ≒ 4.17 タイル)。
+- 大部屋のズーム: `largeRoomSize()` が w>26 か h>20 で自動に引く(`ZOOM_LARGE_W/H = 26/20`・撤退 `?zoom=0`)。33×22 も 39×23 も自動で対象。ノードごとのカメラ設定は要らない。
+- 大部屋のボスノードは玉座から `BOSS_APPROACH_TILES = 8` 以内でボス扱い(`syncBossRoomFlag` / `bossApproachReachedNow`・撤退 `?bossapproach=0`)。新しい洞窟をボスノードにすると、そのまま効く。
+- 旧版を残す前例: `MINE_FOLD_OFF = (() => { try { return new URLSearchParams(window.location.search).get("minefold") === "0"; } catch (e) { return false; } })();`(RUN の即時評価より前で宣言 = TDZ を踏まない)。旧経路は 1 バイトも書き換えない。
+- 歩き: `aStar` は 4 方向。MASK の連結も 4 近傍で確かめる。
+
+### 2-3. 地図の道具
+
+- `tools/make_grid_map.py` の `GRIDS` 1 件 = `{src, out, desc, phase:(x,y), period:(x,y), cells:(cols,rows), tile}`。出力 `assets/<out>.jpg`(jpeg・quality 82)。検算 3 指標 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%(⛔ 緩めない)。src は `SRC_DIR = C:\Users\PC_User\Desktop\codex1\maps` からの相対(今の灰鐘 4 件は `r"..\assets\maps\haigane-*-v1.png"`)。
+- `js/df-mapdef.js` の `LINT_PAINTING_ASPECTS` は比率で照合。**33×22 = 3:2 は既存の行に一致(足さない)**。**39×23 はどの行とも一致しない → 足す**(足さないと起動時 lint の `graph-painting-aspect` と `driver_graph_p6 (2c)` が赤)。
+
+---
+
+## 3. 変更範囲
+
+| ファイル | 変更 |
+|---|---|
+| `tools/make_grid_map.py` | `GRIDS` に 2 行: `"haigane-approach"`(src `r"..\assets\maps\haigane-approach-v2.png"`・out `"room_haigane-ch1_a0_map"`・phase (0,0)・period (64.000,64.000)・cells (33,22)・tile 64)/ `"haigane-cave"`(src `r"..\assets\maps\haigane-cave-v7.png"`・out `"room_haigane-ch1_a1_map"`・cells (39,23))。⚠ out 名は旧 `room_haigane-ch1_nN_map` と衝突させない |
+| `assets/` | 焼き上がり `room_haigane-ch1_a0_map.jpg` / `room_haigane-ch1_a1_map.jpg`(旧 3 枚は消さない) |
+| `js/df-mapdef.js` | `LINT_PAINTING_ASPECTS` に 39:23 を 1 行(ラベル例「大部屋 39×23(廃坑の中・灰鐘の洞窟)」) |
+| `index.html` | `HAIGANE_MAP_OFF` 1 本 / `ROOM_PAINTINGS_DEF["haigane-ch1"]` に `a0big`・`a1big` を足す(旧 3 キーはそのまま)/ `buildHaiganeCh1Run` の頭で `if (HAIGANE_MAP_OFF) { …今の 3 ノードをそのまま… }` と新しい 2 ノード / カード 24・26 の呼び口に新版の分岐 / changelog |
+| `tools/verify_haigane_ch1.js` | §8 の言い直しと check の追加 |
+| `tools/verify_swamp_novice.js` | (4b) の `THEME_EXCEPTIONS['haigane-ch1']` の文言だけ(a0big/a1big を足す)。(4c) の数は変わらない見込み(新しい 2 キーにも `node:true` を付けるため) |
+
+⛔ **触らない**: 旧 3 ノードの中身(`HAIGANE_MAP_OFF` の枝)・旧 `n0big/n1big/n2big` と旧 jpg 3 枚・`buildScenarioRun` の振り分け行・`checkDungeonClear` のカード 1 の行・`tavern.html`(宿・御者・依頼受けは不変)・`js/handout-cards.js`・`js/map-walk.js`・`js/npc-crowd.js`・`ENEMY_TYPES` の数値・`SCENARIOS["haigane-ch1"]` の報酬と台詞・`world.html`・`audio.js`。
+
+---
+
+## 4. 地図 — 格子の検算 → 焼き付け → MASK
+
+- **元の絵**(読むだけ・codex1 から): `assets/maps/haigane-approach-v2.png`(2112×1408・33×22)/ `haigane-cave-v7.png`(2496×1472・39×23)。どちらも `-nogrid` 版あり。納品の検査で「格子線の外の差 0」・格子は原点 (0,0)・64.000px(コードで重ねた線)。
+- **焼き**: 上の 2 行で焼き、`--check` で 3 指標を確かめる。原点 0・周期 64.000 なので一次解は (0,0)/64.000 のはず。違ったら周期から疑う(⛔ `--fit` の端を捨てた偽解を採らない)。
+- **MASK の下書き**(⭐ 計画窓が絵を目盛り付きで見て書いた通り抜け確認の表。`#` = 通れない・`~` = 水): `C:\Users\PC_User\AppData\Local\df-duet\notes\haigane-ch1-maps\approach-v2.walk.txt` / `cave-v7.walk.txt`。**この 2 枚は `実装依頼書/haigane-ch1-maps/` にも写した**(リポジトリ内から読めるように・中身は同一)。
+  - ⚠ この表は「通り抜けの確認」用に**厳しめ**(岩や物が少しでもかかるマスは `#`・脇道は `#` のまま)。MASK は 5 規則でゆるめて書き直す: ① 外周は `.`(sealRing が塞ぐ)② 平置きの物(草・骨・小石・敷物・開いた扉・橋の板)は塞がない ③ 通れない物(木立・岩壁・建物・大岩・井戸・水・黒い穴)は塞ぐ ④ 入口の行は開ける ⑤ 孤立 0(4 近傍 BFS)。敵のタイルは全部 `.`。
+  - 道中の**脇道**(北の小道と草地・列 8〜20・行 3〜11)は通り抜けの確認では `#` にしたが、MASK では絵どおり開けてよい(森の茂みは塞ぐ)。
+  - 洞窟の**水路**(行 18〜19 の `~`)は塞ぐ。北の岸(行 17)は歩ける。
+- **通り抜け**(計画窓の確認・map-walk-check):
+  - 洞窟 v7: 2×2 マスの駒で入口 (0,10) → 見張りの間・広間・狼の寝床・玉座の前 (34,5) まで届く(合格)。
+  - 道中 v2: 村 → 門 → 森の道 → 丸太橋 → 坂 → 洞窟の口 (29,6) まで 1 マス幅で届く(行き止まり無し)。**門(開いた扉のあいだ・列 5〜6・行 10〜11)と丸太橋(列 14〜16・行 14)と森の道は幅 1〜1.5 マス**。MASK の規則②で開いた扉の板・橋の縁を通れる扱いにすると門と橋は 2 マスになる(道自体の幅 1.5 マスはそのまま = 廃坑の外と同じく 1 列で進む道)。
+- **gates**(絵ローカル): 道中 `a0big` = `gates:{ right:[29,5,"up"] }`(洞窟の口)/ 洞窟 `a1big` = `gates:{ left:[0,10] }`(入口)。`outdoor:true` は道中だけ(廃坑 n0 と同じ)。⚠ 実装窓は lint(`graph-gate-not-floor` / `graph-dir-mismatch`)を通る値に合わせる(口の向き・踏み込み)。
+
+---
+
+## 5. 2 ノードの組み方(既定 = 新版)
+
+rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道中 = `[3,20,24,52]`(絵ローカル + (20,3))/ n1 洞窟 = `[2,17,24,55]`(絵ローカル + (17,2))**。
+
+| | n0「森の道」(start) | n1「牙の洞窟」(boss) |
+|---|---|---|
+| 絵 | `a0big`(道中 v2) | `a1big`(洞窟 v7) |
+| 起点 | 村の西の道 絵ローカル (1,11) → global (21,14)(`start` を明示・中心の (16,10) は森の中) | 左ゲート (0,10) → global (17,12)、`NODE_ENTRY_INSET` で (19,12) |
+| 敵 | goblin ×3 = 燃える納屋の前(絵ローカル (3,6)・(4,5)・(5,7) 付近 → global (23,9)・(24,8)・(25,10))。起点から 5〜6 タイル | 見張りの間 goblin ×2(絵ローカル (5,4)・(7,5) 付近)/ 狼の寝床 forestWolf ×1(絵ローカル (28,13) 付近)/ 玉座 goblin ×1(絵ローカル (32,7) 付近)+ boss bugbearGrash(玉座の前 絵ローカル (34,6) 付近) |
+| 出口 | 洞窟の口 → n1(`dir:"right"`・at = gate の global・`hint:{text:"牙を下げた洞窟の口が、闇に開いている", always:true}`) | `[]` |
+| 罠・宝箱 | `NODE_EXTRA_SPAWN_KINDS` は今の n0/n1 の宣言がそのまま効く(n2 は使われなくなるだけ・害なし) | 同左 |
+
+- 敵の数と顔ぶれは今と同じ合計 8 体(goblin 6・forestWolf 1・bugbearGrash 1)。台本の「納屋でゴブリン 3 / 巣でゴブリンと狼 / 頭目の間でグラッシュとゴブリン 1」を 1 枚の洞窟の区画へ分けて置く。
+- ⚠ 座標は目安。実装窓は MASK の `.` に乗ること・起点から交戦距離(4.17 タイル)より十分離すこと(見張りは 6 タイル以上)・入場即交戦しないこと(A2 が先に開く)を実測で合わせる。n0 の納屋の前は村の庭が狭いので、6 タイル取れなければ起点を西端 (0,11) に寄せる。
+- `p6Node` を使うか廃坑の `node()` 型にするかは実装窓が選ぶ。p6Node なら rect・`paint`・`density:0`・`start` を全部明示する(既定の start 36,13 は道中では森の中)。
+- 大部屋のボスノードなので、洞窟では玉座から 8 タイル以内に入ったときにボス扱いになる(既存の P8-2 がそのまま効く)。
+
+---
+
+## 6. イベントとカードの付け替え
+
+| 何 | 今(3 ノード) | 新版(2 ノード) |
+|---|---|---|
+| A2 入口の隠密 | entry(n0)・`nodeEventSpot(2,0)` | そのまま entry(n0)。spot は村の門の前(絵ローカル (5,11) 付近)になるよう dx/dy を合わせる |
+| スネクの 2 択(カード 25) | n1・`nodeEventSpot(15,0)` | n1(洞窟)のまま。spot は広間の焚き火の脇(絵ローカル (14,9) 付近 = 巣)。dx/dy を合わせる |
+| カード 13 牙の洞窟 | `toId === "n1"` で到着時 | そのまま(n1 = 洞窟に入ったとき)= 変更なし |
+| カード 24 トビー救出 | n1 → n2 の commitExit | **檻の間(絵ローカル列 13〜18・行 2〜3)に近づいたとき**(`registerNodeEvent` で 1 本・run はカードを出すだけ)。旧版の commitExit の行は `HAIGANE_MAP_OFF` のときだけ効くよう残す |
+| カード 26 グラッシュ | `toId === "n2"` で到着時 | **ボス扱いになった最初の瞬間**(`syncBossRoomFlag` が真になったとき)。旧版の `toId === "n2"` は残す(新版では n2 が無いので自然に死ぬ) |
+| カード 1 手紙 | クリア時 | そのまま(行を変えない) |
+
+- 罠N(戦闘中・autoplay はカードを出さず記録だけ)は `haiganeShowCard` の中にあるので、新しい呼び口も `haiganeShowCard` を通す。
+- ⚠ カード 26 の「ボス扱いになった瞬間」が戦闘中と重なると記録だけになる(罠N)。それでよい(戦闘の後に札帖で見られる)。
+
+---
+
+## 7. 撤退スイッチ
+
+- **`?haiganemap=0`** — 今の 3 ノード(24×16 の 3 部屋)に戻す。`HAIGANE_MAP_OFF` を `MINE_FOLD_OFF` の隣に同じ形で宣言(RUN の即時評価より前)。分岐は `buildHaiganeCh1Run` の頭の 1 か所と、カード 24・26 の呼び口だけ。旧経路は 1 バイトも書き換えない。
+- ⚠ 宿(tavern.html)から入るので、URL の `?haiganemap=0` は index.html へは自動で渡らない。受入とテストは index 直起動(`index.html?scenario=haigane-ch1&haiganemap=0` 相当)で両腕を当てる。tavern 経由で旧版を出す必要は無い(開発用の戻し口)。
+
+---
+
+## 8. 受入 — `tools/verify_haigane_ch1.js` の言い直しと追加(port は今の 10796〜10808 のまま)
+
+**言い直し(3 ノード前提)**
+- (0b) `nodeCount === 3 && bossNode === 'n2'` → 既定は **`nodeCount === 2 && entry === 'n0' && bossNode === 'n1' && bossKind === 'bugbearGrash'`**。ラベルも「2 ノード / boss n1」。`?haiganemap=0` の腕では今の 3 ノードの式のまま緑。
+- ヘッダの注記(「カード13 は n1 入場」「A2 は n0」「3 ノードが組み上がり」)を新版に合わせる。
+- 変異アンカー `cardincombat`(`if (encounterActive || encounterRunning || window.__autoplay || !DFHandout.isEnabled()) {`)と `nocry`(`"enemy.cry.forestWolf":     [`)は**残す**(行を変えない)。
+
+**追加(既定 = 新版)**
+1. n0 の絵が `a0big`(33×22)・n1 が `a1big`(39×23)で、`largeRoomSize()` が両方で非 null(= 引きのズームが掛かる)。
+2. MASK を 4 近傍 BFS: 起点 → 出口のゲート、n1 の入場 → 玉座の前・敵の全タイル・スネクの spot・檻の spot が届く。孤立 0。
+3. 敵 8 体の内訳が今と同じ(goblin 6・forestWolf 1・bugbearGrash 1)で、どの敵も起点から 6 タイル以上。
+4. カード 24 が檻の spot、26 がボス扱いの瞬間に出る(戦闘中は記録だけ)。13・25・1 は今どおり。
+5. `?haiganemap=0` で 3 ノード・旧 `n0big/n1big/n2big`・旧カードの出方に戻る(両腕の反転で測る)。
+6. 起動時 lint error 0(`graph-painting-aspect`・`graph-gate-not-floor`・`graph-dir-mismatch` を名指しで見る)。
+
+**負のコントロール**(`--negative`・変異を 1 本ずつ別起動・予告の赤が欠けたら exit 1): 例 = 39:23 の aspect 行を外す / a1big の MASK で入口の列を塞ぐ / カード 26 の新しい呼び口を消す / `HAIGANE_MAP_OFF` を常に真にする。罠E(自分のアンカーが他の `tools/*.js` に出ない)の自己検査を入れる。
+
+**強さ**(assert しない): `probe_haigane_balance.js`(port 10809・ノード数に前提なし)を N=10 で流し、クリア率・所要時間・倒れた人数を §12 へ。今の 3 ノード版の値(2026-12-11 の N=10)と並べる。
+
+---
+
+## 9. 言い直しが要る既存の検証・非退行
+
+- `verify_swamp_novice.js` (4b) の文言(a0big/a1big を足す)。(4c)「node を持たないキーの総数 = 12」は変わらない見込み(新キーにも `node:true`)。
+- `driver_graph_p6 (2c)` = 39:23 の aspect を足せば緑の見込み。
+- `driver_mapeditor_painting` (1a)(1a2)(1d2) = サイズの種類数は 33×22・39×23 が既にあるので増えない見込み。テーマ数・ラベルは変えない。
+- `driver_graph_sce1`(振り分け行)・`verify_witch_hut` / `verify_frost_hold`(カード 1 の行)・`verify_clear_narration` = 行を変えないので緑のはず。
+- 全数走査は不要の見込み(触るのは灰鐘のノードだけ)。上の名指しの母集団 + `verify_haigane_ch1` + `driver_graph_p6` + `verify_plaza_crowd` を前景で流す。
+
+---
+
+## 10. 実機/実感の確認(ここが本当の受入)
+
+- PC とスマホで第1話を通しで遊び、道中で村 → 森 → 洞窟の口、洞窟で区画を回って玉座へ、の流れが廃坑と同じ縮尺に見えるか。
+- 引きのズームで敵と味方が小さすぎないか(廃坑と同程度か)。
+- 門と丸太橋で隊列が詰まりすぎないか。
+
+---
+
+## 11. changelog(index.html を触るので必須)
+
+例:「灰鐘の修道院 第1話の戦場を、最初のクエスト『廃坑』と同じ大きな 2 枚(森の道・牙の洞窟)に描き直しました」。
+
+---
+
+## 12. 依頼者の判断(✅ 2026-12-13 決定 = 4 点ともおすすめ案)
+
+- 決定: 1 = 燃える納屋の前にゴブリン 3 体 / 2 = カード 26 は玉座に近づいてボス扱いになったとき / 3 = カード 24 は檻の前 / 4 = 門と丸太橋は MASK で通れる扱いにして 2 マス幅(絵は直さない)。
+- 以下は起草時の選択肢(記録)。
+
+1. **道中の戦闘の場所**: 燃える納屋の前(村の庭)にゴブリン 3 体(台本どおり)。庭が狭いので起点との距離が 5〜6 タイルしか取れない。別案 = 洞窟の口の前の空き地に見張りとして置く(廃坑 n0 と同じ形・距離が取れる)。
+2. **カード 26(グラッシュ)を出す時**: 玉座に近づいてボス扱いになった瞬間(おすすめ)/ 洞窟に入ったとき(カード 13 と続けて 2 枚)。
+3. **カード 24(トビー救出)を出す所**: 檻の間に近づいたとき(おすすめ)/ ボスを倒した後(檻を開ける場面として)。
+4. **門と丸太橋の幅**: 絵では約 1 マス。MASK で開いた扉と橋の縁を通れる扱いにして 2 マスにする(おすすめ・絵は直さない)。
+
+---
+
+## 13. やらないこと
+
+- グラッシュの「HP 半分で逃げかけ」・トビーの檻を開ける演出(今もコードに無い。別件)。
+- 宿・御者・依頼受け・カードの器・札帖・保存の変更。
+- 敵の数値・報酬・台詞の変更(強さは測るだけ)。
+- 灰鐘の第2話以降・ほかの行き先(菌糸洞・砂漠の墳墓など)への横展開(この試作の実感を見てから別件で)。
+- Codex への新しい絵の依頼(2 枚は決定済み)。
