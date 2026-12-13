@@ -17,6 +17,7 @@
 | 2 2 ノードの本体 **✅ 完了 `a9ed522`**(実測は §15) | `HAIGANE_MAP_OFF`(`?haiganemap=0`)+ `buildHaiganeCh1Run` の新しい 2 ノード / 旧 3 ノードは無改修で残す / 敵・入口・出口・イベント・カードの付け替え(§5・§6) | 1 周クリア(Lv3・4 人)→ 宿へ帰還。`?haiganemap=0` で今の 3 ノードが出る |
 | 3 受入 + 強さ + 言い直し **✅ 完了 `e46efb6`/`9d58297`**(実測は §16) | `verify_haigane_ch1.js` の 3 ノード前提を言い直し + 新しい check(§8)/ `probe_haigane_balance.js` N=10 / 名指しの既存ドライバ(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑・強さの実測を §12 へ |
 | 4 宿の地図の差し替え(実測は §17) | `make_grid_map` GRIDS "haigane-inn" を v2(15×10・96px)へ焼き直し(旧 v1 の焼き絵は別名で残す)/ `tavern.html` の `HAIGANE_INN_MASK`/`HAIGANE_INN_MAP`/`HAIGANE_INN_SPAWN`・背景画像を v2 へ・`?innmap=0` で旧 24×16/64px/v1 へ / `js/npc-crowd.js` の `HAIGANE_INN` を新座標へ | 宿が銀の鹿亭と同じ縮尺(1 マス=人 1 人)・MASK 15×10 が 4 近傍 BFS で孤立 0・`?innmap=0` で旧に戻る・検証緑 |
+| 5 宿の人を 2 倍で描く(実測は §18) | `js/map-walk.js` の create に `spriteScale`(既定 1)を足し SPRITE を使う描画を倍率へ揃える(既定 1 = 1 バイトも不変)/ `tavern.html` の宿 create で既定 v2 のとき `spriteScale: 2`・`?innbig=0` で 1 へ / `verify_plaza_crowd` の row0 アンカーを新しい folkDraw 行へ言い直し | 既定で宿の人が 2 倍(96px マスに対し家具と釣り合う)・`?innbig=0`/`?innmap=0` は従来どおり 1 倍・闇市と他の map-walk 利用は 1 バイトも不変・検証緑 |
 
 - ★ 1 項目 = 裏実行 60 分。index.html を触る STEP ごとに changelog 1 行(§11)。
 - ★ 走行中は自分で `verify_* / driver_* / probe_*` を並行で流さない(port がぶつかる)。
@@ -525,3 +526,39 @@ rect は廃坑と同じにする(中心 col 36 / row 13 がそろう): **n0 道�
 - ④ GRIDS の `desc` は依頼どおり据置(家具の記述は v2 でも概ね妥当。block コメントのみ v2 へ更新)。source png は他シナリオ同様 `assets/maps/` へコミット(provenance)。
 
 **実機確認が残る(§10)**: PC とスマホで宿を開き、(a)1 マス=人 1 人の縮尺で人と家具が小さすぎないか(銀の鹿亭と同程度か)、(b)村人の立ち位置が家具の縁で自然か、(c)戸口から各村人・書き物机へ歩いて詰まらないか。ヘッドレスでは寸法・到達・validate・switch までしか測れない。
+
+---
+
+## 項目5 宿の人を 2 倍で描く(眠れる猪亭 = 灰鐘の宿・map-walk の人の絵だけを倍にする)
+
+- **起草**: 2026-12-14(この実行)。**依頼者の決定(2026-12-14)**= 宿の人の絵を **2 倍**で描く。理由 = 項目4 で宿を v2(15×10・TILE 96)へ上げたが、map-walk の人の絵は **96px マスの中で背が約 6 割**しかなく、宿の家具(1 マス大)に比べて人が小さく見える。今の宿の絵に人を 2 倍で置いた試作で釣り合いが自然だった。
+- **前提**: 宿の人(主人公 + 村人 crowd)は `js/map-walk.js` の **共有部品** `MAP_WALK.create` が描く(闇市ポドルプラザ・将来の map-walk 利用と同じ部品)。SPRITE = 96 の固定値で、主人公/住人の絵の大きさ・足元(`SPRITE*FOOT`)・吹き出しの高さ・住人のタップの当たり(住人 div の寸法)がこの値に揃っている。
+
+### 18-1. 目的
+
+1. 宿(既定 v2)の人の絵を 2 倍にして、家具(1 マス)と釣り合う背丈で見せる。
+2. 闇市ポドルプラザ・他の map-walk 利用は **1 バイトも変えない**(既定 = 倍率 1 のとき描画が今と完全に同じ)。
+3. 旧 24×16/64px/v1(`?innmap=0`)は従来どおり 1 倍。撤退スイッチ **`?innbig=0`** で v2 のまま 1 倍へ戻せる。
+
+### 18-2. 変える所
+
+| ファイル | 変更 |
+|---|---|
+| `js/map-walk.js` | create に `opts.spriteScale`(既定 1)を読む `var spriteScale` と `var SP = SPRITE * spriteScale;` を足す。主人公 `elHero`(幅/高さ/`backgroundSize`)・`placeHero`(足元 `cx - SP/2` / `cy - SP*FOOT` / `backgroundPosition`)・吹き出し `sayFollow`(頭上 `- SP*FOOT`)・住人 `folkDraw`(足元/`backgroundPosition`)・住人 `el`(幅/高さ/`backgroundSize`)の **SPRITE を使う描画を SP へ**。⭐ `spriteScale` 省略(=1)のとき `SP===SPRITE===96` なので生成する style 文字列は 1 バイトも変わらない(= 闇市不変)。`geom()` の `sprite: SPRITE` は据置。影(`.mwHeroShadow`/`.mwNpcShadow` の 44/16・40/14px)は SPRITE を使っていない固定値なので**触らない**(最小変更・足元のまま) |
+| `tavern.html` | `HAIGANE_INN_BIG_OFF`(`?innbig=0`)+ `HAIGANE_INN_SPRITE_SCALE`(既定 v2=2・`?innmap=0` か `?innbig=0` で 1)を `HAIGANE_INN_SPAWN` の隣に宣言。`buildHaiganeInnWalk` の create に `spriteScale: HAIGANE_INN_SPRITE_SCALE` を **新しい 1 行**として足す(⛔ `crowd:`/`onNpcTap:` の行は逐語のまま)。changelog 1 行 |
+| `tools/verify_plaza_crowd.js` | `row0` 変異のアンカー/置換を、SP に書き換えた新しい `folkDraw` の `backgroundPosition` 行へ**言い直し**(必須 = `frozen` が作業ツリーを読むので、素の起動時アンカー検算が 0 件になると exit 3)。倍率 1 の闇市では SP=96 で (1e) の検出力は不変 |
+| `tools/verify_haigane_ch1.js` | 宿の既定(v2)で `spriteScale===2` かつ主人公/村人の描画が 192px の check を 1〜2 本、`?innbig=0` の腕で 1 倍(96px)へ戻る check を足す |
+
+⛔ **触らない**: 銀の鹿亭(`js/tavern-map.js`・酒場の自前描画)・港町・闇市(`?undercity`/`plazaCrowdTV`)・`buildScenarioRun` の振り分け行・`checkDungeonClear` のカード 1 の行・`(3-innhook)` の `crowd:`/`onNpcTap:` 行・灰鐘の戦闘マップ(項目1〜3)・宿マップ(項目4 の寸法/MASK/座標)。村人の `dx/dy`(`js/npc-crowd.js`)は見直してよいが、変えたら §18 に報告。
+
+### 18-3. 撤退スイッチ
+
+- **`?innbig=0`** — 宿は v2(15×10・96px)のまま、人の絵だけ 1 倍へ戻す(= 項目4 完了直後の見た目)。
+- **`?innmap=0`** — 旧 v1(24×16・64px)へ戻す。このとき人も 1 倍(v1 は従来どおり)。
+- 闇市・他の map-walk 利用は `spriteScale` を渡さない = 既定 1 = 1 バイトも不変。
+
+### 18-4. 検証
+
+- `verify_haigane_ch1.js`(素・宿の check に倍率 2/1 の確認を追加)+ `--negative` / `verify_plaza_crowd`(闇市不変 = row0 言い直し後も緑)/ `verify_tavern_map`(銀の鹿亭不変)/ `driver_graph_sce1`。
+- 宿を開いた画面のスクショ(既定 2 倍・`?innbig=0` 1 倍)を `tools/_` 接頭辞で 2 枚(非コミット)。
+- **実機確認が残る**: PC で宿を開いて人がぼやけない/家具と釣り合う背丈か、スマホの縮尺でも自然か。ヘッドレスでは寸法・倍率・switch までしか測れない。
