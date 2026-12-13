@@ -84,6 +84,13 @@
     var map = opts.map, elViewport = opts.viewport;
     if (!map || !elViewport) throw new Error("MAP_WALK.create: map と viewport が要る");
 
+    /* ★[2026-12-14・灰鐘 項目5] 人の絵の倍率 (opts.spriteScale・既定 1)。SP = 描画に使う実セル (SPRITE×倍率)。
+       ⭐ spriteScale を渡さない (= 1) とき SP===SPRITE===96 なので、SP を使う style 文字列は 1 バイトも
+          変わらない (= 闇市ポドルプラザ・他の map-walk 利用は従来どおり)。主人公/住人の絵の大きさ・
+          足元 (SP*FOOT)・吹き出しの高さ・住人のタップの当たり (住人 div の寸法) がこの SP へ揃う。 */
+    var spriteScale = (opts.spriteScale > 0) ? opts.spriteScale : 1;
+    var SP = SPRITE * spriteScale;
+
     var TILE  = map.TILE;
     var MAP_W = map.COLS * TILE, MAP_H = map.ROWS * TILE;
     var signPrefix = (opts.signPrefix != null) ? String(opts.signPrefix) : "plazaSign_";
@@ -116,10 +123,10 @@
 
     var elHero = mk("div", "mwHero");
     elHero.style.position = "absolute";
-    elHero.style.width  = SPRITE + "px";
-    elHero.style.height = SPRITE + "px";
+    elHero.style.width  = SP + "px";
+    elHero.style.height = SP + "px";
     elHero.style.backgroundRepeat = "no-repeat";
-    elHero.style.backgroundSize = (SPRITE * 6) + "px " + (SPRITE * 4) + "px";
+    elHero.style.backgroundSize = (SP * 6) + "px " + (SP * 4) + "px";
     elHero.style.transformOrigin = "50% 100%";
     elHero.style.pointerEvents = "none";
     elHero.style.zIndex = "3";
@@ -155,10 +162,10 @@
     function placeHero(cx, cy) {
       /* ⭐ 足元をタイル中心に置く (写経元 tavern.html placeHero の 2 行そのまま)。
          ⚠ 位置の出所を 2 つ持たない。 */
-      elHero.style.left = (cx - SPRITE / 2) + "px";
-      elHero.style.top  = (cy - SPRITE * FOOT) + "px";
+      elHero.style.left = (cx - SP / 2) + "px";
+      elHero.style.top  = (cy - SP * FOOT) + "px";
       elHero.style.transform = facingLeft ? "scaleX(-1)" : "none";
-      elHero.style.backgroundPosition = (-frame * SPRITE) + "px " + (-SHEET_ROW_RIGHT * SPRITE) + "px";
+      elHero.style.backgroundPosition = (-frame * SP) + "px " + (-SHEET_ROW_RIGHT * SP) + "px";
       elShadow.style.left = cx + "px";
       elShadow.style.top  = cy + "px";
       /* 灯り: 舞台の 2 倍の板の中心 (MAP_W, MAP_H) を足元 (cx, cy) へ重ねる */
@@ -413,7 +420,7 @@
       var half = sayW / 2 + 4;
       var bx = Math.min(MAP_W - half, Math.max(half, p.x + p.dx));
       /* 縦 = 頭の上 (translate -100% なので top は紙の下端)。上端でも切れないよう寄せる。 */
-      var by = Math.max(sayH + 4, p.y + p.dy - SPRITE * FOOT - 8);
+      var by = Math.max(sayH + 4, p.y + p.dy - SP * FOOT - 8);
       sayEl.style.left = bx + "px";
       sayEl.style.top  = by + "px";
     }
@@ -437,10 +444,10 @@
 
     function folkDraw(p) {
       var fx = p.x + p.dx, fy = p.y + p.dy;
-      p.el.style.left = (fx - SPRITE / 2) + "px";
-      p.el.style.top  = (fy - SPRITE * FOOT) + "px";
+      p.el.style.left = (fx - SP / 2) + "px";
+      p.el.style.top  = (fy - SP * FOOT) + "px";
       p.el.style.transform = p.left ? "scaleX(-1)" : "none";
-      p.el.style.backgroundPosition = (-SPRITE * p.frame) + "px " + (-SPRITE * SHEET_ROW_RIGHT) + "px";
+      p.el.style.backgroundPosition = (-SP * p.frame) + "px " + (-SP * SHEET_ROW_RIGHT) + "px";
       p.sh.style.left = fx + "px";
       p.sh.style.top  = fy + "px";
       if (sayOwner === p) sayFollow(p);
@@ -512,14 +519,14 @@
         var el = mk("div", "mwNpc");
         el.setAttribute("data-mw-npc", n.key);
         el.style.position = "absolute";
-        el.style.width  = SPRITE + "px";
-        el.style.height = SPRITE + "px";
+        el.style.width  = SP + "px";
+        el.style.height = SP + "px";
         el.style.backgroundRepeat = "no-repeat";
         /* ★[灰鐘] シートの段数。既定 4 (576x384 の歩きシート = 闇市の住人は従来どおり)。
            宿の村人の立ち絵は敵形式の 576x480 (段 5) なので n.sheetRows=5 を渡す。段 3 の歩きを
            正しく読めるよう、シートの実高に合わせて拡縮する (4 のまま 480 を 384 へ潰すと段がずれる)。 */
         var sheetRows = (n.sheetRows > 0) ? n.sheetRows : 4;
-        el.style.backgroundSize = (SPRITE * 6) + "px " + (SPRITE * sheetRows) + "px";
+        el.style.backgroundSize = (SP * 6) + "px " + (SP * sheetRows) + "px";
         el.style.backgroundImage = 'url("' + n.sprite + '")';
         el.style.transformOrigin = "50% 100%";
         el.style.zIndex = "3";
