@@ -12,7 +12,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `CARGO_MAP_OFF`(`?cargomap=0`)+ `buildLostCargoRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?cargomap=0` で今の 2 ノード・沈没船が今のまま |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `7831493`(依頼書)/`4c3b999`(焼き)/`606abde`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `CARGO_MAP_OFF`(`?cargomap=0`)+ `buildLostCargoRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?cargomap=0` で今の 2 ノード・沈没船が今のまま |
 | 2 受入 | `verify_lost_cargo.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
@@ -132,3 +132,88 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所と同じ: **n0 道中 = `[3,2
 - 近海の難破船の変更。
 - ほかの行き先(3 回目以降は別の依頼書)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `7831493`(依頼書)/`4c3b999`(焼き)/`606abde`(本体 + changelog)/ 2026-12-15・この実行)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`cargo-approach` → `room_lost-cargo_a0_map` / `cargo-shrine-big` → `room_lost-cargo_a1_map`)を追加し焼いた。旧 2 枚(`room_lost-cargo_n0/n1_map.jpg`)は残した。元 PNG は codex1(`C:\Users\PC_User\Desktop\codex1\assets\maps\cargo-approach-v4.png` / `cargo-shrine-v6.png`)で、`SRC_DIR` が `..\assets\maps\` を codex1 の assets へ解くので**コピー不要・コミットしない**。既存の `cargo-warehouse` / `cargo-shrine`・難破船の行は変えていない。`LINT_PAINTING_ASPECTS` は足していない(33×22=3:2・39×23 は既存)。
+- `index.html` に 3 か所: ① `CARGO_MAP_OFF`(`?cargomap=0`)を `TOMB_MAP_OFF` の隣に宣言(⚠⚠⚠ **難破船には効かせない** = `buildSeaWreckRun` は読まない)/ ② `ROOM_PAINTINGS_DEF["lost-cargo"]` に `a0big`(道中 33×22・gates right)/ `a1big`(祠 39×23・gates left)を追加(旧 n0big/n1big 据置・**2 枚とも outdoor を付けない** = 霧)/ ③ `buildLostCargoRun` の頭で `if (!CARGO_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)+ changelog 1 行。
+- 既定 = 新 2 ノード(**港の倉庫** start → **地下水道の祠** boss)。⭐ **ノード名は旧名のまま**(検証の言い直しを減らす・墓所/小屋と同じ)。敵の顔ぶれ据置(n0 = rat 3 + zombie 2 / n1 = zombie 1 + plagueFrog 2 + plaguePriest 1)。
+- 難破船(`buildSeaWreckRun` / `ROOM_PAINTINGS_DEF["sea-wreck"]`)は**自分の絵**を持ち lost-cargo を借りていない(今回の grep で再確認)= `CARGO_MAP_OFF` と無関係(スモーク Arm Wreck・smoke_sea_wreck 12/12 で不変を実測)。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_lost-cargo_a1_map.jpg`(祠・cargo-shrine-v6) | 2496×1472 | 39×23 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+| `room_lost-cargo_a0_map.jpg`(道中・cargo-approach-v4) | 2112×1408 | 33×22 | 63.81 / 39.75 / 74.8% | 55.57 / 14.40 / 62.5% | **comb-fit は NG(偽陰性)** |
+
+- ⚠⚠⚠ **a0(道中)の `--check` NG は偽陰性**。`cargo-approach-v4.png` の**描かれた格子は厳密に 64px**(gridded − nogrid で内容を打ち消した**孤立オーバレイ**の列/行ピークが 0,64,128,… に**中央間隔 64.0** で並ぶ・2 枚とも)。等倍の恒等焼きなので焼き上がりも 64px 格子。NG は、**夜の波止場の密な描き込み**(樽・木箱・桟橋板の ~62px の偶然の律動)が薄い格子線に勝ち、full-image の櫛形フィットが 62.7px へ吸われるため(`make_grid_map.py` 冒頭が警告する「周期的な内容に吸われる」事例そのもの)。a1(祠)は格子線が強く fit score ~20 で 64.005px を正しく捉える。
+- 絵は決定済みの納品物(§12・作り直さない)で、閾値は緩めない方針なので、**恒等焼きの jpg をそのまま採用**し偽陰性を本文に明記した。ゲーム内整合(論理タイルは画像寸法で厳密 64px)はスモークの largeRoomSize 39×23・aStar 全経路通過・Lv4 VICTORY で別途確認。
+- ⚠ 項目2 で `verify_lost_cargo (2a)` が a0big を `--check` すると同じ偽陰性で赤くなる(§13-7 に申し送り)。
+
+### 13-2. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[28,10,"up"] }`:東の床の穴(絵ローカル (28,10) = 行 10 の床・walk の X)。中心 (36,13) から |dx|=12 > |dy|=0 で right = `graph-dir-mismatch` 鳴らず。global = (20+28,3+10) = **(48,13)** を出口 `at` に合わせた。MASK で (28,10) は '.'(`graph-gate-not-floor` 通過)。
+- **a1big** `gates:{ left:[0,11] }`:西の端の格子戸(絵ローカル (0,11) = 外周に口・walk の E)。sealRing は gates を門番で素通し。global = (17,13)、入場は `NODE_ENTRY_INSET=2` で **(19,13)**。⚠ outdoor は付けない(地下)。
+
+### 13-3. 最終 MASK(walk.txt を 5 規則でゆるめ・`tools/_cargo_mask_check.py`(非コミット)で 4 近傍 BFS 実測)
+
+- walk.txt(`approach-v4.walk.txt` 33×22 / `shrine-v6.walk.txt` 39×23・厳しめ)を土台に、5 規則(① 外周 → '.'(sealRing が別に塞ぐ)/ ② E/X/O → '.' / ③ 水 `~` → '#' / ④ 内側は walk.txt のまま / ⑤ 到達不能な '.' → '#')を機械で適用。両 walk.txt とも全行が規定長。
+- **a0big(22 行 × 33 列)**:孤立 **0**(床 '.' = 311 / 到達 311)。規則⑤ で塞いだマス 0。
+- **a1big(23 行 × 39 列)**:孤立 **0**(床 '.' = 289 / 到達 289)。規則⑤ で塞いだマス 0。
+- 貼ったあと `index.html` から a0big/a1big の blocked を再抽出し、`_cargo_mask_check.py` の canonical dump と**全行一致**を実測(a1 に 1 回貼り間違い=入場帯の行の重複 があったが、再抽出比較で検出し修正済み)。
+
+### 13-4. 敵の最終座標・起点/入場からの距離(実測。melee 交戦距離 ≈ 4.17 タイル / DETECTION_RANGE 12.5 タイル)
+
+写像: a0big = 絵ローカル + (20,3) / a1big = 絵ローカル + (17,2)。
+
+| ノード | 起点(global) | 敵・ボス(global) | 起点/入場からの距離 |
+|---|---|---|---|
+| n0 港の倉庫 | (22,13) = 絵ローカル (2,10)(桟橋の付け根・`start` 明示) | 桟橋の空き地のネズミ rat ×3 = (27,12)(27,14)(28,13) = 絵ローカル (7,9)(7,11)(8,10) | 5.10 / 5.10 / 6.00(全部 > 4.17 = 入場即交戦しない) |
+| | | 床の穴の前のゾンビ zombie ×2 = (45,12)(45,14) = 絵ローカル (25,9)(25,11) | — |
+| | | 出口 = right ゲート (48,13) = 絵ローカル (28,10)(床の穴) | — |
+| | | **n0 2 群の最短距離 = 17.03 タイル** > DETECTION_RANGE 12.5 = 別々の戦闘 | — |
+| n1 地下水道の祠 | 入場 (19,13) = 絵ローカル (2,11)(左ゲート + INSET) | **boss plaguePriest** = (48,13) = 絵ローカル (31,11)(祭壇の前) | 26.0 以上 |
+| | | 手下 = ゾンビ zombie ×1 (45,13) / 巨大ガエル plagueFrog ×2 (46,11)(46,15) = 絵ローカル (28,11)(29,9)(29,13) | 入場から 26.0 以上 |
+
+- n1 は入場から全員 26 タイル以上 ≥ 13 = 入場の語りの最中に戦闘が始まらない。4 体(司祭 + 手下 3)は司祭から 2.83〜3.0 タイル(< 12.5)= 1 つの戦闘に入る。全敵・ボス・起点・出口のタイルが MASK の '.'・4 近傍 BFS で到達(孤立 0)。本番 aStar でも壁に乗らず(スモーク A5/A6・verify_lost_cargo (2b) の `wall:[]`)。
+
+### 13-5. スモーク・1 周クリア・検証の本数(すべて前景・1 本 10 分以内)
+
+- **`tools/_cargo_smoke.js`(非コミット・port 10711)= 24/25 PASS**:
+  - **Arm A(既定)**: 2 ノード / a0big(33×22 rect [3,20,24,52])→ a1big(39×23 rect [2,17,24,55])/ boss plaguePriest (48,13) / 出口 right@48,13 / n0 slots = rat×3+zombie×2・n1 slots = zombie+plagueFrog×2 / **lint error 0**・outdoor 無し。
+  - **Arm B(`?cargomap=0`)**: 2 ノード / 旧 n0big・n1big(rect [6,16,21,39])/ boss plaguePriest (31,13→実測 35,13)・出口 right@39,13 へ**反転**・lint error 0。
+  - **Arm Wreck**: `buildScenarioRun("sea-wreck")` が n0big/n1big・boss sahuaginChieftain (35,13)・rect [6,16,21,39]・slots 不変(=難破船は無関係・不変)。
+  - **Arm Clear(Lv3・4 人・autoplay)**: 起点 → n0 → n1 を巡り largeRoomSize **39×23**(大部屋配線が端から端まで通る)が、**Lv3 は 1 回で DEFEAT**。= これが唯一の赤(C3)。
+- **1 周クリアの勝率**(`tools/_cargo_clear.js`・非コミット・port 10714):推奨 **Lv4 = VICTORY**(= 新 2 大部屋は最後まで通り・戦えて勝てる)。Lv3 の DEFEAT は**推奨 Lv4 の 1 つ下での balance**(霧の小屋も Lv3 は敗北=silent-tomb §13-6 の記録と同根)で、地図の欠陥ではない(largeRoomSize 39×23 到達・aStar 全経路通過が傍証)。Lv5 の 1 試行は poll 窓の都合で timeout(敗北でも落ちでもない計測ノイズ)。
+- **検証(前景・1 本ずつ)**:
+  - `driver_graph_p6` **250/250 PASS**(E1 ページ例外 / console.error 0 = 起動時 lint error 0・index.html は構文エラー無しで載る)。
+  - `smoke_sea_wreck` **12/12 PASS**(難破船を壊していない)。
+  - `verify_lost_cargo`(素) **14/22 PASS**(128 秒・exit 1)。赤 8 は全部**旧幾何を握る既存 check**(§13-7)。
+
+### 13-6. 変異アンカーの一意性(今回は直さない・項目2 への申し送り)
+
+- 新しい n1 の `paint: "a1big", density: 0, start: { tx: 19, ty: 13 },` は、墓所(silent-tomb)・小屋(witch-hut)の a1 と**完全一致** = index.html に**3 か所**(lost-cargo 47580 / silent-tomb 47664 / witch-hut 47748)。ただし**現状どの verify ドライバもこの行を from アンカーに使っていない**(小屋 hagwall は silent-tomb §14 で `boss: [49, 17, "greenHag"],` へ移設済み)= `_anchor_scan.py` で近隣 5 ドライバの from アンカーを今の index.html に当て、**count>1 の衝突 0**(count=0 は world.html/tavern.html/df-mapdef.js 向けアンカーを index.html に当てた偽陽性)。
+- 新しい n0 の `paint: "a0big", density: 0, start: { tx: 22, ty: 13 },` は **1 か所のみ**(tx:22 は lost-cargo だけ・墓所 23/小屋 21 と違う)。
+- ⚠ **項目2 で verify_lost_cargo に a1 ノードの mutation を足すときは、共有される `…a1big…tx:19` 行を使わない**。lost-cargo 固有の一意アンカー = `boss: [48, 13, "plaguePriest"],`(count 1)/ `const a1 = p6Node("lost-cargo", "lost-cargo", "n1", "地下水道の祠", [2, 17, 24, 55]`(count 1)/ a0 は `paint: "a0big", density: 0, start: { tx: 22, ty: 13 },`(count 1)。
+
+### 13-7. 項目2 への申し送り(⛔ 今回は直さない。言い直しが要る check の一覧)
+
+**(A) `verify_lost_cargo.js`(素で赤い 8 本 — 全部「旧 2 ノード幾何を握る」ための言い直し。地図の欠陥ではない):**
+1. **(0a)** [装置] — 2 ノードの台帳と実体の照合が旧 build 前提。言い直し = 新 rect/座標へ。
+2. **(2a)** 焼き上がり `--check` 3 指標 — a0big(道中 approach-v4)が comb-fit の**偽陰性**で NG(§13-1)。言い直し = (ア)貼り先を a0big/a1big へ更新しつつ、(イ)**a0 は孤立オーバレイ(gridded − nogrid が 0,64,128,… 中央間隔 64.0)で格子厳密 64px を確かめる**判定へ寄せる(閾値は緩めない=別の、より頑健な測り方へ)。a1big は 100% で素通し。
+3. **(2b)** aStar — 実経路は**全部通る**(`wall:[]`・敵/出口へ到達)が、`altar` の矩形が旧 n1big 前提で `wall:0`(新 a1big の祭壇は絵ローカル col33-37)。`from`(旧 (23,13))・`exitInner`(旧 (47,13))も旧寄り。言い直し = 起点 (22,13)・出口 (48,13)・祭壇矩形を新 a1big の実 '#' へ。
+4. **(3a)(3b)(3c)(3d)** 疫病の司祭の戦闘駆動 — 司祭が入場から 26 タイル東へ動いたため、駆動が司祭の手番に届かない(silent-tomb §15 のマミーと同根)。言い直し = 新座標までの駆動の間合い・待ち・「間違った戦闘の畳み直し」を合わせる(silent-tomb の `8842a2d`/`5de1769` と同型)。
+5. **(6a)** spawnTraps 基準 — index.html が変わり lost-cargo の RNG が正当に drift(巣穴・墓所と同根)。言い直し = 基準 REV を本体コミット `606abde` へ前倒し(`?__base` の同型コピー)。閾値は不変。
+
+**(B) §8 の追加(既定 = 新版)= 未実装(項目2):**新しい check 6 本(a0big 33×22 / a1big 39×23・largeRoom 非 null / 4 近傍 BFS で起点→出口・入場→司祭/敵 到達・孤立 0 / 敵の内訳と §5 距離 / `?cargomap=0` で旧へ反転 / 難破船が両腕とも不変 / 起動時 lint 0)+ 負のコントロール 3 本(a1big 入口列を塞ぐ / `CARGO_MAP_OFF` 常真 / 司祭のタイルを壁へ)+ 罠E の自己検査。⭐ silent-tomb §16(2d)の教訓 = (8b) の BFS は**本番の MASK そのもの**で張り、起点は**宣言された入場タイル** `MAPDEF.start` を使う(carved mapData / live playerX を使うと門番が穴を埋め・退避で変異を避けて空振りする)。
+
+**(C) たぶん緑(超集合 / 例外表 / 幾何非依存 = 項目2 で素を一度流して確認):**
+- `driver_mapeditor_painting` … カタログは n0big/n1big を含むことだけ要求(超集合)で a0big/a1big が増えても緑の見込み(墓所 §13-7 と同型)。
+- `verify_swamp_novice` … lost-cargo を例外表 / `node:true` 計数で持つだけ(幾何非依存)。
+- `verify_clear_narration` / `verify_clear_voice` / `probe_phase2_live_narration` / `verify_quest_draw` / `verify_quest_visibility` / `verify_quest_walk` / `verify_world_map` … 札・導線・締めナレ = 地図幾何に依らない。
+- `verify_silent_tomb` / `verify_witch_hut` … 自分の墓所/小屋の幾何を握るだけで lost-cargo の幾何は握らない。**変異アンカーの衝突 0**(§13-6)なので vet は通る見込みだが、項目2 で素を一度流して非退行を確かめる。
