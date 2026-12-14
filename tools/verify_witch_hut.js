@@ -874,6 +874,20 @@ async function runSuite(browser, port, mutKey, label) {
       if (!B) k = enemies.find((e) => e.alive && !e.inactive && !e.passiveNpc && e.type === W) || null;
       if (!k) k = enemies.find((e) => e.alive && !e.inactive && !e.passiveNpc && !(e.def && e.def.isBoss)) || null;
       o.approach = k ? k.type : null;
+      /* ★[2026-12-15 項目2・2c] BLOCK 無しの「他のボス」戦で、英雄AIが入場直後に別の群れ (または墓所 n1 では
+       *   encounterEnemyIndices=[] の空の encounter) へ自動で交戦してしまい、見張る型 W (マミー等) がその戦闘に
+       *   居ないことがある (プローブ実測: 墓所 n1 は 1.2 秒で encounterActive=true・encounterEnemyIndices=[]・mummyHp=87 のまま
+       *   ~2 秒で自然終了 = warp がスキップされマミーが 0 手番になる真因)。その戦闘を畳んでから W の脇で始め直す
+       *   (= 参加中の非 W の敵を倒し encounter を下ろす・空なら自然終了を待つ)。W がその戦闘に居る / そもそも encounter が
+       *   無いときは何もしない (= warren/cargo の warp 経路・BLOCK 有りの小屋ハグ戦は不変)。silent_tomb battle() の 5de1769 と同じ形。 */
+      const encHasW = () => encounterActive && typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices) && encounterEnemyIndices.some((i) => enemies[i] && enemies[i].type === W);
+      if (!B && k && encounterActive && !encHasW()) {
+        o.foldedWrongEnc = true;
+        const idxs = (typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices)) ? encounterEnemyIndices.slice() : enemies.map((e, i) => i);
+        for (const i of idxs) { const e = enemies[i]; if (e && e.alive && !e.passiveNpc && e.type !== W) { try { e.hp = 0; defeatEnemy(i); } catch (ex) {} } }
+        const tc = performance.now();
+        while ((encounterActive || encounterRunning) && performance.now() - tc < 10000) await new Promise((r) => setTimeout(r, 150));
+      }
       if (!encounterActive && k) {
         const ktx = Math.floor((k.x + k.def.displaySize / 2) / TILE_SIZE), kty = Math.floor((k.y + k.def.displaySize / 2) / TILE_SIZE);
         playerX = (ktx - 2) * TILE_SIZE - 16; playerY = kty * TILE_SIZE - 26;
