@@ -921,6 +921,38 @@ GRIDS = {
         #   1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = **足さない** (実測で確かめる)。
         #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘 a1big・巣穴 a1big と同サイズ。
     },
+    # ──────────────────────────────────────────────────────────────────────────────
+    #   ★[2026-12-15 沈黙の墓所マップ廃坑縮尺化] 旧 tomb-hall / tomb-crypt (前室 24x16 / 玄室 24x16) を
+    #   道中 1 枚 (33x22) + 玄室 1 枚 (39x23) へ畳む = 廃坑 goblin-mine・灰鐘 haigane-ch1・巣穴 kobold-warren・
+    #   小屋 witch-hut と同縮尺。codex1 dnd-map-maker 納品 (tomb-approach-v3.png / tomb-crypt-v3.png)。
+    #   小屋 (hag-approach / hag-home) と同じ作り方 (格子の無い絵 + コードで重ねた原点 0・64px 丁度の線 + -nogrid)。
+    # ⚠ out 名は旧 room_silent-tomb_nN_map と衝突させない (a0/a1。旧 2 枚の jpg は消さない)。
+    #   ⚠⚠⚠ 旧 room_silent-tomb_n0/n1_map.jpg は崩れた魔術師の塔 (buildArcaneTowerRun) が themeId silent-tomb で
+    #     借りている = **絶対に消さない・作り直さない**。本 2 行は a0/a1 を足すだけ。
+    #   ★貼り付け (ROOM_PAINTINGS_DEF の a0big/a1big) と buildSilentTombRun の 2 ノード化は**項目1** (同じ実行)。
+    "tomb-approach": {
+        "src": r"..\assets\maps\tomb-approach-v3.png",
+        "out": "room_silent-tomb_a0_map",      # ★貼り先 = 墓所 道中ノード a0「墓所の前庭」(廃坑 n0 と同じ 33x22)
+        "desc": "小島の墓地と両開きの門 (西の舟着き場から東の下り階段まで途切れない道・西の広場と中庭・row 10 付近 = 入口から下り階段まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,               # 等倍 (2112x1408 をそのまま 33x22 マスに切る = 恒等の焼き)。
+        # ⚠ 33x22 = 3:2 = 既存 LINT_PAINTING_ASPECTS の「ノードボス 9x6 (3:2)」と同比なので在庫に行は要らない
+        #   (33*6 = 198 = 22*9)。廃坑 goblin-mine n0 (ENTRY=33x22)・灰鐘 a0big・巣穴 a0big・小屋 a0big と同サイズ。
+    },
+    "tomb-crypt-big": {
+        "src": r"..\assets\maps\tomb-crypt-v3.png",
+        "out": "room_silent-tomb_a1_map",      # ★貼り先 = 墓所 ボスノード a1「魔法使いの玄室」(廃坑 n1 と同じ 39x23)
+        "desc": "魔法使いの玄室 (西の入口の階段 → 控えの間 → 北の回廊 → 東の大きな石棺まで貫く横断路・台座・燭台・脇の墓室・row 11 付近 = 入口から石棺の前まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        # ⚠ 39x23 = 1.6957 はどの既存 LINT_PAINTING_ASPECTS 行とも比が一致しないが、灰鐘 a1big のときに在庫へ
+        #   1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = **足さない** (実測で確かめる)。
+        #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘 a1big・巣穴 a1big・小屋 a1big と同サイズ。
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
