@@ -743,6 +743,19 @@ async function runSuite(browser, port, mutKey, label) {
         for (const e of enemies) if (e.alive && !(e.def && e.def.isBoss) && (!k || e.x > k.x)) k = e;
       } else k = enemies.find((e) => e.alive && !e.inactive && !(e.def && e.def.isBoss)) || null;
       o.approach = k ? k.type : null;
+      /* ★[2026-12-15 項目2・2b] 英雄AIが近い群れ (大部屋 n0 では舟着き場のすぐ東の骸骨) へ自動で交戦してしまい、
+       *   見張る W (東の番人 / マミー) がその戦闘に居ないことがある。その戦闘を畳んでから W の脇で始め直す
+       *   (= 参加中の非 W の敵を倒して encounter を下ろす)。W がその戦闘に居る / そもそも encounter が無いときは何もしない
+       *   (= enterNode 直後で敵が遠い fresh ページの他ボス戦は不変)。これをしないと間違った戦闘が終わらず (finish は
+       *   W の手番を待つ) 120 秒で打ち切られ、共有ページの後続 (n1) まで壊れる。 */
+      const encHasW = () => encounterActive && typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices) && encounterEnemyIndices.some((i) => enemies[i] && enemies[i].type === W);
+      if (k && encounterActive && !encHasW()) {
+        o.foldedWrongEnc = true;
+        const idxs = (typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices)) ? encounterEnemyIndices.slice() : enemies.map((e, i) => i);
+        for (const i of idxs) { const e = enemies[i]; if (e && e.alive && !e.passiveNpc && e.type !== W) { try { e.hp = 0; defeatEnemy(i); } catch (ex) {} } }
+        const tc = performance.now();
+        while ((encounterActive || encounterRunning) && performance.now() - tc < 10000) await new Promise((r) => setTimeout(r, 150));
+      }
       if (!encounterActive && k) {
         const ktx = Math.floor((k.x + k.def.displaySize / 2) / TILE_SIZE), kty = Math.floor((k.y + k.def.displaySize / 2) / TILE_SIZE);
         playerX = (ktx - 2) * TILE_SIZE - 16; playerY = kty * TILE_SIZE - 26;
