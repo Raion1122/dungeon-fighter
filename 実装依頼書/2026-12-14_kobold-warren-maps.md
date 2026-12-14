@@ -12,7 +12,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `WARREN_MAP_OFF`(`?warrenmap=0`)+ `buildKoboldWarrenRun` の新しい 2 ノード / 卵の親の座標の付け替え / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人)・`?warrenmap=0` で今の 2 ノード |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `6473c2f`(依頼書)/`b06af2f`(焼き)/`67cbacf`(本体)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `WARREN_MAP_OFF`(`?warrenmap=0`)+ `buildKoboldWarrenRun` の新しい 2 ノード / 卵の親の座標の付け替え / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人)・`?warrenmap=0` で今の 2 ノード |
 | 2 受入 | `verify_kobold_warren.js`・`verify_egg_parent.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
@@ -134,3 +134,80 @@ rect は廃坑・灰鐘と同じ(中心 col 36 / row 13 がそろう): **n0 道�
 - 敵の数値・報酬・台詞・語りの変更。卵の仕掛けそのものの変更。
 - 魔女の小屋ほか、ほかの行き先(魔女の小屋は次の実行で別の依頼書)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `6473c2f`(依頼書)/`b06af2f`(焼き)/`67cbacf`(本体 + changelog)/ 2026-12-14・この実行)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`warren-approach` → `room_kobold-warren_a0_map` / `warren-inside` → `room_kobold-warren_a1_map`)を追加し焼いた。旧 2 枚(`room_kobold-warren_n0/n1_map.jpg`)は残した。
+- `LINT_PAINTING_ASPECTS` は **足していない**。33×22 = 3:2 は既存「ノードボス 9×6」と同比(`33*6=198=22*9`)、39×23 は灰鐘 a1big のときに既に 1 行(「ノード大部屋 39×23」)が入っている。実測で確認(§13-2)。
+- `index.html` に 5 か所: ① `WARREN_MAP_OFF`(`?warrenmap=0`)を `HAIGANE_MAP_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["kobold-warren"]` に `a0big`(道中 33×22・outdoor・gates right)/ `a1big`(巣穴 39×23・gates left)を追加(旧 n0big/n1big 据置)/ ③ `buildKoboldWarrenRun` の頭で `if (!WARREN_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)/ ④ `SCENARIO_NODE_EXTRAS["kobold-warren"]` の若い赤竜の座標を `WARREN_MAP_OFF ? 34 : 47`(行は 17 のまま)で分岐 / ⑤ changelog 1 行。
+- 既定 = 新 2 ノード(**村はずれの丘** start → **赤い竜の祭壇の間** boss)。敵の顔ぶれ据置(n0 = kobold 5 / n1 = kobold 3 + koboldChief 1)。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+元画像はどちらも codex がコードで重ねた原点 0・64px 丁度の格子。等倍の恒等焼き。
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_kobold-warren_a0_map.jpg`(村はずれの丘) | 2112×1408 | 33×22 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | OK |
+| `room_kobold-warren_a1_map.jpg`(赤い竜の祭壇の間) | 2496×1472 | 39×23 | 1.52 / 0.75 / 99.9% | 1.93 / 0.75 / 99.5% | OK |
+
+両軸・両枚とも許容内。
+
+### 13-2. `LINT_PAINTING_ASPECTS`(足していない。実測で確かめた)
+
+- **33×22(a0big)= 3:2** は既存「ノードボス 9×6 (3:2)」と同比(`33*6 = 198 = 22*9`)→ 足さない。
+- **39×23(a1big)= 1.6957** は灰鐘 a1big のときに `{ w: 39, h: 23, label: "ノード大部屋 39×23 (39:23)" }` が入っている → 足さない(`js/df-mapdef.js` を grep で確認)。
+- 起動時 lint error 0:`driver_graph_p6` 250/250(E1 = ページ例外 / console.error 0)・煙テスト両腕で `[graph] graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch` の警告 0。
+
+### 13-3. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[30,10,"up"] }`:巣穴の口(絵ローカル (30,10) = 行 10 の床)。中心 (36,13) から |dx|=14 > |dy|=0 で right = `graph-dir-mismatch` 鳴らず。global = (20+30,3+10) = **(50,13)** を出口 `at` に合わせた。MASK で (30,10) は '.'(`graph-gate-not-floor` 通過)。
+- **a1big** `gates:{ left:[0,10] }`:西の入口(絵ローカル (0,10) = 外周に口・bandits n7big の left:[0,14] と同型)。sealRing は gates を門番で素通し。global = (17,12)、入場は `NODE_ENTRY_INSET=2` で **(19,12)**。⚠ outdoor は付けない(地の底)。
+
+### 13-4. 最終 MASK(walk.txt を 5 規則でゆるめ・`tools/_warren_mask_check.py` で 4 近傍 BFS 実測)
+
+- walk.txt(`approach-v3.walk.txt` / `inside-v2.walk.txt`・厳しめ)を土台に、E/X/O → '.'・外周 → '.'(規則①、sealRing が別に塞ぐ)を機械で適用。内側は walk.txt のまま(保守的・灰鐘 §14-3 と同じ)。
+- **a0big(22 行 × 33 列)** / **a1big(23 行 × 39 列)** は `index.html` の `ROOM_PAINTINGS_DEF["kobold-warren"]` に貼った(コメント付き)。内容は `_warren_mask_check.py` の dump と同一。
+
+### 13-5. 敵の最終座標・起点からの距離(実測。交戦距離 engagePx 400px = 4.17 タイル / DETECTION_RANGE 12.5 タイル)
+
+| ノード | 起点(global) | 敵・卵(global = 絵ローカル + 写像) | 起点からの距離 |
+|---|---|---|---|
+| n0 村はずれの丘 | (21,13) = 絵ローカル (1,10) | 丘の群れ kobold ×3 = (26,10)(27,10)(27,11) = 絵ローカル (6,7)(7,7)(7,8) | 5.83 / 6.71 / 6.32 タイル(全部 > 4.17 = 入場即交戦しない) |
+| | | 巣穴の見張り kobold ×2 = (46,11)(47,14) = 絵ローカル (26,8)(27,11) | 25.08 / 26.02 タイル |
+| | | 出口 = right ゲート (50,13) = 絵ローカル (30,10)(巣穴の口) | — |
+| | | **n0 2 群の最短距離 = 19.00 タイル** > DETECTION_RANGE 12.5 = 別々の戦闘 | — |
+| n1 赤い竜の祭壇の間 | (19,12) = 絵ローカル (2,10) | **boss koboldChief** = (48,12) = 絵ローカル (31,10)(祭壇の前) | 29.00 タイル |
+| | | 手下 kobold ×3 = (46,11)(46,13)(45,12) = 絵ローカル (29,9)(29,11)(28,10) | 27.02 / 27.02 / 26.00 タイル |
+| | | 若い赤竜 redDragonWyrmling(EGG_PARENT_ON の回)= (47,17) = 絵ローカル (30,15) | 28.44 タイル |
+
+- 全敵・卵のタイルが MASK の '.'・4 近傍 BFS で到達(n0 = 内側 246/246 到達・孤立 0 / n1 = 内側 315/315 到達・孤立 0)。
+- n1 は入場から全員 26 タイル以上 ≥ 13 = 入場ナレの最中に戦闘が始まらない。4 体 + 若い赤竜(族長から 5.1 タイル < 12.5)は 1 つの戦闘に入る。
+- 大部屋ズーム = `largeRoomSize()` が a0big(33×22)/ a1big(39×23)とも非 null(煙テストで w>26 を実測)。祭壇から `BOSS_APPROACH_TILES=8` 以内でボス扱い。
+
+### 13-6. 煙テスト・1 周クリア・検証の本数(前景)
+
+- **煙テスト `tools/_warren_smoke.js`(非コミット・port 10785)**:
+  - **Arm A(既定=新 2 ノード)**: nodeCount 2 / entry n0 / boss n1(koboldChief)/ paint a0big+a1big / 両方大部屋 / `[graph]` 分岐グラフ 1 件・lint 警告 0・pageerror 0。**PASS**。
+  - **Arm B(`?warrenmap=0`)**: nodeCount 2 / paint n0big(23×15)+n1big(23×16)/ lint 警告 0・pageerror 0。旧経路が出る。**PASS**。
+  - **Arm C(1 周クリア・autoplay30・Lv3・4 人)**: **CLEAR / 所要 314s / R10 / 残HP50 / 倒れ 0/4 / pageerror 0**。**PASS**。
+- 検証:
+  - `driver_graph_p6` **250/250 PASS**(起動時 lint error 0・E1 console.error 0)。
+  - `verify_haigane_ch1` **61/61 PASS**(灰鐘を壊していない)。
+  - `driver_mapeditor_painting` **106/106 PASS**(カタログは `kobold-warren:[a0big,a1big,n0big,n1big]` を自己参照で数え、テーマ 18・optgroup 18 は不変 = 言い直し不要)。
+  - `verify_egg_danger` **15/15 PASS**(難易度 ★★ / Lv を見るだけでマップ幾何は見ない = 不変)。
+  - `verify_swamp_novice` **34/34 PASS**((4b) は kobold-warren を例外表で除外 / (4c) は node を持たないキーのみ数え a0big/a1big は node:true = 不変)。
+
+### 13-7. 項目2 への申し送り(言い直しが要る check)
+
+**素で赤くなった / 壊れた(= 項目2 で言い直す)**:
+1. **`verify_kobold_warren` (2b)** — 本番 aStar の経路 + 「祭壇 32 マスは全部壁」の check が**旧座標**を握っている(旧 n0 入口 (22,13)・旧出口・旧敵タイル・旧 n1big の祭壇領域)。新 a0big/a1big の幾何(起点 (21,13)・出口 (50,13)・新敵タイル・a1big の祭壇領域)へ言い直す。素 = **20/21**(赤 = (2b) 1 本)。
+2. **`verify_egg_parent`** — 変異 `flaggate` の**注入アンカーが旧 egg-spawn 行**(`"kobold-warren": EGG_PARENT_ON ? { n1: { spawns: [["redDragonWyrmling", 34, 17]] } } : {},`)で、今は ternary 行(`WARREN_MAP_OFF ? 34 : 47`)に変わったため注入点 0 件で **vet が exit 3**(check まで到達しない)。アンカーを新 ternary 行へ言い直し + 既定の腕で若い赤竜を (34,17) と期待する check があれば (47,17) へ(vet 停止で未確認・要確認)。旧 `?warrenmap=0` の腕は (34,17) のまま。
+
+**言い直し不要(素 PASS を確認済み)**: `verify_haigane_ch1` 61/61 / `driver_graph_p6` 250/250 / `driver_mapeditor_painting` 106/106 / `verify_egg_danger` 15/15 / `verify_swamp_novice` 34/34。
+
+※ §9 のそのほか(`verify_clear_narration` / `verify_quest_walk`)は今回未走査。語り・受注導線はマップ幾何に依存しない見込みだが、項目2 で前景で一度流して確認する。
