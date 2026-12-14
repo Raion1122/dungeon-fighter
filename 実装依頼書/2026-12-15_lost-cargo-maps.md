@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `7831493`(依頼書)/`4c3b999`(焼き)/`606abde`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `CARGO_MAP_OFF`(`?cargomap=0`)+ `buildLostCargoRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?cargomap=0` で今の 2 ノード・沈没船が今のまま |
-| 2 受入 | `verify_lost_cargo.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 2a 完了 `4103f2c`(§8 言い直し + `--part` 分割)・2b 完了 `bcd1a16`((0a) 入場ガード)/`e0de48d`(§8 追加 check (8a)〜(8f))/`83b1d70`(負のコントロール 3 本)**(実測は §14・§15) | `verify_lost_cargo.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑(§9 は計画窓が別に流す) |
 
 ---
 
@@ -276,3 +276,52 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所と同じ: **n0 道中 = `[3,2
   ⚠ 墓所 §15-2 のように、追加 check を足したら `--negative` で予告どおり赤になるかを 2 回に分けて実測すること。
 - ⭐ 教訓 = (6a) の「本数 8」が stale だった(行き先が 20 に増えていた)= 固定値でなく **live SCENARIOS から導く**形にした
   (次に行き先が増えても非退行)。偽陰性の a0big は閾値を緩めず**孤立オーバレイ**という別の測り方で素直に緑にできた。
+
+---
+
+## 15. 項目2(2b)の実測(✅ 完了 `bcd1a16`((0a))/`e0de48d`(§8 追加)/`83b1d70`(負のコントロール 3 本)・2026-12-15・この実行・裏実行)
+
+> 今回の範囲 = §13-7 (B) の **§8 の追加 check 6 本 + 負のコントロール 3 本 + 罠E の自己検査**。本番コード(index.html ほか)は 1 バイトも触らない(3 コミットとも `tools/verify_lost_cargo.js` のみ)= changelog 対象外。§9 の名指し非退行は計画窓が別に流す。
+
+### 15-0. やったこと(3 コミット・墓所 `verify_silent_tomb` の (8a)〜(8f) と負のコントロール maskblock/tombmapoff/mummywall を写した)
+
+- **項目1 `bcd1a16`**:§14-0 で (0a) から外した `N0.encActive === false` を、**台帳で縛り直した**(「check を消さない」の決まり)。
+  真因 = 廃坑縮尺の新 a0big は大部屋で、起点 (22,13) から 5.1 タイルの桟橋のネズミを英雄 AI が startGame 直後に歩いて交戦し得て、
+  スナップ時点の live `encActive` が不定になる(= 外した理由)。これを**宣言された起点**(`MAPDEF.start`)から**宣言された最寄りの
+  n0 敵スロット**(`buildLostCargoRun` の slots・global タイル)までの距離 **> 交戦開始距離 `ENGAGE_TILES`(= `engagePx`400 / `TILE_SIZE`96 = 4.1667)**
+  で測る形へ。= 入場の瞬間(英雄 AI が動く前の初期配置)はどの敵も交戦半径の外、を**決定的**に縛れる(実測 5.10 > 4.17)。
+  台帳読みに `start` / `slotPos` / `bossPos` を追加。
+- **項目2 `e0de48d`**:§8 の追加 check (8a)〜(8f) を足した(INDEX_IDS / ALL_IDS に 6 本追加・`NODE_SNAP` に `largeRoom` + `bfs4` 追加・
+  `STRUCT` で `buildLostCargoRun` / `buildSeaWreckRun` を既定と `?cargomap=0` の 2 腕で読む)。⭐ silent-tomb §16(2d)の教訓どおり、
+  (8b) の 4 近傍 BFS は**本番の MASK そのもの**(`ROOM_PAINTINGS_DEF` の blocked を `paintingBlockedTilesFor` で貼り先 rect へ解いた壁集合 + sealRing の外周)
+  で張り、起点は**宣言された入場タイル** `MAPDEF.start`(carved mapData / live playerX は門番が穴を埋め・退避で変異を避ける)。
+- **項目3 `83b1d70`**:負のコントロール 3 本(maskblock / cargomapoff / priestwall)を追加。アンカーは原本で 1 か所だけに一致
+  (⚠ maskblock は a1big の row 10・11 が盤面文字列 `........#####....................#####.` で**同一**なので、§13-6 の警告どおり**行コメント付き**で一意にした
+  = 共有の `…a1big…tx:19` 行は使っていない)。罠E の自己検査(他の `tools/*.js` に同じ行が出てこない)は `MUT_ORDER` を回るので 3 本も自動で掛かる。
+  変異上限 10→13・ポート 10654〜10666 へ。
+
+### 15-1. 検証(前景・1 本ずつ・1 本 10 分以内)
+
+- **`verify_lost_cargo.js --part index`(素)= 19/19 PASSED**(exit 0・**132.5 秒**・port 10653)。
+  - (0a) ✓ = 宣言起点 (22,13) → 最寄り n0 スロット **5.10 タイル > 交戦 4.17**(入場直後は交戦の外)・2 ノード台帳と実体の照合 OK。
+  - (8a) ✓ = `paint ["a0big","a1big"]`・`largeRoom [33×22, 39×23]`・src が a0/a1_map・outdoor 0/0。
+    (8b) ✓ = n0 起点 (22,13) 床・reached 311・出口到達・孤立 0 / n1 起点 (19,13) 床・司祭到達・孤立 0。
+    (8c) ✓ = `n0near 5.10 ≥5`・`n0groupMin 17.03 >12.5`・`n1ToPriest 29.0 ≥13`・鍵 ⊆ 積み荷の型・内訳 rat×3+zombie×2 / zombie+plagueFrog×2+司祭。
+    (8d) ✓ = 難破船 def/off とも `n0big/n1big`・boss `sahuaginChieftain`(両腕とも不変)。
+    (8e) ✓ = 既定 `a0big/a1big` ⇔ `?cargomap=0` で `n0big/n1big`。(8f) ✓ = lint `errors []`・警告 `[]`。
+  - 既存の節も非退行(2a 偽陰性の孤立オーバレイ `col 0.4996 / row 0.5082`・6a 既存 19 シナリオ同一・0c 起動 45 回 pageerror 0 ほか)。
+- **負のコントロール**(各 `--negative --part index --only <mut>`・1 本ずつ 3 回・各 ~265 秒 = 素の基準 + 変異の 2 回で 10 分未満):
+  - `maskblock` → **✓ OK**:素 19/19 → 変異 18/19・赤 = **(8b)** だけ(予告どおり)・注入行 25 回・担当外の赤 0。
+  - `cargomapoff` → **✓ OK**:素 19/19 → 変異 17/19・赤 = **(8a),(8e)**(予告どおり)・注入行 25 回・担当外の赤 0
+    (MAYBE に挙げた旧幾何由来の節は今回は赤くならず = 旧 n0big/n1big でも (2b)〜(4a) は通る = 絵の鍵と反転だけが崩れる)。
+  - `priestwall` → **✓ OK**:素 19/19 → 変異 17/19・赤 = **(2b),(8b)**(予告どおり)・注入行 7 回・担当外の赤 0
+    (司祭を祭壇の壁マス global (50,13) へ寄せると aStar でも 4 近傍 BFS でも届かない。(8c) は宣言台帳で測るので緑のまま)。
+
+### 15-2. 判断・残り
+
+- 素 19/19・負のコントロール 3/3 とも予告どおり赤・担当外の赤 0・注入行はすべて実行。各実行は 10 分未満。
+- 判断:(0a) の入場ガードは live `encActive` でなく**宣言台帳の距離**で縛る形にした(測れない理由 = 英雄 AI の自動交戦で live が不定・§14-0)。
+  依頼書が許す「宣言起点から最寄りの敵まで > 交戦距離、を台帳で縛る」形で、入場の瞬間(AI が動く前の初期配置)を決定的に縛れる。
+- 残り = **§9 の名指し非退行は計画窓が別に流す**(`driver_mapeditor_painting` / `verify_swamp_novice` / `driver_graph_p6` /
+  `verify_clear_narration` / `verify_quest_walk` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` /
+  `verify_wreck_fixes` / `smoke_sea_wreck` ほか)。全数走査はしない。実機/実感(§10)は依頼者。
