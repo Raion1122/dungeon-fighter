@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `6473c2f`(依頼書)/`b06af2f`(焼き)/`67cbacf`(本体)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `WARREN_MAP_OFF`(`?warrenmap=0`)+ `buildKoboldWarrenRun` の新しい 2 ノード / 卵の親の座標の付け替え / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人)・`?warrenmap=0` で今の 2 ノード |
-| 2 受入 | `verify_kobold_warren.js`・`verify_egg_parent.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `aa6bc50`(verify_kobold_warren)/`7a0faea`(verify_egg_parent)**(実測は §14) | `verify_kobold_warren.js`・`verify_egg_parent.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
 
@@ -211,3 +211,50 @@ rect は廃坑・灰鐘と同じ(中心 col 36 / row 13 がそろう): **n0 道�
 **言い直し不要(素 PASS を確認済み)**: `verify_haigane_ch1` 61/61 / `driver_graph_p6` 250/250 / `driver_mapeditor_painting` 106/106 / `verify_egg_danger` 15/15 / `verify_swamp_novice` 34/34。
 
 ※ §9 のそのほか(`verify_clear_narration` / `verify_quest_walk`)は今回未走査。語り・受注導線はマップ幾何に依存しない見込みだが、項目2 で前景で一度流して確認する。
+
+---
+
+## 14. 項目2 の実測(✅ 完了 `aa6bc50`(verify_kobold_warren)/`7a0faea`(verify_egg_parent)/ 2026-12-14・この実行)
+
+### 14-0. まとめ
+
+- `verify_kobold_warren.js`: (2b) の祭壇 `ALTAR` を旧 n1big `{35-38,10-17}` → 新 a1big `{50-54,9-16}`(絵ローカル col33-37/row7-14 を +17/+2)へ言い直し。§8 の追加 6 本(8a〜8f)と負のコントロール 3 本(`warrenoff` / `warrenblockentry` / `eggwall`)を足し、変異の上限を 10→13・ポートを 10643〜10655・次ドライバ base を 10656 に更新。
+- `verify_egg_parent.js`: 変異の共有アンカー `A_LEDGER` を新 ternary 行(`WARREN_MAP_OFF ? 34 : 47, 17`)へ言い直し(= vet exit3 解消)。`flaggate` のペイロード座標を 34→**47,17**、`altartile` の座標を旧祭壇 (36,13) → 新 a1big の祭壇の壁 **(52,12)**、モジュール定数 `ALTAR` を新 a1big へ、`DIRECT` の隊列を新親竜 (47,17) 周り(起点 (46,17)・SLOTS (45-46,16-18))へ。(1a)(6c) を「地図非依存の egg 不変(印なし→親竜0・大域乱数0・敵が湧く)」へ言い直し(地図変更は egg-parent と無関係 = (6c) の goblin-mine と同じ理屈)。(2c) の開戦位置を祭壇前(族長の 2 マス左・2 マス下 = (46,14))へ寄せ、親竜が族長から 5.1 マスでも交戦距離 4.17 以内に収めて合流させる。
+- ⭐ 罠E(自分のアンカーが他 tools/*.js に出ない)は両ドライバの起動時 vet で緑。eggwall のアンカーは `window.__koboldWarrenTV = {`(index 1 箇所・他ツール 0)にして、egg_parent が握る ternary 行とぶつからないようにした。
+
+### 14-1. `verify_kobold_warren.js`(ポート 10642 / 変異 10643〜10655)
+
+| 走査 | 結果 |
+|---|---|
+| 素(`node tools/verify_kobold_warren.js`) | **27/27 PASSED**(旧 21 + 新 8a〜8f の 6)・所要 110s。(8a)絵 a0big33×22/a1big39×23 + largeRoom 非 null / (8b)a0big BFS 246/246 孤立0 / (8c)a1big BFS 315/315 孤立0・卵タイル(47,17)到達 / (8d)敵 kobold5・kobold3+chief1・n0 最寄り5.83>4.17・2 群 19.0≥12.5・n1 入場から 26≥13 / (8e)?warrenmap=0 で n0big/n1big・卵 (34,17) へ反転 / (8f)起動時 lint 0 / (2b)祭壇 40 マス全壁 |
+| `--negative --only warrenoff,eggwall` | **2/2 OK**。warrenoff=担当 (8a),(8e)(+確率で (8b),(8c))赤・注入 11 回。eggwall=担当 (8c),(8e) 赤・注入 2 回 |
+| `--negative --only warrenblockentry` | **1/1 OK**。担当 (8c) 赤(+確率 (2b))・注入 11 回(a1big 入場列を塞ぎ n1 BFS が孤立 303) |
+| `--negative --only fieldtheme`(既存変異の非退行) | **1/1 OK**。SHATTER 9 件 + 確率で (8a) 赤・担当外漏れ 0 |
+
+⚠ 変異 13 本一括の `--negative`(10643〜10655)は直列で 10 分/本の上限を超えるため走らせていない。言い直しで触った 3 本(warrenoff/warrenblockentry/eggwall)と、幾何に触れる唯一の既存変異 fieldtheme を個別に検証した。残り 9 本(snare 系・locked・inmain・nositeflag・typerng 等)は幾何・絵・台帳・lint のどれにも触れないため (8a〜8f) は緑のまま(= NEG_EXPECT 不変)。
+
+### 14-2. `verify_egg_parent.js`(ポート 10740 / 変異 10741〜10752)
+
+| 走査 | 結果 |
+|---|---|
+| 素(`node tools/verify_egg_parent.js`) | **26/26 PASSED**・所要 97s。(0b)台帳と実体に redDragonWyrmling@47,17 / (1a)印なし→親竜0・大域乱数0・語り BASE と同じ / (2a)親竜 (47,17) 床・新祭壇 (50-54,9-16) の外・体の箱も床 / (2b)入場 (19,12)→親竜 aStar 35 歩・直線 28.44≥13 / (2c)族長と親竜が同じ戦闘(祭壇前開戦)/ (6c)egg 固有不変 / 他 §3〜§6 緑 |
+| `--negative --only flaggate,n0spawn` | **flaggate ✗→修正後 OK**(初回 (2c),(4b) 漏れ=ペイロード座標 34,17 で親竜が祭壇前から離れた → **47,17** へ直し)。n0spawn **OK**(担当 15 件すべて赤・注入 4 回) |
+| `--negative --only flaggate,altartile`(修正後) | **2/2 OK**。flaggate=担当 (1a),(1c),(1d),(6c) 赤・漏れ 0・注入 11 回。altartile=担当 (2a),(2b),(2c),(4b) 赤・漏れ 0・注入 4 回(新祭壇の壁 (52,12))|
+
+⚠ 変異 12 本一括の `--negative` は 10 分/本の上限超過のため未走査。アンカーを言い直した 3 本(`A_LEDGER` を共有する flaggate/n0spawn/altartile)を個別に検証した。残り 9 本(anymark/noretire/bossflag/alwaysbreath/coldwiden/defeatedit/notHidden/dragonfam/nofireimmune)は `A_LEDGER` を使わず、(1a)(6c) の言い直し(印なし kw ビルドと大域乱数を見るだけ)・(2c) の開戦位置寄せ(親竜は n1 の既定位置のまま)でも NEG_EXPECT は不変。
+
+### 14-3. 名指しの非退行(§9・すべて前景で 1 本ずつ)
+
+| ドライバ | 結果 |
+|---|---|
+| `verify_kobold_warren`(素) | 27/27 PASS |
+| `verify_egg_parent`(素) | 26/26 PASS |
+| `verify_egg_danger` | 15/15 PASS |
+| `driver_mapeditor_painting` | 106/106 PASS(カタログ `kobold-warren:[a0big,a1big,n0big,n1big]`・テーマ 18 不変 = golden 言い直し不要) |
+| `verify_swamp_novice` | 34/34 PASS(FAIL 0。favicon 404 は assert 外) |
+| `driver_graph_p6` | 250/250 PASS(起動時 lint error 0・E1 console.error 0) |
+| `verify_clear_narration` | 30/30 PASS(kobold-warren は汎用 quest_complete のまま = 設計どおり)|
+| `verify_quest_walk` | 25/25 PASS |
+| `verify_haigane_ch1` | 61/61 PASS(灰鐘を壊していない)|
+
+全ドライバ赤 0。`driver_mapeditor_painting` の golden(テーマ数・サイズ種別数)は変化なし(言い直し不要)。
