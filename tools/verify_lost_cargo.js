@@ -6,7 +6,7 @@
  *   node tools/verify_lost_cargo.js                          # 素 (world + index の全節)
  *   node tools/verify_lost_cargo.js --part index             # ★[項目2・2a] index 幾何・戦闘の節だけ (0a・0b・2・3・4a・6a。司祭の戦闘駆動を前景で速く)
  *   node tools/verify_lost_cargo.js --part world             # ★[項目2・2a] 世界地図/酒場の節だけ (1a〜1g・4b・4c)
- *   node tools/verify_lost_cargo.js --negative               # 先に素の基準 → 変異 10 本 (port 10654〜10663)
+ *   node tools/verify_lost_cargo.js --negative               # 先に素の基準 → 変異 13 本 (port 10654〜10666)
  *   node tools/verify_lost_cargo.js --negative --only inflictall,typerng
  *   node tools/verify_lost_cargo.js --mutate nosite          # 変異 1 本を載せて手回し (担当表を実走で決める用)
  * exit 0=期待どおり / 1=FAIL あり・変異の空振り・担当が絞れていない・注入行が実行されていない
@@ -101,7 +101,7 @@
  *   - ⛔ timeout コマンドで包まない。⛔ 8765 (試遊サーバ) に触らない。
  *   - 判定行は `  ✓ (1a) …` / `  ✗ (1a) …`、総括行は `  N/N PASSED   FAILED 0   PENDING 0`。
  *
- * ■ ポート = **10653** (素) / 変異 **10654〜10663** (10 本・MUTATIONS の並び順)。次の新規ドライバ base = 10664。
+ * ■ ポート = **10653** (素) / 変異 **10654〜10666** (13 本・MUTATIONS の並び順。★[項目2・2b] maskblock/cargomapoff/priestwall を追加)。次の新規ドライバ base = 10667。
  */
 'use strict';
 
@@ -197,7 +197,7 @@ catch (e) { console.error('[vet] git show ' + BASE_REV + ':index.html に失敗:
 if (BASE_INDEX.indexOf('CARGO_MAP_OFF') < 0) vetFail('BASE_REV ' + BASE_REV + ' の index.html に CARGO_MAP_OFF が無い (廃坑縮尺 2 大部屋化の後でない = 基準が古すぎる)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
- * 変異 (依頼書 §8 の負のコントロール 10 本)。逐語は HEAD a53074d (項目2 の実装後) の行で取った。
+ * 変異 (依頼書 §8 の負のコントロール 13 本・★[項目2・2b] で maskblock/cargomapoff/priestwall を追加)。逐語は HEAD の行で取った。
  * ⚠ どれも 1 行 → 1 行 (行数不変)。⚠ 他ドライバのアンカーと重ならない行を選んだ (罠E)。
  * ══════════════════════════════════════════════════════════════════════════════ */
 const HIT = (k) => 'console.log("__MUTHIT__' + k + '")';
@@ -248,6 +248,20 @@ const MUTATIONS = {
   outdoor: [
     { file: F_INDEX, from: '             sealRing: true,   /* 外周 1 タイルを通行不能に (西の梯子だけが外周に開く) */',
       to: '             sealRing: true, outdoor: (' + HIT('outdoor') + ', true),   /* ★変異outdoor */' }],
+  /* ★[2026-12-15 項目2・2b] a1big (祠) の入場の行 (local col0-15・起点 local (2,11)) を壁で塞ぐ。
+   *   アンカーは row 11 の行コメント付きで一意 (row 10・11 は盤面文字列 "........#####....................#####." が同一なので、
+   *   コメントが無いと二重一致する = 墓所 maskblock / 小屋 hagwall の罠と同型・§13-6 の申し送り)。 */
+  maskblock: [
+    { file: F_INDEX, from: '               "........#####....................#####.",   // 11  ★入場の行 (col0 = 西の格子戸・起点 col2) / ゾンビ (col28)・疫病の司祭 (col31) の床 / 祭壇の台座',
+      to: '               (' + HIT('maskblock') + ', "################.................#####."),   // 11 ★変異maskblock a1big 入場の列(local col0-15)を壁に' }],
+  /* ★[2026-12-15 項目2・2b] CARGO_MAP_OFF を常に真にする (= 既定でも旧 n0big/n1big の 2 ノードになる)。 */
+  cargomapoff: [
+    { file: F_INDEX, from: '      try { return new URLSearchParams(window.location.search).get("cargomap") === "0"; }',
+      to: '      try { ' + HIT('cargomapoff') + '; return new URLSearchParams(window.location.search).get("cargomap") !== "__never__"; }   /* ★変異cargomapoff */' }],
+  /* ★[2026-12-15 項目2・2b] 司祭の新座標 (global (48,13) = a1big local (31,11) の床) を祭壇の壁マス (global (50,13) = local (33,11) = '#'・ALTAR 内) へ寄せる。 */
+  priestwall: [
+    { file: F_INDEX, from: '          boss: [48, 13, "plaguePriest"],',
+      to: '          boss: [(' + HIT('priestwall') + ', 50), 13, "plaguePriest"],   /* ★変異priestwall 司祭を祭壇の壁マスへ */' }],
 };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で実走し、実際に赤くなった集合で決めた。 */
 const NEG_EXPECT = {
@@ -265,18 +279,32 @@ const NEG_EXPECT = {
   spawnenter:    ['(1g)'],
   nosearch:      ['(2c)'],
   outdoor:       ['(2d)'],
+  /* ★[2026-12-15 項目2・2b] 入場の行を壁に = n1 起点が壁で 4 近傍 BFS が届かない ⇒ (8b) 必ず赤 (墓所 maskblock と同型) */
+  maskblock:     ['(8b)'],
+  /* CARGO_MAP_OFF 常真 = 既定でも旧 n0big/n1big へ ⇒ 絵の鍵 (8a) と ?cargomap=0 反転 (8e) が必ず赤 (旧幾何で他も崩れ得る) */
+  cargomapoff:   ['(8a)', '(8e)'],
+  /* 司祭を祭壇の壁マスへ = 司祭のタイルが歩けない ⇒ aStar で司祭に届かず (2b)・4 近傍 BFS でも届かず (8b) が必ず赤 */
+  priestwall:    ['(2b)', '(8b)'],
 };
 /* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可) */
 const NEG_MAYBE = {
   inflictastrap: [], inflictafter: [], inflictall: [], typerng: [], unlockfree: [], nosite: [], signclash: [], spawnenter: [], nosearch: [], outdoor: [],
+  /* ★[2026-12-15 項目2・2b] 入場が壁で live プレイヤーが退避 → aStar/戦闘駆動が影響を受け得る (墓所 maskblock の MAYBE と同型) */
+  maskblock: ['(2b)', '(3a)', '(3b)', '(3c)', '(3d)'],
+  /* 旧幾何で祭壇矩形・敵の距離・焼き検査・戦闘駆動がずれ得る (絵の鍵 (8a)・反転 (8e) 以外) */
+  cargomapoff: ['(0a)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(8b)', '(8c)', '(8d)', '(8f)', '(0c)'],
+  /* 司祭に届かないと戦闘駆動が止まり得る (8c は宣言台帳で測るので通常は緑) */
+  priestwall: ['(3a)', '(3b)', '(3c)', '(3d)', '(8c)'],
 };
 /* 依頼書 §8 の予想 (記録。⛔ 合否には使わない = 担当は実走で決める) */
 const NEG_PREDICTED = {
   inflictastrap: ['(3a)', '(3d)'], inflictafter: ['(3a)', '(6a)'], inflictall: ['(3c)'], typerng: ['(6a)'], unlockfree: ['(1c)'],
   nosite: ['(1a)', '(1d)'], signclash: ['(1f)'], spawnenter: ['(1g)'], nosearch: ['(2c)'], outdoor: ['(2d)'],
+  /* ★[2026-12-15 項目2・2b] 依頼書 §8 の負のコントロールの予想 (記録・合否には使わない) */
+  maskblock: ['(8b)'], cargomapoff: ['(8a)', '(8e)'], priestwall: ['(2b)', '(8b)'],
 };
 const MUT_ORDER = Object.keys(MUTATIONS);
-if (MUT_ORDER.length > 10) vetFail('変異は 10 本まで (ポート 10654〜10663)');
+if (MUT_ORDER.length > 13) vetFail('変異は 13 本まで (ポート 10654〜10666・★[2026-12-15 項目2・2b] で 10→13 本へ)');
 if (MUT_ORDER.some((k) => !NEG_EXPECT[k] || !NEG_MAYBE[k] || !NEG_PREDICTED[k])) vetFail('NEG_EXPECT / NEG_MAYBE / NEG_PREDICTED と MUTATIONS が揃っていない');
 for (const k of MUT_ORDER) {
   if (!NEG_EXPECT[k].length) vetFail('変異 ' + k + ' に必ず赤の節が無い');
