@@ -169,6 +169,13 @@ const HUT_TYPES = ['rat', 'zombie', HAG];   // 魔女の小屋の台帳に載っ
 const N0_TRAP = 'thorn', N1_TRAP = 'hex';
 const STEP_GUARD = 'lakeside__mine@1';   // (1f) 札の真下の刻み点 (依頼書 §2-2・母集団ガード)
 const BASE_REV = '5651eb6';          // #106 項目1 (index.html は項目2 の前 = 着手前。6213fcb と本番ファイルの差 0)
+/* ★[2026-12-14 追記(3a)] (6a) の基準をシナリオ別に前倒し (既定 = BASE_REV)。
+ *   巣穴 (kobold-warren) だけ 67cbacf = 巣穴の 2 大部屋化 (WARREN_MAP_OFF) の commit へ。BASE_REV (5651eb6) 以降・
+ *   魔女の小屋より前に landed した 67cbacf で kobold-warren の spawnTraps の RNG が正当に drift したため
+ *   ((6b) の KEEP_BASE と同型。理由の分かる drift だけ基準を前倒し・閾値は緩めない・check も消さない)。
+ *   index.html は 67cbacf..38ba4df (巣穴の最終) で byte 同一・67cbacf..HEAD で warren コード不変 = 現在の配信と一致 = (6a) 緑。 */
+const WARREN_BASE_REV = '67cbacf';
+const SPAWN_BASE = { [WARREN]: WARREN_BASE_REV };   // (6a) の基準の版をシナリオ別に (?__base=2 = WARREN_BASE_REV)
 /* 隊列の帯 (依頼書 §2-7 の実測 = PARTY_ZONES)。⛔ 本番の表は読まない (実体の隊員の classKey から自分で引く = 2 経路目) */
 const ZONE_OF = { warrior: 'front', dwarf: 'front', rogue: 'mid', elf: 'mid', cleric: 'mid', mage: 'rear' };
 /* ★[項目2] 既定 = 新 a1big の大鍋の石の輪。MASK で全部 '#' の矩形 = 絵ローカル col 32-35 / row 10-14 を
@@ -216,6 +223,12 @@ let BASE_INDEX = null;
 try { BASE_INDEX = execFileSync('git', ['-C', ROOT, 'show', BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
 catch (e) { console.error('[vet] git show ' + BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
 if (BASE_INDEX.indexOf('mistPassage') >= 0) vetFail('BASE_REV ' + BASE_REV + ' の index.html に mistPassage が在る (着手前でない)');
+/* ★[2026-12-14 追記(3a)] (6a) の巣穴用の第 2 基準 (?__base=2 で配る)。WARREN_MAP_OFF が在る版 = 2 大部屋化の後であることを検算
+ *   (⛔ ここは mistPassage の有無では縛らない。67cbacf は原版の魔女の小屋 #106 の mistPassage を既に含むため)。 */
+let BASE_INDEX_WARREN = null;
+try { BASE_INDEX_WARREN = execFileSync('git', ['-C', ROOT, 'show', WARREN_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+catch (e) { console.error('[vet] git show ' + WARREN_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
+if (BASE_INDEX_WARREN.indexOf('WARREN_MAP_OFF') < 0) vetFail('WARREN_BASE_REV ' + WARREN_BASE_REV + ' の index.html に WARREN_MAP_OFF が無い (巣穴の 2 大部屋化の後でない)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 11 本 + signclash)。逐語は HEAD cd3f3cb (項目2 の実装後) の行で取った。
@@ -462,6 +475,7 @@ function startServer(port, mutKey) {
   const frozen = {};
   for (const f of SERVED) frozen[f] = Buffer.from(servedFile(f, mutKey), 'utf8');
   const baseBuf = Buffer.from(BASE_INDEX, 'utf8');
+  const baseBuf2 = Buffer.from(BASE_INDEX_WARREN, 'utf8');   /* ★[2026-12-14 追記(3a)] (6a) の巣穴用の第 2 基準 (?__base=2) */
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
@@ -472,6 +486,7 @@ function startServer(port, mutKey) {
         res.setHeader('Cache-Control', 'no-store');
         if (rel === 'favicon.ico') { res.statusCode = 204; res.end(); return; }
         if (rel === F_INDEX && /[?&]__base=1(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf); return; }
+        if (rel === F_INDEX && /[?&]__base=2(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf2); return; }
         if (frozen[rel]) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(frozen[rel]); return; }
         if (rel === '__blank.html') { res.setHeader('Content-Type', MIME['.html']); res.end('<!doctype html><title>blank</title>'); return; }
         const fp = path.join(ROOT, rel);
@@ -1430,19 +1445,23 @@ async function runSuite(browser, port, mutKey, label) {
       o.keys = Object.keys(SCENARIOS);
       return o;
     };
-    const runSpawn = async (sid, isBase, seed) => {
-      await gotoIndex(sp, sid, '?diag=1' + (isBase ? '&__base=1' : ''));
+    /* ★[2026-12-14 追記(3a)] baseArm: 0 = 現在 / 1 = BASE_REV (?__base=1) / 2 = WARREN_BASE_REV (?__base=2)。
+     *   基準の版はシナリオごと (SPAWN_BASE)。巣穴だけ 2・他は 1 (= 既定 BASE_REV)。 */
+    const runSpawn = async (sid, baseArm, seed) => {
+      const bq = baseArm === 2 ? '&__base=2' : (baseArm === 1 ? '&__base=1' : '');
+      await gotoIndex(sp, sid, '?diag=1' + bq);
       await sleep(800);
       return sp.evaluate(SPAWN, seed);
     };
-    const probeBase = await runSpawn(MINE || 'goblin-mine', true, 1);
+    const baseArmOf = (sid) => (SPAWN_BASE[sid] ? 2 : 1);   /* 比べる基準の版の腕 (巣穴 = 2・他 = 1) */
+    const probeBase = await runSpawn(MINE || 'goblin-mine', 1, 1);
     const EXIST = (probeBase.keys || []).filter((k) => k !== WH);
     const ten = [];
     for (let i = 0; i < EXIST.length; i++) {
       const sid = EXIST[i], seed = 106000 + i * 7919;
-      const b = await runSpawn(sid, true, seed);
-      const c = await runSpawn(sid, false, seed);
-      ten.push({ sid, base: b, cur: c });
+      const b = await runSpawn(sid, baseArmOf(sid), seed);
+      const c = await runSpawn(sid, 0, seed);
+      ten.push({ sid, base: b, cur: c, rev: SPAWN_BASE[sid] || BASE_REV });
     }
     await sp.close().catch(() => {});
 
@@ -1725,9 +1744,9 @@ async function runSuite(browser, port, mutKey, label) {
         && J(clearXpOf(AF)) === J([AF.table.x]) && (AF.xp1 - ((AF.S || {}).xp0 || 0)) === xpSum(AF),
       { lr: AF.lr, table: AF.table, goldDelta: AF.gold1 - ((AF.S || {}).gold0 || 0), coins: AF.coins, roadChest: AF.roadChest, clearXp: clearXpOf(AF), xpDelta: AF.xp1 - ((AF.S || {}).xp0 || 0), xpSum: xpSum(AF) });
     /* ── §6 ── */
-    const tenRows = ten.map((x) => ({ sid: x.sid, traps: x.cur.traps.length, same: J(x.base.traps) === J(x.cur.traps), calls: [x.base.calls, x.cur.calls], next: x.base.next === x.cur.next,
+    const tenRows = ten.map((x) => ({ sid: x.sid, rev: x.rev, traps: x.cur.traps.length, same: J(x.base.traps) === J(x.cur.traps), calls: [x.base.calls, x.cur.calls], next: x.base.next === x.cur.next,
       types: Array.from(new Set(x.cur.traps.map((t) => t[2]))) }));
-    R.check('(6a)', '既存 ' + ten.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が ' + BASE_REV + ' と同じ',
+    R.check('(6a)', '既存 ' + ten.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数がそれぞれの基準の版と同じ (既定 ' + BASE_REV + '・' + WARREN + ' だけ ' + WARREN_BASE_REV + ' = 巣穴の 2 大部屋化で正当に drift)',
       ten.length === 10 && EXIST.indexOf(WH) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(CARGO) >= 0 && EXIST.indexOf(TOMB) >= 0 && ten.some((x) => x.cur.traps.length > 0)
         && ten.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: tenRows });
