@@ -3,8 +3,11 @@
  * verify_witch_hut.js — 実装依頼書 #106「霧の中の魔女の小屋」の受入ドライバ
  *   (依頼書 実装依頼書/2026-11-01_witch-hut.md §8 = 受入条件の唯一の正。型 = tools/verify_silent_tomb.js)
  * ════════════════════════════════════════════════════════════════════════════════
- *   node tools/verify_witch_hut.js                          # 素
- *   node tools/verify_witch_hut.js --negative               # 先に素の基準 → 変異 12 本 (port 10678〜10689)
+ *   node tools/verify_witch_hut.js                          # 素 (全節・1 本で 10 分超)
+ *   node tools/verify_witch_hut.js --part index             # ★[項目2] index 幾何・戦闘の節だけ (私の変更 2b/2d/8a-8f を前景で速く)
+ *   node tools/verify_witch_hut.js --part world             # ★[項目2] 世界地図/酒場の節だけ (1a-1g/4b/4c)
+ *   node tools/verify_witch_hut.js --negative               # 先に素の基準 → 変異 15 本 (port 10678〜10692)
+ *   node tools/verify_witch_hut.js --part index --negative --only hagmapoff,hagblockentry,hagwall   # ★[項目2] 新 3 本だけ速く
  *   node tools/verify_witch_hut.js --negative --only passiveearly,fightlast
  *   node tools/verify_witch_hut.js --mutate nosite          # 変異 1 本を載せて手回し (担当表を実走で決める用)
  * exit 0=期待どおり / 1=FAIL あり・変異の空振り・担当が絞れていない・注入行が実行されていない
@@ -114,7 +117,17 @@
  *     全自動のページは本番の出口の流れ (tickNodeChoice → chooseExit → enterNode) で n1 へ入る (直接呼ばない)。
  *   - 判定行は `  ✓ (1a) …` / `  ✗ (1a) …`、総括行は `  N/N PASSED   FAILED 0   PENDING 0`。
  *
- * ■ ポート = **10677** (素) / 変異 **10678〜10689** (12 本・MUTATIONS の並び順)。次の新規ドライバ base = 10690。
+ * ■ ポート = **10677** (素) / 変異 **10678〜10692** (★項目2 で 15 本へ・MUTATIONS の並び順)。次の新規ドライバ base = 10693。
+ *
+ * ■ ★[項目2] §8 (廃坑縮尺 2 大部屋マップの受入)
+ *   (8a) n0=a0big(33×22) / n1=a1big(39×23)・largeRoomSize が両方で非 null (引きのズーム)
+ *   (8b) a0big を 4 近傍 BFS = 起点 → 出口 + 霧の獣/溺れた村人 5 体へ届く・孤立 0
+ *   (8c) a1big を 4 近傍 BFS = 入場 → ハグ + 手下 zombie 3 へ届く・孤立 0
+ *   (8d) 敵の内訳 (n0 = rat 3 + zombie 2 / n1 = zombie 3 + greenHag 1)・§5 の距離 (n0 最寄り > 4.17 / 2 群 ≥ 12.5 / n1 入場から ≥ 13)
+ *   (8e) ?hagmap=0 で 2 ノード・旧 n0big/n1big へ反転 (既定 a0big/a1big と比べて違う)
+ *   (8f) 起動時 lint error 0 (graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch を名指し)
+ *   §8 項目4 (2 択の戦う/取り引きの両道が新版でも同結果) は既存の (4d)/(4e)/(4f) が握る (新 check は立てない = 巣穴と同じ)。
+ *   --part world / --part index で節を分けて前景で流せる (既定は両方・判定数は ACTIVE_IDS)。
  */
 'use strict';
 
@@ -134,6 +147,11 @@ const NEGATIVE = flag('negative');
 const PORT = parseInt(arg('port', '10677'), 10);
 const MUTATE = arg('mutate', null);
 const ONLY = (arg('only', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+/* ★[項目2] 素が 1 本で 10 分を超える (世界地図の実歩行 + ナレ待ち) ので節を分けて前景で流せる口。
+ *   --part world = 世界地図/酒場の節 (1a〜1g・4b・4c) だけ / --part index = index 幾何・戦闘の節 (0a-0c・2・3・4a/4d-4f・6・8) だけ。
+ *   ⛔ 既定 (未指定) の動き・判定数は変えない (ALL_IDS 全部)。(0d) pageerror は常に測る。 */
+const PART = arg('part', null);
+if (PART !== null && PART !== 'world' && PART !== 'index') { console.error('[vet] --part は world / index のみ: ' + PART); process.exit(2); }
 const T_START = Date.now();
 const J = (x) => JSON.stringify(x);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -153,8 +171,10 @@ const STEP_GUARD = 'lakeside__mine@1';   // (1f) 札の真下の刻み点 (依�
 const BASE_REV = '5651eb6';          // #106 項目1 (index.html は項目2 の前 = 着手前。6213fcb と本番ファイルの差 0)
 /* 隊列の帯 (依頼書 §2-7 の実測 = PARTY_ZONES)。⛔ 本番の表は読まない (実体の隊員の classKey から自分で引く = 2 経路目) */
 const ZONE_OF = { warrior: 'front', dwarf: 'front', rogue: 'mid', elf: 'mid', cleric: 'mid', mage: 'rear' };
-/* 大鍋 (MASK §12-1 (3) の 絵ローカル col 16-18 / row 5-10 = 炉の石組みの芯) を global (+16, +6) へ */
-const CAUL = { c1: 32, c2: 34, r1: 11, r2: 16 };
+/* ★[項目2] 既定 = 新 a1big の大鍋の石の輪。MASK で全部 '#' の矩形 = 絵ローカル col 32-35 / row 10-14 を
+ *   a1big の写像 (+17, +2) で global col 49-52 / row 12-16 へ (4×5 = 20 マス)。⛔ 閾値ではなく実際に塞いだ矩形。
+ *   (旧 n1big の大鍋 = 絵ローカル col 16-18 / row 5-10 → global col 32-34 / row 11-16 は ?hagmap=0 専用。(2b) は既定 = 新版で測る) */
+const CAUL = { c1: 49, c2: 52, r1: 12, r2: 16 };
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。
  *   1 段目 = 6213fcb (#105 完了・魔女の前) の既定の地図 (verify_quest_walk (5a) / verify_silent_tomb が焼いた既定値)。
  *   2〜5 段目 = verify_silent_tomb (4c) の固定値 (#104 / #103 / #82 / #23 の実測)。 */
@@ -257,6 +277,22 @@ const MUTATIONS = {
   nosearch: [
     { file: F_INDEX, from: '      t["witch-hut"] = { n0: ["search", "loot"], n1: ["search"] };',
       to: '      t["witch-hut"] = (' + HIT('nosearch') + ', { n0: ["search", "loot"] });   /* ★変異nosearch */' }],
+  /* ⭐ [項目2] HAG_MAP_OFF を常に真に → 既定の腕でも旧 2 ノード (n0big/n1big) が出る = 新版の前提 (8a)(8e) が崩れる */
+  hagmapoff: [
+    { file: F_INDEX, from: '      try { return new URLSearchParams(window.location.search).get("hagmap") === "0"; }',
+      to: '      try { return (' + HIT('hagmapoff') + ', true); }   /* ★変異hagmapoff */' }],
+  /* ⭐ [項目2] a1big の入場の列 (絵ローカル col1-6) を起動時に '#' で塞ぐ → n1 の起点が孤立し (8c) の BFS がハグ/手下へ届かない。
+     ⚠ gate (col0) は床のまま残す (graph-gate-not-floor を鳴らさない) */
+  hagblockentry: [
+    { file: F_INDEX, from: '    window.buildWitchHutRun = buildWitchHutRun;',
+      to: '    (function () { try { var d = ROOM_PAINTINGS_DEF["witch-hut"].a1big; for (var r = 8; r <= 14; r++) { d.blocked[r] = d.blocked[r].charAt(0) + "######" + d.blocked[r].slice(7); } ' + HIT('hagblockentry') + '; } catch (e) {} })(); window.buildWitchHutRun = buildWitchHutRun;   /* ★変異hagblockentry */' }],
+  /* ⭐ [項目2] ハグの座標を壁のマス (global (49,12) = a1big 絵ローカル (32,10) = '#') へ。(8c) の BFS がハグのタイルへ届かない。
+     ⚠ 既定の腕の bossSlot だけ差し替え (?hagmap=0 の旧 n1big は別の行・影響しない) */
+  hagwall: [
+    { file: F_INDEX, from: '          boss: [49, 17, "greenHag"],',
+      to: '          boss: [49, 12, "greenHag"],   /* ★変異hagwall */' },
+    { file: F_INDEX, from: '          paint: "a1big", density: 0, start: { tx: 19, ty: 13 },',
+      to: '          paint: "a1big", density: 0, start: (' + HIT('hagwall') + ', { tx: 19, ty: 13 }),   /* ★変異hagwall */' }],
 };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で 1 本ずつ実走し、実際に赤くなった集合で決めた
  *   (項目3・2026-11-02 = r106/item3/mut/*.log。4 本ずつ並走 + 素の 3 回と同時に走らせた負荷の下)。予想との差の理由:
@@ -284,20 +320,29 @@ const NEG_EXPECT = {
   nosite:       ['(1a)', '(1d)', '(1f)', '(1g)', '(4b)', '(4c)'],
   signclash:    ['(1f)'],
   nosearch:     ['(2c)'],
+  /* ★[項目2] 新 2 大部屋マップの負のコントロール 3 本 (§8) */
+  hagmapoff:      ['(8a)', '(8e)'],   // 既定でも旧 2 ノード = 絵が a0big でない (8a)・反転しない (8e)
+  hagblockentry:  ['(8c)'],           // a1big の入場列を塞ぐ = n1 BFS がハグ/手下へ届かない
+  hagwall:        ['(8c)'],           // ハグのタイルが壁 = BFS 不達 (8c)
 };
 /* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可) */
 const NEG_MAYBE = {
   passiveearly: ['(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(4e)'], fightlast: [], tablewrite: [], nodialog: [], passagerng: [], noadvantage: [], opacitystuck: [],
   passageall: [], unlockfree: [], nosite: [], signclash: [], nosearch: [],
+  /* ★[項目2] 新マップ 3 本は幾何の巻き添えで index の節が赤になり得る (緑でも赤でも可)。EXPECT と重ねない */
+  hagmapoff:     ['(8b)', '(8c)', '(8d)', '(8f)', '(2a)', '(2b)', '(2c)', '(2d)', '(0c)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(4a)', '(4d)', '(4e)', '(4f)'],
+  hagblockentry: ['(8a)', '(8b)', '(8d)', '(8e)', '(8f)', '(2a)', '(2b)', '(2c)', '(2d)', '(0c)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(4a)', '(4d)', '(4e)', '(4f)'],
+  hagwall:       ['(8a)', '(8b)', '(8d)', '(8e)', '(8f)', '(2a)', '(2b)', '(2c)', '(2d)', '(0c)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(4a)', '(4d)', '(4e)', '(4f)'],
 };
 /* 依頼書 §8 の予想 (記録。⛔ 合否には使わない = 担当は実走で決める)。signclash は依頼書の表に無い (#105 の型を写した) */
 const NEG_PREDICTED = {
   passiveearly: ['(0c)', '(4d)'], fightlast: ['(4d)'], tablewrite: ['(4e)'], nodialog: ['(4d)'], passagerng: ['(3b)', '(6a)'],
   noadvantage: ['(3c)'], opacitystuck: ['(3d)'], passageall: ['(3f)'], unlockfree: ['(1c)'], nosite: ['(1a)', '(1d)'],
   signclash: ['(1f)'], nosearch: ['(2c)'],
+  hagmapoff: ['(8a)', '(8e)'], hagblockentry: ['(8c)'], hagwall: ['(8c)'],
 };
 const MUT_ORDER = Object.keys(MUTATIONS);
-if (MUT_ORDER.length > 12) vetFail('変異は 12 本まで (ポート 10678〜10689)');
+if (MUT_ORDER.length > 15) vetFail('変異は 15 本まで (ポート 10678〜10692)');
 if (MUT_ORDER.some((k) => !NEG_EXPECT[k] || !NEG_MAYBE[k] || !NEG_PREDICTED[k])) vetFail('NEG_EXPECT / NEG_MAYBE / NEG_PREDICTED と MUTATIONS が揃っていない');
 for (const k of MUT_ORDER) {
   if (!NEG_EXPECT[k].length) vetFail('変異 ' + k + ' に必ず赤の節が無い');
@@ -451,7 +496,18 @@ function stopServer(srv) {
  * 結果
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(0d)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(2a)', '(2b)', '(2c)', '(2d)',
-  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(4a)', '(4b)', '(4c)', '(4d)', '(4e)', '(4f)', '(6a)', '(6b)'];
+  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(4a)', '(4b)', '(4c)', '(4d)', '(4e)', '(4f)', '(6a)', '(6b)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];   /* ★[項目2] §8 追加 */
+/* ★[項目2] --part の節分け。(0d) pageerror はどちらの節でも測る (常に active)。 */
+const WORLD_IDS = ['(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(4b)', '(4c)', '(0d)'];
+const INDEX_IDS = ['(0a)', '(0b)', '(0c)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)',
+  '(4a)', '(4d)', '(4e)', '(4f)', '(6a)', '(6b)', '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)', '(0d)'];
+const ACTIVE_IDS = PART === 'world' ? WORLD_IDS : (PART === 'index' ? INDEX_IDS : ALL_IDS);
+{ /* 装置の検算: 節分けが ALL_IDS をちょうど分割する ((0d) は両方に在る = +1) */
+  const u = new Set(WORLD_IDS.concat(INDEX_IDS));
+  if (u.size !== ALL_IDS.length || !ALL_IDS.every((id) => u.has(id))) { console.error('[vet] ⛔ WORLD_IDS ∪ INDEX_IDS が ALL_IDS と一致しない'); process.exit(3); }
+  if (WORLD_IDS.length + INDEX_IDS.length !== ALL_IDS.length + 1) { console.error('[vet] ⛔ 節分けの重なりは (0d) の 1 個だけのはず'); process.exit(3); }
+}
 function mkResults() {
   const R = [];
   R.check = (id, name, ok, detail) => {
@@ -628,6 +684,7 @@ const NODE_SNAP = (CAUL) => {
     }
   }
   o.encActive = !!encounterActive;
+  try { o.largeRoom = (typeof largeRoomSize === 'function') ? largeRoomSize() : null; } catch (e) { o.largeRoom = 'ERR'; }   /* ★[項目2 (8a)] 引きのズーム */
   return o;
 };
 /* 罠の語り: traps[] の外の使い捨て (種類 = 本番の trapTypeForNode()) と、湧いた罠 (traps[0]) を踏ませる */
@@ -656,7 +713,7 @@ const TRAP_SAY = (withAlly) => {
 
 async function runSuite(browser, port, mutKey, label) {
   const R = mkResults();
-  const ctx = { booted: 0, errs: [], hits: {} };
+  const ctx = { booted: 0, errs: [], hits: {}, graphWarns: [] };
   const base = 'http://127.0.0.1:' + port + '/';
   const pages = [];
   async function newPage(view) {
@@ -666,6 +723,7 @@ async function runSuite(browser, port, mutKey, label) {
     page.on('console', (m) => {
       let t = ''; try { t = m.text(); } catch (e) { return; }
       if (t.indexOf('__MUTHIT__') === 0) { const k = t.slice(10); ctx.hits[k] = (ctx.hits[k] || 0) + 1; }
+      if (/\[graph\]/.test(t) && /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(t)) ctx.graphWarns.push(t.slice(0, 300));   /* ★[項目2 (8f)] 起動時 lint */
     });
     if (view) await page.setViewport({ width: view.w, height: view.h, isMobile: !!view.mobile, hasTouch: !!view.mobile, deviceScaleFactor: view.mobile ? 3 : 1 });
     else await page.setViewport(VIEW);
@@ -900,7 +958,11 @@ async function runSuite(browser, port, mutKey, label) {
     return fin;
   }
   try {
+    const DO_WORLD = PART !== 'index';   /* ★[項目2] 節分け (既定 = 両方) */
+    const DO_INDEX = PART !== 'world';
+    let MINE = null;                      /* ★[項目2] world 区で代入・index 区 (6a) が MINE || 'goblin-mine' で使う (hoist) */
     const PLACE = PLACE_OF(servedFile(F_TAVERN, mutKey));
+    if (DO_WORLD) {
     /* ══════════ tavern ══════════ */
     const tp = await newPage();
     const openTav = async (q) => {
@@ -915,7 +977,7 @@ async function runSuite(browser, port, mutKey, label) {
     const on0 = await openTav('');
     const mainIds = (on0.scen || []).filter((s) => !s.side).map((s) => s.id);
     const sideIds = (on0.scen || []).filter((s) => s.side).map((s) => s.id);
-    const MINE = mainIds[0], FOREST = mainIds[1], SWAMP = mainIds[2], FORT = mainIds[3];
+    MINE = mainIds[0]; const FOREST = mainIds[1], SWAMP = mainIds[2], FORT = mainIds[3];
     const MF = [MINE, FOREST], MFS = [MINE, FOREST, SWAMP];
     await prep(tp, []);
     const off0 = await openTav('?hag=0');
@@ -1125,7 +1187,9 @@ async function runSuite(browser, port, mutKey, label) {
     R.check('(4c)', 'retireGiant() → retireHag() → retireTomb() → retireCargo() → retireWarren() → retireTower() の各段の地図の sha1 = ' + shaWant.join(' / ') + ' (★[#107] 1 段目 = 241c718 の既定・2 段目 = 6213fcb の既定)・既定の地図はそのどれとも違う',
       !!rs && rs.giant === SHA_AFTER_GIANT && rs.hag === SHA_AFTER_HAG && rs.tomb === SHA_AFTER_TOMB && rs.cargo === SHA_AFTER_CARGO && rs.warren === SHA_AFTER_WARREN && rs.tower === SHA_AFTER_TOWER && shaWant.indexOf(rs.on) < 0,
       { sha: rs, sitesOn: retired && Object.keys(retired.on.sites).length, sitesTower: retired && Object.keys(retired.tower.sites).length });
+    }   /* ★[項目2] if (DO_WORLD) ここまで (世界地図/酒場の節) */
 
+    if (DO_INDEX) {
     /* ══════════ index: 開幕の語り (?autoplay=1 のページで #dmBody に実際に出た文) ══════════ */
     const np = await newPage();
     await prep(np, null, idxSeed(WH));
@@ -1431,11 +1495,132 @@ async function runSuite(browser, port, mutKey, label) {
       { n0: N0.traps, n1: N1.traps, spawnedSay: [s0.spawned, s1.spawned], roadchest0: N0rc });
     const area0 = (p0.tw || 0) * (p0.th || 0), area1 = (p1.tw || 0) * (p1.th || 0);
     const indoor = (N, p, area) => N.custom && N.themeId === WH && !!p.loaded && area > 0 && !!N.outdoor && N.outdoor.rooms === 0 && N.outdoor.exploredNow < area;
-    const flagsOk = Array.isArray(N0.outdoorFlags) && N0.outdoorFlags.length === 2 && N0.outdoorFlags.every((x) => x[1] === false);
-    R.check('(2d)', '2 枚とも outdoor が付いていない (ROOM_PAINTINGS_DEF["' + WH + '"] の n0big / n1big)・isCustom (テーマ ' + WH + ')・絵が読み込まれ、屋外の開放 0・探索済み < 絵の範囲 = 暗幕が効く',
+    /* ★[項目2] 2 大部屋化で ROOM_PAINTINGS_DEF["witch-hut"] の鍵が 2 (n0big/n1big) → 4 (+a0big/a1big)。4 鍵とも outdoor 偽。
+     *   生きている絵 (既定 = a0big/a1big) は indoor(N0,N1) 側で outdoor 無しを別に確かめる。?hagmap=0 の腕でも鍵は常に 4 で緑。 */
+    const flagsOk = Array.isArray(N0.outdoorFlags) && N0.outdoorFlags.length === 4 && N0.outdoorFlags.every((x) => x[1] === false);
+    R.check('(2d)', '4 枚 (n0big / n1big / a0big / a1big) とも outdoor が付いていない・生きている絵は isCustom (テーマ ' + WH + ')・読み込まれ、屋外の開放 0・探索済み < 絵の範囲 = 暗幕 (霧) が効く',
       flagsOk && indoor(N0, p0, area0) && indoor(N1, p1, area1),
       { flags: N0.outdoorFlags, custom: [N0.custom, N1.custom], theme: [N0.themeId, N1.themeId], p0: { loaded: p0.loaded, tw: p0.tw, th: p0.th }, p1: { loaded: p1.loaded, tw: p1.tw, th: p1.th },
         out0: N0.outdoor && { rooms: N0.outdoor.rooms, explored: N0.outdoor.exploredNow, area: area0 }, out1: N1.outdoor && { rooms: N1.outdoor.rooms, explored: N1.outdoor.exploredNow, area: area1 } });
+
+    /* ══════════ ★[項目2・§8 追加] 廃坑縮尺 2 大部屋マップの受入 (8a〜8f) ══════════
+     *   既定 = 新版 (a0big/a1big)。BFS は ROOM_PAINTINGS_DEF.blocked を直読み (haigane / 巣穴 §8 と同型)。
+     *   (8e) は ?hagmap=0 の腕と反転で測る。witch-hut は卵の親に相当する座標依存の仕掛けが無いので egg 腕は無い。
+     *   §8 項目4 (2 択の戦う/取り引きの両道が新版でも同結果) は既存の (4d)/(4e)/(4f) が握る (新 check は立てない = 巣穴と同じ)。 */
+    const mp = await newPage();
+    const graphBefore = ctx.graphWarns.length;
+    await gotoIndex(mp, WH, '?diag=1');
+    await mp.evaluate(() => { try { startGame(); } catch (e) {} });
+    await sleep(1500);
+    const MAP = await mp.evaluate(() => {
+      const out = { err: null };
+      try {
+        const pr = ROOM_PAINTINGS_DEF['witch-hut'];
+        const a0 = pr.a0big, a1 = pr.a1big;
+        const dim = (tb) => ({ w: tb[3] - tb[1] + 1, h: tb[2] - tb[0] + 1 });
+        out.d0 = dim(a0.tileBounds); out.d1 = dim(a1.tileBounds);
+        const run = window.buildWitchHutRun();
+        const nd = (id) => run.nodes.find((n) => n.id === id);
+        const room = (n) => n.mapDef.rooms[0];
+        const n0 = nd('n0'), n1 = nd('n1');
+        out.paint0 = room(n0).painting ? room(n0).painting.key : null;
+        out.paint1 = room(n1).painting ? room(n1).painting.key : null;
+        out.start0 = n0.mapDef.start; out.start1 = n1.mapDef.start;
+        out.exit0 = (n0.exits && n0.exits[0]) ? n0.exits[0].at : null;
+        out.slots0 = (room(n0).enemySlots || []).slice();
+        out.slots1 = (room(n1).enemySlots || []).slice();
+        out.boss1 = room(n1).bossSlot;
+        out.big0 = out.d0.w > 26 || out.d0.h > 20;
+        out.big1 = out.d1.w > 26 || out.d1.h > 20;
+        function bfs(def, tb, startG, targetsG) {
+          const g = def.blocked, H = g.length, W = g[0].length;
+          const toL = (p) => [p[0] - tb[1], p[1] - tb[0]];
+          const inside = (c, r) => r > 0 && r < H - 1 && c > 0 && c < W - 1;
+          const walk = (c, r) => inside(c, r) && g[r][c] === '.';
+          let total = 0; for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) if (g[r][c] === '.') total++;
+          const seen = new Set(), key = (c, r) => c + ',' + r;
+          const s = toL(startG), sc = s[0], sr = s[1], startWalk = walk(sc, sr);
+          const q = []; if (startWalk) { q.push([sc, sr]); seen.add(key(sc, sr)); }
+          while (q.length) { const cur = q.shift(), c = cur[0], r = cur[1];
+            [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach((d) => { const nc = c + d[0], nr = r + d[1];
+              if (walk(nc, nr) && !seen.has(key(nc, nr))) { seen.add(key(nc, nr)); q.push([nc, nr]); } }); }
+          const tgt = targetsG.map((t) => { const l = toL(t); return { g: t, l: l, walk: walk(l[0], l[1]), reached: seen.has(key(l[0], l[1])) }; });
+          return { W: W, H: H, total: total, reached: seen.size, isolated: total - seen.size, startWalk: startWalk,
+                   targets: tgt, allReached: startWalk && seen.size > 0 && (total - seen.size) === 0 && tgt.every((x) => x.reached) };
+        }
+        const st0 = out.start0 ? [out.start0.tx, out.start0.ty] : [21, 13];
+        const st1 = out.start1 ? [out.start1.tx, out.start1.ty] : [19, 13];
+        const t0 = [out.exit0 || [50, 13]].concat(out.slots0.map((s) => [s[0], s[1]]));
+        out.bfs0 = bfs(a0, a0.tileBounds, st0, t0);
+        const t1 = [[out.boss1[0], out.boss1[1]]].concat(out.slots1.map((s) => [s[0], s[1]]));
+        out.bfs1 = bfs(a1, a1.tileBounds, st1, t1);
+        const dist = (a, b) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) * 100) / 100;
+        out.n0Near = Math.min.apply(null, out.slots0.map((s) => dist([s[0], s[1]], st0)));
+        const gA = out.slots0.slice(0, 3), gB = out.slots0.slice(3);   /* 霧の獣 rat ×3 と 溺れた村人 zombie ×2 の 2 群 */
+        let sep = Infinity; gA.forEach((a) => gB.forEach((b) => { sep = Math.min(sep, dist([a[0], a[1]], [b[0], b[1]])); }));
+        out.n0Sep = (sep === Infinity) ? -1 : Math.round(sep * 100) / 100;
+        const n1all = out.slots1.concat([out.boss1]);
+        out.n1Near = Math.round(Math.min.apply(null, n1all.map((s) => dist([s[0], s[1]], st1))) * 100) / 100;
+        out.n0kinds = out.slots0.map((s) => s[2]);
+        out.n1kinds = out.slots1.map((s) => s[2]);
+        out.boss1kind = out.boss1 ? out.boss1[2] : null;
+      } catch (e) { out.err = String((e && e.message) || e); }
+      return out;
+    });
+    const dGraph = ctx.graphWarns.slice(graphBefore);
+    await mp.close().catch(() => {});
+
+    /* ?hagmap=0 の反転 (旧 n0big/n1big・2 ノード) */
+    const mo = await newPage();
+    await gotoIndex(mo, WH, '?hagmap=0&diag=1');
+    const MO = await mo.evaluate(() => {
+      const out = { err: null };
+      try {
+        const run = window.buildWitchHutRun();
+        const room = (id) => run.nodes.find((n) => n.id === id).mapDef.rooms[0];
+        out.nodeCount = run.nodes.length;
+        out.paint0 = room('n0').painting ? room('n0').painting.key : null;
+        out.paint1 = room('n1').painting ? room('n1').painting.key : null;
+        out.off = (typeof HAG_MAP_OFF !== 'undefined') ? HAG_MAP_OFF : null;
+      } catch (e) { out.err = String((e && e.message) || e); }
+      return out;
+    });
+    await mo.close().catch(() => {});
+
+    /* ── §8 の判定 ── */
+    const paint0src = (((N0.paintings || [])[0]) || {}).src || '';
+    const paint1src = (((N1.paintings || [])[0]) || {}).src || '';
+    R.check('(8a)', 'n0=a0big(33×22) / n1=a1big(39×23)・largeRoomSize が両方で非 null (引きのズーム)',
+      MAP.err === null && MAP.paint0 === 'a0big' && MAP.paint1 === 'a1big'
+        && MAP.d0.w === 33 && MAP.d0.h === 22 && MAP.d1.w === 39 && MAP.d1.h === 23
+        && MAP.big0 === true && MAP.big1 === true
+        && /_a0_map/.test(paint0src) && /_a1_map/.test(paint1src)
+        && !!N0.largeRoom && N0.largeRoom.w === 33 && N0.largeRoom.h === 22
+        && !!N1.largeRoom && N1.largeRoom.w === 39 && N1.largeRoom.h === 23,
+      { map: { paint: [MAP.paint0, MAP.paint1], d0: MAP.d0, d1: MAP.d1, big: [MAP.big0, MAP.big1], err: MAP.err },
+        live: { src: [paint0src, paint1src], large: [N0.largeRoom, N1.largeRoom] } });
+    R.check('(8b)', 'a0big: 起点 → 出口 + 霧の獣/溺れた村人 5 体・4 近傍 BFS で孤立 0',
+      MAP.err === null && !!MAP.bfs0 && MAP.bfs0.allReached === true && MAP.bfs0.isolated === 0 && MAP.bfs0.startWalk === true,
+      MAP.bfs0);
+    R.check('(8c)', 'a1big: 入場 → ハグ greenHag + 手下 zombie 3・4 近傍 BFS で孤立 0',
+      MAP.err === null && !!MAP.bfs1 && MAP.bfs1.allReached === true && MAP.bfs1.isolated === 0 && MAP.bfs1.startWalk === true,
+      MAP.bfs1);
+    R.check('(8d)', '敵の内訳 n0 = rat 3 + zombie 2 / n1 = zombie 3 + greenHag 1・§5 の距離 (n0 最寄り > 4.17 / 2 群 ≥ 12.5 / n1 入場から ≥ 13)',
+      MAP.err === null
+        && J(MAP.n0kinds) === J(['rat', 'rat', 'rat', 'zombie', 'zombie'])
+        && J(MAP.n1kinds) === J(['zombie', 'zombie', 'zombie']) && MAP.boss1kind === 'greenHag'
+        && MAP.n0Near > 4.17 && MAP.n0Sep >= 12.5 && MAP.n1Near >= 13,
+      { n0kinds: MAP.n0kinds, n1kinds: MAP.n1kinds, boss: MAP.boss1kind, n0Near: MAP.n0Near, n0Sep: MAP.n0Sep, n1Near: MAP.n1Near });
+    R.check('(8e)', '?hagmap=0 で 2 ノード・旧 n0big/n1big に戻る (既定 a0big/a1big と反転)',
+      MAP.err === null && MO.err === null
+        && MAP.paint0 === 'a0big' && MAP.paint1 === 'a1big'
+        && MO.off === true && MO.nodeCount === 2 && MO.paint0 === 'n0big' && MO.paint1 === 'n1big'
+        && MAP.paint0 !== MO.paint0 && MAP.paint1 !== MO.paint1,
+      { def: { paint: [MAP.paint0, MAP.paint1] }, off: { paint: [MO.paint0, MO.paint1], off: MO.off, nodes: MO.nodeCount } });
+    const lintBad = (dGraph || []).filter((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w));
+    R.check('(8f)', '起動時 lint error 0 (graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch を名指し)',
+      MAP.err === null && lintBad.length === 0,
+      lintBad.length ? lintBad.join(' | ') : (dGraph.length + ' 件の [graph] ログに名指し 3 コードなし'));
     /* ── §3 ── */
     const hw = AFS.hag || [];
     const h1 = hw[0] || null, hr = h1 && h1.recs && h1.recs[0];
@@ -1557,11 +1742,12 @@ async function runSuite(browser, port, mutKey, label) {
       + '・showCharChoice だけ ' + KEEP_BASE.showCharChoice + '・allyShadowStep だけ ' + KEEP_BASE.allyShadowStep + '・checkDungeonClear だけ ' + KEEP_BASE.checkDungeonClear
       + ') と同じ (沼の若い司祭の 2 択の器・シャドウステップ・傷を腐らせる手・クリア判定を触っていない)',
       srcRows.every((r) => r.same && r.cur > 100), srcRows);
+    }   /* ★[項目2] if (DO_INDEX) ここまで (index 幾何・戦闘の節) */
     /* ══════════ (0d) ══════════ */
     R.check('(0d)', '[装置] 全ページで pageerror 0 件 (段の例外は記録だけ: 例外の出た段の節が赤になる)', ctx.booted > 0 && ctx.errs.length === 0, '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)) + ' / 段の例外 ' + J(STAGE_ERRS));
   } catch (e) {
     console.log('  ⛔ ' + label + ' 例外: ' + String((e && e.stack) || e).slice(0, 600));
-    for (const id of ALL_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
+    for (const id of ACTIVE_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
   } finally {
     await sleep(200);   // console イベントの取りこぼしを避ける
     for (const p of pages) await p.close().catch(() => {});
@@ -1596,7 +1782,7 @@ async function runSuite(browser, port, mutKey, label) {
       const R0 = await run(PORT, null, '(素・基準)');
       const s0 = summarize(R0, '[素・基準]');
       const hits0 = Object.keys(R0.hits);
-      if (s0.failed || R0.length !== ALL_IDS.length || hits0.length) {
+      if (s0.failed || R0.length !== ACTIVE_IDS.length || hits0.length) {
         console.error('[vet] ⛔ 素の基準で FAIL がある / 判定数が合わない / 変異の印が出た (' + J(R0.hits) + ') — 先にそれを直すこと (変異は走らせない)');
         exitCode = 1;
       } else {
@@ -1610,7 +1796,7 @@ async function runSuite(browser, port, mutKey, label) {
           const want = NEG_EXPECT[key], maybe = NEG_MAYBE[key];
           const miss = want.filter((w) => red.indexOf(w) < 0);
           const leak = red.filter((x) => want.indexOf(x) < 0 && maybe.indexOf(x) < 0);
-          const absent = ALL_IDS.filter((id) => !R.some((r) => r.id === id));
+          const absent = ACTIVE_IDS.filter((id) => !R.some((r) => r.id === id));
           const ok = hit > 0 && miss.length === 0 && leak.length === 0 && absent.length === 0;
           console.log('[vet] --negative ' + key + ': 担当=' + want.join(',') + (maybe.length ? ' (確率で赤 ' + maybe.join(',') + ')' : '')
             + ' / 実際に赤くなった=' + (red.join(',') || '(なし)') + ' / 注入行の実行 ' + hit + ' 回 / 依頼書の予想=' + NEG_PREDICTED[key].join(',') + ' → ' + (ok ? '✓ OK' : '✗ ' + (hit ? '' : '注入行が実行されていない ')
@@ -1637,7 +1823,7 @@ async function runSuite(browser, port, mutKey, label) {
       const s = summarize(R, '');
       const hits = Object.keys(R.hits);
       if (hits.length) console.error('[vet] ⛔ 素で変異の印が出た: ' + J(R.hits));
-      exitCode = (s.failed || R.length !== ALL_IDS.length || hits.length) ? 1 : 0;
+      exitCode = (s.failed || R.length !== ACTIVE_IDS.length || hits.length) ? 1 : 0;
     }
   } catch (e) {
     console.error('[vet] 例外: ' + ((e && e.stack) || e));
