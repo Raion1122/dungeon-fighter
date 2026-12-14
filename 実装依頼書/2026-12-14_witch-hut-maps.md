@@ -250,3 +250,44 @@ rect は廃坑・灰鐘・巣穴と同じ: **n0 道中 = `[3,20,24,52]`(global =
 ### 14-3. 非退行(§9)の残り
 
 - `driver_mapeditor_painting` のみ実走(106/106)。残り(`verify_kobold_warren` / `verify_swamp_novice` / `verify_clear_narration` / `verify_quest_walk` / `driver_graph_p6` / `verify_haigane_ch1`)は**項目2 が本番コード(index/world/tavern 等)を 1 バイトも触らず検証ドライバ 1 本だけを変えた**ため、項目1(§13-6)が記録した緑(`driver_graph_p6` 250/250・`verify_haigane_ch1` 61/61・`verify_kobold_warren` 27/27)がそのまま効く。55 分の上限で全部は再走できなかった = 残り。
+
+---
+
+## 14-4. 追記(3a)— (6a) の赤を直した(✅ `c0f2fb6`・2026-12-14・この実行)
+
+### (6a) の赤の正体(§14-1 の申し送りどおり)
+
+- (6a) は BASE_REV `5651eb6` の index.html と現在を同じ種で spawnTraps を突き合わせるが、`5651eb6` 以降・魔女の小屋より前に landed した**巣穴の 2 大部屋化 `67cbacf`(WARREN_MAP_OFF)**で `kobold-warren` の spawnTraps の RNG が正当に drift していた(= 魔女の小屋が触ったのではない。(6a) は正しく drift を捕まえていた)。項目2 は `tools/verify_witch_hut.js` 1 ファイルしか触らず index.html 不変なので新規赤ではない。
+
+### 直し((6b) の KEEP_BASE と同型・`tools/verify_witch_hut.js` 1 ファイルのみ)
+
+- (6a) の基準をシナリオ別(`SPAWN_BASE = { [WARREN]: WARREN_BASE_REV }`)にし、**巣穴だけ基準を `67cbacf`(`WARREN_BASE_REV`)へ前倒し**。版は `?__base=2` で配る(既存の `?__base=1` = BASE_REV の隣に 1 行追加)。
+- 起動時に `67cbacf:index.html` を `git show` で読み、`WARREN_MAP_OFF` が在ることを検算(⛔ ここは `mistPassage` の有無では縛らない。`67cbacf` は原版の魔女の小屋 #106 の mistPassage を既に含むため)。
+- `(6a)` の判定ロジック・閾値・突き合わせる 3 指標(罠の座標/種類・乱数の呼び出し回数・次の乱数)は**一切変えていない**。⛔ 閾値を緩めず・check も消さず・**他 9 シナリオの基準は BASE_REV のまま**。
+- **なぜ `67cbacf`(38ba4df でなく)**: `index.html` は `67cbacf..38ba4df`(巣穴の最終 docs/test コミット)で **byte 同一**(`git diff --stat` 空)・`67cbacf..HEAD` で warren のコードは不変(diff は魔女の小屋側のコメント 1 行が `WARREN_MAP_OFF` に言及するだけ)= 現在の配信バイトと warren の spawnTraps 出力は一致。§14-1 の「直し方」が名指しした `67cbacf` を採用。
+- **別チケット(巣穴の持ち場)は不要になった**: §14-2 で「(6b) の `KEEP_BASE` と同型で前倒し」と予告したものを、本実行で (6a) に実装した。巣穴自体の受入 `verify_kobold_warren` は巣穴の基準を正しく持つので別途緑のまま。
+
+### 検証の本数(✅ すべて前景・この窓で流し直した)
+
+⚠ **前の実行が後ろ(background)で流した検証は CLI の終了で止まった**ため、この窓が改めて**すべて前景で**(`run_in_background` / `Monitor` を使わず・1 本ずつ・完走を待って)流し直した。本数はこの窓のログ(`…/logs/20261214-171947/tests/*.log`)のとおり。
+
+**(A) `verify_witch_hut.js`(言い直した自前ドライバ):**
+
+| 走らせたもの | 結果 | 備考 |
+|---|---|---|
+| `--part index`(素) | **26/26 PASSED / FAILED 0**(exit 0) | (6a) が ✓ 緑に(`kobold-warren` 行だけ `rev:"67cbacf"`・残り 9 行 `rev:"5651eb6"`・全行 `same:true`)。言い直した (2b)(2d)・§8 の (8a)〜(8f)・(6b) も全部 ✓。§14-1 で唯一赤だった (6a) が解消(`--negative` の素基準が緑で完走できたことでも裏取り) |
+| `--part index --negative --only hagmapoff,hagblockentry,hagwall` | **負のコントロール 3 / 3 が検出成功**(2486.2 秒・exit 0) | 3 本とも担当ラベルが赤・担当外の赤 0・注入行はすべて実行。実際に赤くなった check(ログのとおり)= `hagmapoff` 担当 (8a)(8e)/実赤 (8a)(8b)(8c)(8e)・注入行 20 回 / `hagblockentry` 担当 (8c)/実赤 (2b)(3a)(3b)(3c)(3d)(3f)(4d)(4f)(8c)・注入行 20 回 / `hagwall` 担当 (8c)/実赤 (2b)(3e)(8c)・注入行 8 回。§14-2 で「(6a) の既存赤に阻まれて途中で止まる」と残した `--negative` を、(6a) 解消後に完走させた |
+| `--part world`(素) | **10/10 PASSED / FAILED 0**(65.8 秒・exit 0) | 世界地図スイート (1a〜1g・4b・4c)。札・受注導線・retire 各段の sha1 は地図幾何に依らず不変 |
+
+**(B) 非退行(§9・名指しで前景再走):**
+
+| ドライバ | 結果 |
+|---|---|
+| `verify_kobold_warren`(素) | **27/27 PASSED / FAILED 0**(exit 0)= 巣穴を壊していない |
+| `verify_swamp_novice` | **PASS 34 / FAIL 0** = 沼地 (4b)(4c) 例外表・恒等は不変 |
+| `verify_clear_narration` | **30/30 PASS** = witch-hut は汎用 quest_complete ナレで地図幾何に依らず不変 |
+| `verify_quest_walk` | **25/25 PASSED / FAILED 0** = 受注→歩いて向かう導線は不変 |
+| `driver_graph_p6` | **250/250 PASS**(E1 ページ例外/console.error 0)= 起動時 lint error 0 |
+| `verify_haigane_ch1` | **61/61 PASSED / FAILED 0** = 灰鐘 第1話を壊していない |
+
+- 本変更は `tools/verify_witch_hut.js` 1 本のみ・本番コード(index/world/tavern/audio)は 1 バイトも触っていないので、上記 (B) はいずれも緑のまま(§14-2 の `driver_mapeditor_painting` 106/106 も同様に有効)。
