@@ -300,12 +300,15 @@ const MUTATIONS = {
     { file: F_INDEX, from: '    window.buildWitchHutRun = buildWitchHutRun;',
       to: '    (function () { try { var d = ROOM_PAINTINGS_DEF["witch-hut"].a1big; for (var r = 8; r <= 14; r++) { d.blocked[r] = d.blocked[r].charAt(0) + "######" + d.blocked[r].slice(7); } ' + HIT('hagblockentry') + '; } catch (e) {} })(); window.buildWitchHutRun = buildWitchHutRun;   /* ★変異hagblockentry */' }],
   /* ⭐ [項目2] ハグの座標を壁のマス (global (49,12) = a1big 絵ローカル (32,10) = '#') へ。(8c) の BFS がハグのタイルへ届かない。
-     ⚠ 既定の腕の bossSlot だけ差し替え (?hagmap=0 の旧 n1big は別の行・影響しない) */
+     ⚠ 既定の腕の bossSlot だけ差し替え (?hagmap=0 の旧 n1big は別の行・影響しない)
+     ⚠ [2026-12-15 項目2] 旧・第 2 アンカー `paint: "a1big"...start: { tx: 19, ty: 13 },` は沈黙の墓所の 2 大部屋化
+       (silent-tomb の新 a1big = 同じ rect [2,17,24,55] → 左ゲート INSET (19,13)) で index.html に 2 箇所 (墓所 n1 と
+       小屋 n1) = 注入点が一意でなく exit3 になった。小屋固有の boss 行 (greenHag は小屋だけ) 1 本へ畳む: ハグを
+       壁マス (49,12) = 大鍋の石の輪 '#' へ寄せつつ、同じ行で HIT を打つ (slots/boss は同じオブジェクトリテラルで
+       評価されるので start 行に居たときと発火は同値)。⛔ 小屋の挙動・(8c) の意味は不変。 */
   hagwall: [
     { file: F_INDEX, from: '          boss: [49, 17, "greenHag"],',
-      to: '          boss: [49, 12, "greenHag"],   /* ★変異hagwall */' },
-    { file: F_INDEX, from: '          paint: "a1big", density: 0, start: { tx: 19, ty: 13 },',
-      to: '          paint: "a1big", density: 0, start: (' + HIT('hagwall') + ', { tx: 19, ty: 13 }),   /* ★変異hagwall */' }],
+      to: '          boss: [(' + HIT('hagwall') + ', 49), 12, "greenHag"],   /* ★変異hagwall */' }],
 };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で 1 本ずつ実走し、実際に赤くなった集合で決めた
  *   (項目3・2026-11-02 = r106/item3/mut/*.log。4 本ずつ並走 + 素の 3 回と同時に走らせた負荷の下)。予想との差の理由:
