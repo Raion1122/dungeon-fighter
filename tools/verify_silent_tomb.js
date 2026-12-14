@@ -1249,7 +1249,9 @@ async function runSuite(browser, port, mutKey, label) {
      *   (絵の鍵 = node.mapDef.rooms[0].painting.key・スモーク _tomb_smoke.js と同型。塔は TOMB_MAP_OFF に依らず常に旧のまま)。 */
     const STRUCT = () => {
       const read = (run) => ({ n: run.nodes.length, entry: run.entry, nodes: run.nodes.map((nd) => { const rm = nd.mapDef.rooms[0], p = rm.painting;
+        const st = (nd.mapDef && nd.mapDef.start) || rm.start || null;   /* 宣言された起点タイル (MAPDEF.start.tx/ty・入場の語りの距離の基準) */
         return { id: nd.id, kind: nd.kind, paint: p ? p.key : null, theme: p ? p.theme : null, rect: rm.rect,
+          start: st ? { tx: st.tx, ty: st.ty } : null,
           boss: rm.bossSlot ? rm.bossSlot[2] : null, slots: (rm.enemySlots || []).map((s) => s[2]) }; }) });
       const o = {};
       try { o.tomb = read(buildSilentTombRun()); } catch (e) { o.tomb = null; o.tombErr = String(e.message); }
@@ -1413,17 +1415,21 @@ async function runSuite(browser, port, mutKey, label) {
     const n0e = (N0.enemies || []).filter((e) => e.alive), n1e = (N1.enemies || []).filter((e) => e.alive);
     const n0skel = n0e.filter((e) => e.type === 'skeleton'), n0arm = n0e.filter((e) => e.type === 'tombArmor');
     const nonBoss0 = n0e.filter((e) => !e.boss);
-    const n0near = nonBoss0.length ? Math.min.apply(null, nonBoss0.map((e) => dist(N0.player, e))) : null;
+    /* 距離の基準は宣言された起点 (td.nodes[].start = MAPDEF.start)。live の N0.player はスプライト半幅 (+48) の
+     *   丸めで n0 の宣言 (23,13) に対し (24,13) になる = §13-5 の 5.10 を 4.12 に過小評価する。宣言起点で測る (無ければ live へ退避)。 */
+    const n0start = (td && td.nodes[0] && td.nodes[0].start) || N0.player;
+    const n1start = (td && td.nodes[1] && td.nodes[1].start) || N1.player;
+    const n0near = nonBoss0.length ? Math.min.apply(null, nonBoss0.map((e) => dist(n0start, e))) : null;
     let n0groupMin = Infinity; for (const a of n0skel) for (const b of n0arm) n0groupMin = Math.min(n0groupMin, dist(a, b));
     const mummy1 = n1e.find((e) => e.type === MUMMY);
-    const n1ToMummy = mummy1 ? dist(N1.player, mummy1) : null;
+    const n1ToMummy = mummy1 ? dist(n1start, mummy1) : null;
     const keysOK = n0e.concat(n1e).every((e) => TOMB_TYPES.indexOf(e.type) >= 0);
-    R.check('(8c)', 'n0 = skeleton×3 + tombArmor×2 / n1 = tombArmor×1 + tombGargoyle×2 + mummy×1 (鍵 ⊆ ' + TOMB_TYPES.join('・') + ')・起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→マミー ≥13',
+    R.check('(8c)', 'n0 = skeleton×3 + tombArmor×2 / n1 = tombArmor×1 + tombGargoyle×2 + mummy×1 (鍵 ⊆ ' + TOMB_TYPES.join('・') + ')・宣言起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→マミー ≥13',
       keysOK && n0skel.length === 3 && n0arm.length === 2
         && n1e.filter((e) => e.type === 'tombArmor').length === 1 && n1e.filter((e) => e.type === 'tombGargoyle').length === 2 && n1e.filter((e) => e.type === MUMMY).length === 1
         && n0near !== null && n0near >= 5 && n0groupMin > 12.5 && n1ToMummy !== null && n1ToMummy >= 13,
       { n0near: n0near === null ? null : +n0near.toFixed(2), n0groupMin: isFinite(n0groupMin) ? +n0groupMin.toFixed(2) : null, n1ToMummy: n1ToMummy === null ? null : +n1ToMummy.toFixed(2),
-        keysOK, n0: n0e.map((e) => e.type), n1: n1e.map((e) => e.type), player: [N0.player, N1.player] });
+        keysOK, starts: [n0start, n1start], n0: n0e.map((e) => e.type), n1: n1e.map((e) => e.type) });
     R.check('(8d)', '塔 (buildArcaneTowerRun) の n0/n1 の絵が旧 n0big/n1big のまま・ボス arcaneGuardian (既定でも ?tombmap=0 でも不変)',
       !!tw && tw.n === 2 && tw.nodes[0].paint === 'n0big' && tw.nodes[1].paint === 'n1big' && tw.nodes[1].boss === 'arcaneGuardian'
         && !!twOff && twOff.nodes[0].paint === 'n0big' && twOff.nodes[1].paint === 'n1big',
