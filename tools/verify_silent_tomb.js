@@ -100,7 +100,7 @@
  *     (3a) が赤のとき diag.dpLog に [時刻, 行, 値, ノード] の最後の 30 件が出る。⛔ 合否には使わない。
  *   - 判定行は `  ✓ (1a) …` / `  ✗ (1a) …`、総括行は `  N/N PASSED   FAILED 0   PENDING 0`。
  *
- * ■ ポート = **10664** (素) / 変異 **10665〜10676** (12 本・MUTATIONS の並び順)。次の新規ドライバ base = 10677。
+ * ■ ポート = **10664** (素) / 変異 **10665〜10679** (★[2026-12-15 項目2・2c] 15 本へ・MUTATIONS の並び順)。次の新規ドライバ base = 10680。
  */
 'use strict';
 
@@ -269,6 +269,19 @@ const MUTATIONS = {
       to: '        slots: [[21, 9, "skeleton"], [22, 9, "skeleton"], [22, 10, "skeleton"], [37, 12, (' + HIT('useguardian') + ', "animatedArmor")], [37, 14, "animatedArmor"]], __dead: [   /* ★変異useguardian: 次行の共有 tombArmor は __dead へ park */' },
     { file: F_INDEX, from: '        slots: [[31, 15, "tombArmor"], [31, 10, "tombGargoyle"], [31, 16, "tombGargoyle"]],',
       to: '        slots: [[31, 15, "animatedArmor"], [31, 10, "gargoyle"], [31, 16, "gargoyle"]],   /* ★変異useguardian */' }],
+  /* ★[2026-12-15 項目2・2c] a1big (玄室) の入場の列 (local col0-15・起点 local (2,11)) を壁で塞ぐ。
+   *   アンカーは row 11 の行コメント付きで一意 (row 11・12 は盤面文字列が同一なので、コメントが無いと二重一致する = 小屋の hagwall の罠と同型)。 */
+  maskblock: [
+    { file: F_INDEX, from: '               "................#####..........#####.#.",   // 11  ★入場の行 (col0 = 左ゲート・起点 col2) / 石棺の台座 (col31-35)',
+      to: '               (' + HIT('maskblock') + ', "#####################..........#####.#."),   // 11 ★変異maskblock 入場の列(local col0-15)を壁に' }],
+  /* ★[2026-12-15 項目2・2c] TOMB_MAP_OFF を常に真にする (= 既定でも旧 n0big/n1big の 2 ノードになる)。 */
+  tombmapoff: [
+    { file: F_INDEX, from: '      try { return new URLSearchParams(window.location.search).get("tombmap") === "0"; }',
+      to: '      try { ' + HIT('tombmapoff') + '; return new URLSearchParams(window.location.search).get("tombmap") !== "__never__"; }   /* ★変異tombmapoff */' }],
+  /* ★[2026-12-15 項目2・2c] マミーの新座標 (global (46,14) = a1big local (29,12) の床) を石棺の壁マス (global (48,14) = local (31,12) = '#') へ寄せる。 */
+  mummywall: [
+    { file: F_INDEX, from: '          boss: [46, 14, "mummy"],',
+      to: '          boss: [(' + HIT('mummywall') + ', 48), 14, "mummy"],   /* ★変異mummywall マミーを石棺の壁マスへ */' }],
 };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で実走し、実際に赤くなった集合で決めた
  *   (項目3・2026-10-30。揺れの対処 (n1 へ入る前の settle) を入れた後に 12 本を 1 本ずつ実走 = r105/item3/mut2/*.log。
@@ -292,6 +305,12 @@ const NEG_EXPECT = {
   passopen:    ['(1g)'],
   nosearch:    ['(2c)'],
   useguardian: ['(0c)', '(3e)'],
+  /* ★[2026-12-15 項目2・2c] 入場の列を壁に = 起点から 4 近傍 BFS が何処へも届かない ⇒ (8b) 必ず赤 (aStar の (2b) も壁起点で赤になり得る) */
+  maskblock:   ['(8b)'],
+  /* TOMB_MAP_OFF 常真 = 既定でも旧 n0big/n1big へ ⇒ 絵の鍵 (8a) と ?tombmap=0 反転 (8e) が必ず赤 (旧幾何で (2b) 等も崩れ得る) */
+  tombmapoff:  ['(8a)', '(8e)'],
+  /* マミーを石棺の壁マスへ = マミーのタイルが歩けない ⇒ aStar でマミーに届かず (2b)・4 近傍 BFS でも届かず (8b) が必ず赤 */
+  mummywall:   ['(2b)', '(8b)'],
 };
 /* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可)
  *   - useguardian: 玄室の手下が全員休眠 = ドライバの近寄り先が無く、主人公の自走でマミーと戦闘に入る (実測 18.8 秒)。
@@ -299,15 +318,23 @@ const NEG_EXPECT = {
 const NEG_MAYBE = {
   usefeardc: [], glareastrap: [], glareafter: [], glareall: [], stunassleep: [], typerng: [], unlockfree: [], nosite: [],
   signclash: [], passopen: [], nosearch: [], useguardian: ['(3a)', '(3d)'],
+  /* ★[2026-12-15 項目2・2c] 壁起点で aStar も崩れ得る (2b)・ドライバの戦闘駆動が入場で足止めされ得る (3a)(3d)(3e) */
+  maskblock: ['(2b)', '(3a)', '(3d)', '(3e)'],
+  /* 旧幾何で石棺矩形・敵の距離・まなざしの駆動がずれ得る (2a は焼きファイル検査なので通常は緑) */
+  tombmapoff: ['(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(8b)', '(8c)', '(8d)', '(8f)', '(0c)'],
+  /* マミーに届かないとまなざしの駆動が止まり得る (3a)(3d)(3e) */
+  mummywall: ['(3a)', '(3d)', '(3e)'],
 };
 /* 依頼書 §8 の予想 (記録。⛔ 合否には使わない = 担当は実走で決める)。signclash は依頼書の表に無い (項目2 の申し送りの提案) */
 const NEG_PREDICTED = {
   usefeardc: ['(3d)'], glareastrap: ['(3a)', '(3e)'], glareafter: ['(3a)', '(6a)'], glareall: ['(3e)'], stunassleep: ['(3b)'],
   typerng: ['(6a)'], unlockfree: ['(1c)'], nosite: ['(1a)', '(1d)'], signclash: ['(1f)'], passopen: ['(1g)'], nosearch: ['(2c)'],
   useguardian: ['(0c)'],
+  /* ★[2026-12-15 項目2・2c] 依頼書 §8 の負のコントロールの予想 (記録・合否には使わない) */
+  maskblock: ['(8b)'], tombmapoff: ['(8a)', '(8e)'], mummywall: ['(2b)', '(8b)'],
 };
 const MUT_ORDER = Object.keys(MUTATIONS);
-if (MUT_ORDER.length > 12) vetFail('変異は 12 本まで (ポート 10665〜10676)');
+if (MUT_ORDER.length > 15) vetFail('変異は 15 本まで (ポート 10665〜10679・★[2026-12-15 項目2・2c] で 12→15 本へ)');
 if (MUT_ORDER.some((k) => !NEG_EXPECT[k] || !NEG_MAYBE[k] || !NEG_PREDICTED[k])) vetFail('NEG_EXPECT / NEG_MAYBE / NEG_PREDICTED と MUTATIONS が揃っていない');
 for (const k of MUT_ORDER) {
   if (!NEG_EXPECT[k].length) vetFail('変異 ' + k + ' に必ず赤の節が無い');
@@ -428,10 +455,12 @@ function stopServer(srv) {
  * 結果
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(0d)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(2a)', '(2b)', '(2c)', '(2d)',
-  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(4b)', '(4c)', '(6a)'];
+  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(4b)', '(4c)', '(6a)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];   /* ★[2026-12-15 項目2・2c] §8 の追加 check 6 本 (絵とズーム / MASK BFS / 敵の内訳と距離 / 塔の絵 / ?tombmap=0 反転 / lint) */
 /* ★[2026-12-15 項目3] --part の節分け (小屋と同型)。(0d) pageerror はどちらの節でも測る (常に active = 両リストに入れる)。 */
 const WORLD_IDS = ['(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(4b)', '(4c)', '(0d)'];
-const INDEX_IDS = ['(0a)', '(0b)', '(0c)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(6a)', '(0d)'];
+const INDEX_IDS = ['(0a)', '(0b)', '(0c)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(6a)', '(0d)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];   /* ★[2026-12-15 項目2・2c] §8 の追加 check は index 区 */
 const ACTIVE_IDS = PART === 'world' ? WORLD_IDS : (PART === 'index' ? INDEX_IDS : ALL_IDS);
 {
   const u = new Set(WORLD_IDS.concat(INDEX_IDS));
@@ -567,6 +596,24 @@ const NODE_SNAP = (SARC) => {
     const wall = [], open = [];
     for (let r = SARC.r1; r <= SARC.r2; r++) for (let c = SARC.c1; c <= SARC.c2; c++) (isTileWall(c, r) ? wall : open).push(c + ',' + r);
     o.sarc = { wall: wall.length, open };
+  }
+  /* ★[2026-12-15 項目2・2c] (8a) 大部屋ズーム / (8b) MASK 4 近傍 BFS。
+   *   largeRoom = 現在のノードの大部屋サイズ (__largeRoomSize・非 null = 大部屋ズームが効いている)。
+   *   bfs4 = 起点 (player) から 4 近傍で歩ける床だけを塗り、出口の手前 (exitInner) と生きた敵の全タイルに届くか
+   *   (孤立 = 届かない = MASK で分断されている)。aStar (2b) とは別に「純 4 近傍 BFS」で孤立 0 を測る。 */
+  o.largeRoom = (typeof window.__largeRoomSize === 'function') ? window.__largeRoomSize() : null;
+  {
+    const H = mapData.length, Wd = (mapData[0] || []).length;
+    const seen = new Set(); const sx = o.player.tx, sy = o.player.ty;
+    const startFloor = !isTileWall(sx, sy);
+    if (startFloor) { seen.add(sx + ',' + sy); const q = [[sx, sy]];
+      while (q.length) { const cur = q.shift(), x = cur[0], y = cur[1];
+        for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny;
+          if (nx < 0 || ny < 0 || nx >= Wd || ny >= H || seen.has(k) || isTileWall(nx, ny)) continue; seen.add(k); q.push([nx, ny]); } } }
+    const tgt = o.enemies.filter((e) => e.alive && !e.inactive).map((e) => ({ t: e.type, tx: e.tx, ty: e.ty, ok: seen.has(e.tx + ',' + e.ty) }));
+    const exitOk = o.exitInner ? seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;
+    o.bfs4 = { startFloor, reached: seen.size, exitOk, enemies: tgt,
+      isolated: tgt.filter((e) => !e.ok).length + (o.exitInner && !exitOk ? 1 : 0) };
   }
   o.encActive = !!encounterActive;
   return o;
@@ -1197,6 +1244,26 @@ async function runSuite(browser, port, mutKey, label) {
     }
     await sp.close().catch(() => {});
 
+    /* ══════════ ★[2026-12-15 項目2・2c] §8 の構造読み: 既定 (新 a0big/a1big) と ?tombmap=0 (旧 n0big/n1big) の 2 腕で
+     *   buildSilentTombRun / buildArcaneTowerRun のノードの絵の鍵・rect・boss・slots と DFMapDef.lintRun を読む
+     *   (絵の鍵 = node.mapDef.rooms[0].painting.key・スモーク _tomb_smoke.js と同型。塔は TOMB_MAP_OFF に依らず常に旧のまま)。 */
+    const STRUCT = () => {
+      const read = (run) => ({ n: run.nodes.length, entry: run.entry, nodes: run.nodes.map((nd) => { const rm = nd.mapDef.rooms[0], p = rm.painting;
+        return { id: nd.id, kind: nd.kind, paint: p ? p.key : null, theme: p ? p.theme : null, rect: rm.rect,
+          boss: rm.bossSlot ? rm.bossSlot[2] : null, slots: (rm.enemySlots || []).map((s) => s[2]) }; }) });
+      const o = {};
+      try { o.tomb = read(buildSilentTombRun()); } catch (e) { o.tomb = null; o.tombErr = String(e.message); }
+      try { o.tower = read(buildArcaneTowerRun()); } catch (e) { o.tower = null; o.towerErr = String(e.message); }
+      try { const run = buildSilentTombRun(); const L = window.DFMapDef.lintRun({ entry: run.entry, nodes: run.nodes }); o.lint = { e: L.errors.map((x) => x.code), w: L.warnings.map((x) => x.code) }; } catch (e) { o.lint = null; o.lintErr = String(e.message); }
+      return o;
+    };
+    const g8 = await newPage();
+    await gotoIndex(g8, ST, '?diag=1');
+    const STRUCT_DEF = await g8.evaluate(STRUCT);
+    await gotoIndex(g8, ST, '?diag=1&tombmap=0');
+    const STRUCT_OFF = await g8.evaluate(STRUCT);
+    await g8.close().catch(() => {});
+
     /* ── §0 ── */
     const led = Array.isArray(N0.ledger) ? N0.ledger : [];
     const l0 = led.find((n) => n.id === 'n0') || {}, l1 = led.find((n) => n.id === 'n1') || {};
@@ -1327,6 +1394,48 @@ async function runSuite(browser, port, mutKey, label) {
       nine.length === 9 && EXIST.indexOf(ST) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(CARGO) >= 0 && nine.some((x) => x.cur.traps.length > 0)
         && nine.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: nineRows });
+    /* ══════════ ★[2026-12-15 項目2・2c] §8 の追加 check (8a)〜(8f) ══════════ */
+    const sd = STRUCT_DEF || {}, so = STRUCT_OFF || {};
+    const td = sd.tomb, tw = sd.tower, tdOff = so.tomb, twOff = so.tower;
+    const p8_0 = (N0.paintings || [])[0] || {}, p8_1 = (N1.paintings || [])[0] || {};
+    const lr0 = N0.largeRoom, lr1 = N1.largeRoom;
+    R.check('(8a)', 'n0 の絵 = a0big (33×22) / n1 = a1big (39×23)・__largeRoomSize が両ノードで非 null・どちらも outdoor 無し',
+      !!td && td.n === 2 && td.nodes[0].paint === 'a0big' && td.nodes[1].paint === 'a1big'
+        && /room_silent-tomb_a0_map/.test(p8_0.src || '') && /room_silent-tomb_a1_map/.test(p8_1.src || '')
+        && !!lr0 && lr0.w === 33 && lr0.h === 22 && !!lr1 && lr1.w === 39 && lr1.h === 23
+        && !!N0.outdoor && N0.outdoor.rooms === 0 && !!N1.outdoor && N1.outdoor.rooms === 0,
+      { paint: td && td.nodes.map((n) => n.paint), lr: [lr0, lr1], src: [p8_0.src, p8_1.src], outdoor: [N0.outdoor && N0.outdoor.rooms, N1.outdoor && N1.outdoor.rooms] });
+    R.check('(8b)', 'MASK を 4 近傍 BFS: n0 起点 → 出口の手前・各敵、n1 入場 → マミー・各敵に届く (両ノードとも孤立 0)',
+      !!N0.bfs4 && N0.bfs4.startFloor && N0.bfs4.exitOk === true && N0.bfs4.isolated === 0
+        && !!N1.bfs4 && N1.bfs4.startFloor && N1.bfs4.isolated === 0 && (N1.bfs4.enemies || []).some((e) => e.t === MUMMY && e.ok),
+      { n0: N0.bfs4, n1: N1.bfs4 });
+    const dist = (a, b) => Math.hypot(a.tx - b.tx, a.ty - b.ty);
+    const n0e = (N0.enemies || []).filter((e) => e.alive), n1e = (N1.enemies || []).filter((e) => e.alive);
+    const n0skel = n0e.filter((e) => e.type === 'skeleton'), n0arm = n0e.filter((e) => e.type === 'tombArmor');
+    const nonBoss0 = n0e.filter((e) => !e.boss);
+    const n0near = nonBoss0.length ? Math.min.apply(null, nonBoss0.map((e) => dist(N0.player, e))) : null;
+    let n0groupMin = Infinity; for (const a of n0skel) for (const b of n0arm) n0groupMin = Math.min(n0groupMin, dist(a, b));
+    const mummy1 = n1e.find((e) => e.type === MUMMY);
+    const n1ToMummy = mummy1 ? dist(N1.player, mummy1) : null;
+    const keysOK = n0e.concat(n1e).every((e) => TOMB_TYPES.indexOf(e.type) >= 0);
+    R.check('(8c)', 'n0 = skeleton×3 + tombArmor×2 / n1 = tombArmor×1 + tombGargoyle×2 + mummy×1 (鍵 ⊆ ' + TOMB_TYPES.join('・') + ')・起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→マミー ≥13',
+      keysOK && n0skel.length === 3 && n0arm.length === 2
+        && n1e.filter((e) => e.type === 'tombArmor').length === 1 && n1e.filter((e) => e.type === 'tombGargoyle').length === 2 && n1e.filter((e) => e.type === MUMMY).length === 1
+        && n0near !== null && n0near >= 5 && n0groupMin > 12.5 && n1ToMummy !== null && n1ToMummy >= 13,
+      { n0near: n0near === null ? null : +n0near.toFixed(2), n0groupMin: isFinite(n0groupMin) ? +n0groupMin.toFixed(2) : null, n1ToMummy: n1ToMummy === null ? null : +n1ToMummy.toFixed(2),
+        keysOK, n0: n0e.map((e) => e.type), n1: n1e.map((e) => e.type), player: [N0.player, N1.player] });
+    R.check('(8d)', '塔 (buildArcaneTowerRun) の n0/n1 の絵が旧 n0big/n1big のまま・ボス arcaneGuardian (既定でも ?tombmap=0 でも不変)',
+      !!tw && tw.n === 2 && tw.nodes[0].paint === 'n0big' && tw.nodes[1].paint === 'n1big' && tw.nodes[1].boss === 'arcaneGuardian'
+        && !!twOff && twOff.nodes[0].paint === 'n0big' && twOff.nodes[1].paint === 'n1big',
+      { def: tw && tw.nodes.map((n) => n.paint), off: twOff && twOff.nodes.map((n) => n.paint), boss: tw && tw.nodes[1].boss });
+    R.check('(8e)', '?tombmap=0 で墓所が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)',
+      !!tdOff && tdOff.n === 2 && tdOff.nodes[0].paint === 'n0big' && tdOff.nodes[1].paint === 'n1big'
+        && !!td && td.nodes[0].paint === 'a0big' && td.nodes[1].paint === 'a1big',
+      { def: td && td.nodes.map((n) => n.paint), off: tdOff && tdOff.nodes.map((n) => n.paint) });
+    R.check('(8f)', '起動時 lint error 0 (buildSilentTombRun の run を DFMapDef.lintRun に掛けて errors 0・[graph] の aspect/gate/dir 警告も 0)',
+      !!sd.lint && Array.isArray(sd.lint.e) && sd.lint.e.length === 0
+        && (!Array.isArray(sd.lint.w) || !sd.lint.w.some((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w))),
+      { lint: sd.lint, off: so.lint });
     }   /* ★[2026-12-15 項目3] end DO_INDEX */
     /* ══════════ (0d) ══════════ (どちらの節でも測る) */
     R.check('(0d)', '[装置] 全ページで pageerror 0 件', ctx.booted > 0 && ctx.errs.length === 0, '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)));
