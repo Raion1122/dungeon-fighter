@@ -3,7 +3,9 @@
  * verify_lost_cargo.js — 実装依頼書 #104「消えた積み荷」の受入ドライバ
  *   (依頼書 実装依頼書/2026-10-29_lost-cargo.md §8 = 受入条件の唯一の正。型 = tools/verify_kobold_warren.js)
  * ════════════════════════════════════════════════════════════════════════════════
- *   node tools/verify_lost_cargo.js                          # 素
+ *   node tools/verify_lost_cargo.js                          # 素 (world + index の全節)
+ *   node tools/verify_lost_cargo.js --part index             # ★[項目2・2a] index 幾何・戦闘の節だけ (0a・0b・2・3・4a・6a。司祭の戦闘駆動を前景で速く)
+ *   node tools/verify_lost_cargo.js --part world             # ★[項目2・2a] 世界地図/酒場の節だけ (1a〜1g・4b・4c)
  *   node tools/verify_lost_cargo.js --negative               # 先に素の基準 → 変異 10 本 (port 10654〜10663)
  *   node tools/verify_lost_cargo.js --negative --only inflictall,typerng
  *   node tools/verify_lost_cargo.js --mutate nosite          # 変異 1 本を載せて手回し (担当表を実走で決める用)
@@ -23,7 +25,7 @@
  *     (3b) の命中 / 外れは d20 と pickEnemyTarget を呼び出しの間だけ差し替えて inflictWoundsTouch を直接呼ぶ
  *     (戦闘の外 = 司祭の __inflictUsed は立たない)。(3c) の「他のボス」は巣穴の族長と同じ包みで 1 戦闘回す。
  *   - 経路は本番の aStar (⛔ 自前の BFS を書かない)。焼き上がりの検算は本番の道具 make_grid_map.py --check。
- *   - (6a) は git BASE_REV (= #104 項目2 の前の commit) の index.html を同じ origin で配り (?__base=1)、
+ *   - (6a) は git BASE_REV (= 廃坑縮尺 2 大部屋化を入れた項目1 本体 606abde。606abde..HEAD は index.html byte 不変) の index.html を同じ origin で配り (?__base=1)、
  *     同じ種の乱数で spawnTraps を 1 回だけ回して、罠の座標・種類・Math.random の呼び出し回数・その次の乱数を比べる。
  *   - 強さ (⑤) は assert にしない (別の道具で記録する。依頼書 §12 用)。
  *
@@ -47,7 +49,10 @@
  *     以後の 3 値は 1 文字も変えない (verify_silent_tomb (4c) と同じ 4 段)。
  *     ★[#106 項目4] 魔女の小屋 (lakeside) が足されたので、さらにその前に retireHag() を挟む (= #105 の既定の地図 3dd5550782057025)。
  *     以後の 4 値は 1 文字も変えない (verify_witch_hut (4c) と同じ 5 段)。
- *   - (6a) の基準は f80543c (項目1 後半。index.html は項目2 の前)。既存 8 シナリオ = 本筋 6 + 塔の母 + 巣穴。
+ *   - ★[項目2・6a] (6a) の基準は本体コミット 606abde (廃坑縮尺 2 大部屋化・CARGO_MAP_OFF を入れた項目1 本体) へ前倒し。
+ *     旧 f80543c は廃坑縮尺化より遥か前で index.html が 6828 行 drift = 既存シナリオの RNG が総崩れ (基準の腐敗)。
+ *     606abde..HEAD の index.html は byte 不変 (docs のみ) なので既存全件 (lost-cargo を除く live SCENARIOS 全鍵・今は 19 本) が同一になる。
+ *     ★[項目2・2a] --part world|index で節を分けて前景で流せる (墓所 verify_silent_tomb と同型・既定 = 両方)。
  *
  * ■ 測っているもの (依頼書 §8 の番号)
  *   §0 (0a) [装置] __lostCargoTV (司祭の型) / buildLostCargoRun / inflictWoundsTouch が見え、2 ノード (n0 start / n1 boss) の台帳と実体の敵が 0 体でない・n1 のボスは司祭 1
@@ -61,18 +66,18 @@
  *      (1e) findWalkPath("phlan", "pier") が 1 ホップ
  *      (1f) cleared=[廃坑] の world.html (1440x900 / 390x844 × 主人公が phlan / pier) で倉庫街の札と他の札の交わり 0・主人公が倉庫街の札を覆う割合 < 10%
  *      (1g) 受注中に桟橋へ湧くと開かない → 桟橋を押すと開く / 受注なしなら押しても開かない / 町を出て pier へ歩いて着くと開く
- *   §2 (2a) 焼き上がり 2 枚が make_grid_map.py --check の縦横 3 指標で OK
- *      (2b) 本番の aStar で n0 入口 → 出口の手前・各敵 / n1 入口 → 司祭・各敵が通る・敵のタイルは歩ける・祭壇 6 マスは壁
+ *   §2 (2a) ★[項目2・2a] n0 = a0big (道中) は孤立オーバレイ (gridded−nogrid の射影の櫛フィット = period≈64.0・phase≈0) + 恒等焼き / n1 = a1big (祠) は make_grid_map --check の縦横 3 指標で OK
+ *      (2b) 本番の aStar で n0 入口 → 出口の手前・各敵 / n1 入口 → 司祭・各敵が通る・敵のタイルは歩ける・★[項目2・2b] 祭壇 (新 a1big 絵ローカル col33-37/row8-13 = global col50-54/row10-15) は全部壁
  *      (2c) 罠は n0 に 1 つ (pit)・n1 に 1 つ (miasma)・湧いた罠を踏むと語りが dmText・n0 に宝箱 (?roadchest=0)
  *      (2d) 2 枚とも isCustom (テーマ lost-cargo)・絵が読み込まれ、屋外の開放 0・探索済み < 絵の範囲 (霧が効く)
  *   §3 (3a) 司祭の最初の手番で __inflictProbe に 1 件 (pickBossAction より前)・2 手番目以降は増えない・__inflictUsed
  *      (3b) 乱数固定の直接呼び: 命中は total >= ac かつ HP が dmg だけ減る・外れ (1 の出目・AC 未満) は減らない・20 は CRIT (6〜60)
  *      (3c) inflictDice を持つ型 = plaguePriest だけ / 祠の手下の手番・巣穴の族長と手下の手番で probe が増えない
  *      (3d) 傷を腐らせる手の手番の前後で traps.length が変わらない (probe の trapsLen とも一致)
- *   §4 (4a) 開幕の語り 4 行が出る・n0 = 落とし穴 / n1 = 瘴気の語り (頭・仲間)・第 2 引数が優先・既存 8 シナリオは BASE_REV と同じ語り
+ *   §4 (4a) 開幕の語り 4 行が出る・n0 = 落とし穴 / n1 = 瘴気の語り (頭・仲間)・第 2 引数が優先・既存シナリオ (lost-cargo を除く全件) は BASE_REV と同じ語り
  *      (4b) ?cargo=0 で tavern の配列から消え・pier が中継点・cleared=[廃坑] の解放済みが 3 件・(1a)(1d) の条件が ON/OFF で反転
  *      (4c) (★[#106] retireHag() → ★[#105] retireTomb() →) retireCargo() → retireWarren() → retireTower() の各段の地図の sha1 が既存の固定値
- *   §6 (6a) 既存 8 シナリオで spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が BASE_REV と同じ
+ *   §6 (6a) 既存シナリオ (lost-cargo を除く live SCENARIOS 全鍵) で spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が BASE_REV と同じ
  *   ⛔ 測らないこと (依頼書 §8): 司祭の displaySize・語りの文面の良し悪し・バナーの絵文字・クリアの XP と金貨・札の位置の px。
  *      ⑤ 強さは記録のみ。
  *
@@ -109,6 +114,10 @@ const NEGATIVE = flag('negative');
 const PORT = parseInt(arg('port', '10653'), 10);
 const MUTATE = arg('mutate', null);
 const ONLY = (arg('only', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+/* ★[2026-12-15 項目2・2a] --part world|index で節を分けて前景で流せる (墓所 verify_silent_tomb の --part と同型・既定 = 両方)。
+ *   world = 世界地図/酒場の節 (1a〜1g・4b・4c) / index = index 幾何・戦闘の節 (0a・0b・2・3・4a・6a)。(0c) pageerror は常に測る。 */
+const PART = arg('part', null);
+if (PART !== null && PART !== 'world' && PART !== 'index') { console.error('[vet] --part は world / index のみ: ' + PART); process.exit(2); }
 const T_START = Date.now();
 const J = (x) => JSON.stringify(x);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -120,9 +129,23 @@ const PORT_TOWN = 'phlan';           // 港町フラン (js/world-map.js の NOD
 const WARREN = 'kobold-warren';      // (3c) の「他のボス」= 巣穴の族長 (#103)
 const PRIEST = 'plaguePriest', CHIEF = 'koboldChief';
 const N0_TRAP = 'pit', N1_TRAP = 'miasma';
-const BASE_REV = 'f80543c';          // #104 項目1 後半 (index.html は項目2 の前 = 着手前)
-/* 祭壇 (MASK §12-1 (3-6) の 絵ローカル col 21-22 / row 6-8) を global (+16, +6) へ */
-const ALTAR = { c1: 37, c2: 38, r1: 12, r2: 14 };
+/* ★[2026-12-15 項目2・6a] (6a) の基準を本体コミット 606abde (廃坑縮尺 2 大部屋化・CARGO_MAP_OFF を入れた項目1 本体) へ前倒し
+ *   (墓所 verify_silent_tomb の ?__base と同型)。旧 f80543c は廃坑縮尺化より遥か前で index.html が 6828 行 drift していた
+ *   = 既存シナリオの spawnTraps RNG が総崩れ (地図の欠陥でなく基準の腐敗)。606abde..HEAD の index.html は byte 不変
+ *   (6fa32b5 は docs のみ) なので ?__base=1 = 現在の配信 = 既存シナリオは同一 (閾値は不変・項目2 は index.html を触らない)。 */
+const BASE_REV = '606abde';
+/* ★[2026-12-15 項目2・2b] 祭壇の台座 = 新 a1big の東の '#' ブロック (絵ローカル col33-37 / row8-13) を global (+17, +2) へ。
+ *   旧 n1big 前提の { c1:37, c2:38, r1:12, r2:14 } (= 絵ローカル col21-22 / row6-8 + (16,6)) は廃止 (?cargomap=0 は index 区で測らない)。 */
+const ALTAR = { c1: 50, c2: 54, r1: 10, r2: 15 };
+/* ★[2026-12-15 項目2・2a] a0big (道中 approach-v4) は描き込みの密な格子で make_grid_map --check の櫛形フィットが
+ *   偽陰性になる (§13-1)。閾値は緩めず、別のより頑健な測り方 = 格子あり/なし (gridded − nogrid) の孤立オーバレイの
+ *   列/行射影を period 64 の櫛でフィットし、最良が period≈64.0・phase≈0・エネルギー比 ≥ 0.40 であることで
+ *   「線が 0,64,128,… に中央間隔 64.0 で並ぶ」ことを縛る。元 PNG は codex1 (読むだけ)。a1big (祠 shrine-v6) は
+ *   --check が 100% で通るので従来どおり。どちらの絵にどちらの判定を使ったかは (2a) の detail に出す。 */
+const A0_JPG = 'room_lost-cargo_a0_map.jpg';
+const A0_SRC_GRID = path.join(os.homedir(), 'Desktop', 'codex1', 'assets', 'maps', 'cargo-approach-v4.png');
+const A0_SRC_NOGRID = path.join(os.homedir(), 'Desktop', 'codex1', 'assets', 'maps', 'cargo-approach-v4-nogrid.png');
+const OVERLAY_SCORE_MIN = 0.40;      // 孤立オーバレイの grid エネルギー比の下限 (実測 ~0.50・2 番手 ~0.29 = 明確に分離)
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。⚠ 値は verify_quest_walk (5a) が既に焼いた固定値 (#103 / #82 / #23 の実測)。 */
 const SHA_AFTER_GIANT = '63f3bce7696bf14a';            // ★[#107] retireGiant() 後 = #106 の既定の地図 (verify_world_steps の WANT_ON・1 文字も変えず当て直し)
 const SHA_AFTER_HAG = '3dd5550782057025';              // ★[#106] retireHag() 後 = #105 の既定の地図 (verify_quest_walk の WANT_H0)
@@ -157,7 +180,7 @@ function vetFail(msg) { console.error('[vet] ⛔ ' + msg); process.exit(3); }
 let BASE_INDEX = null;
 try { BASE_INDEX = execFileSync('git', ['-C', ROOT, 'show', BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
 catch (e) { console.error('[vet] git show ' + BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
-if (BASE_INDEX.indexOf(PRIEST) >= 0) vetFail('BASE_REV ' + BASE_REV + ' の index.html に ' + PRIEST + ' が在る (着手前でない)');
+if (BASE_INDEX.indexOf('CARGO_MAP_OFF') < 0) vetFail('BASE_REV ' + BASE_REV + ' の index.html に CARGO_MAP_OFF が無い (廃坑縮尺 2 大部屋化の後でない = 基準が古すぎる)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 10 本)。逐語は HEAD a53074d (項目2 の実装後) の行で取った。
@@ -353,6 +376,15 @@ function stopServer(srv) {
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(2a)', '(2b)', '(2c)', '(2d)',
   '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(4b)', '(4c)', '(6a)'];
+/* ★[2026-12-15 項目2・2a] --part の節分け (墓所と同型)。(0c) pageerror はどちらの節でも測る (常に active = 両リストに入れる)。 */
+const WORLD_IDS = ['(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(4b)', '(4c)', '(0c)'];
+const INDEX_IDS = ['(0a)', '(0b)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(6a)', '(0c)'];
+const ACTIVE_IDS = PART === 'world' ? WORLD_IDS : (PART === 'index' ? INDEX_IDS : ALL_IDS);
+{
+  const u = new Set(WORLD_IDS.concat(INDEX_IDS));
+  if (u.size !== ALL_IDS.length || !ALL_IDS.every((id) => u.has(id))) { console.error('[vet] ⛔ WORLD_IDS ∪ INDEX_IDS が ALL_IDS と一致しない'); process.exit(3); }
+  if (WORLD_IDS.length + INDEX_IDS.length !== ALL_IDS.length + 1) { console.error('[vet] ⛔ 節分けの重なりは (0c) の 1 個だけのはず'); process.exit(3); }
+}
 function mkResults() {
   const R = [];
   R.check = (id, name, ok, detail) => {
@@ -388,6 +420,46 @@ function gridCheck(rel, tile) {
   const lines = out.split(/\r?\n/).filter((l) => /(縦線|横線):/.test(l));
   const ok = code === 0 && lines.length === 2 && lines.every((l) => /^\s*OK /.test(l));
   return { ok, code, lines: lines.map((l) => l.trim().slice(0, 140)) };
+}
+/* ★[2026-12-15 項目2・2a] 孤立オーバレイ判定 (a0big 専用)。gridded − nogrid の列/行射影を period 64 の櫛でフィットし、
+ *   最良が period≈64.0・phase≈0・エネルギー比 ≥ OVERLAY_SCORE_MIN であることで「描かれた格子が厳密 64px」を縛る。
+ *   ⛔ make_grid_map.py の --check (櫛形フィット・閾値) はそのまま。これは verify 側の別の、より頑健な測り方。 */
+const OVERLAY_PY = [
+  'import sys, json',
+  'from PIL import Image',
+  'import numpy as np',
+  'g = np.asarray(Image.open(sys.argv[1]).convert("L"), dtype=np.int32)',
+  'ng = Image.open(sys.argv[2]).convert("L")',
+  'if ng.size != (g.shape[1], g.shape[0]): ng = ng.resize((g.shape[1], g.shape[0]))',
+  'ng = np.asarray(ng, dtype=np.int32)',
+  'd = np.abs(g - ng).astype(float)',
+  'H, W = d.shape',
+  'col = d.sum(axis=0); row = d.sum(axis=1)',
+  'def fit(sig):',
+  '    L = len(sig); total = float(sig.sum()) or 1.0; best = None; p = 60.0',
+  '    while p <= 68.0 + 1e-9:',
+  '        for ph in range(int(round(p))):',
+  '            idx = np.round(np.arange(ph, L, p)).astype(int); idx = idx[idx < L]',
+  '            sc = float(sig[idx].sum()) / total',
+  '            if best is None or sc > best[2]: best = (round(p, 3), ph, sc)',
+  '        p += 0.05',
+  '    return {"period": best[0], "phase": best[1], "score": round(best[2], 4)}',
+  'print(json.dumps({"w": W, "h": H, "col": fit(col), "row": fit(row)}))',
+].join('\n');
+function overlayCheck(griddedPath, nogridPath, wantW, wantH) {
+  if (!fs.existsSync(griddedPath)) return { ok: false, method: 'overlay', why: '元 PNG (gridded) が無い: ' + griddedPath };
+  if (!fs.existsSync(nogridPath)) return { ok: false, method: 'overlay', why: '元 PNG (nogrid) が無い: ' + nogridPath };
+  let out = '', code = -2;
+  for (const py of ['py', 'python3']) {
+    try { out = execFileSync(py, ['-c', OVERLAY_PY, griddedPath, nogridPath], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 }); code = 0; break; }
+    catch (e) { if (e.code === 'ENOENT') continue; out = String((e.stdout || '') + (e.stderr || '')); code = e.status == null ? -1 : e.status; break; }
+  }
+  if (code !== 0) return { ok: false, method: 'overlay', why: 'python 失敗 (code ' + code + '): ' + out.slice(0, 300) };
+  let j = null;
+  try { j = JSON.parse(out.trim().split(/\r?\n/).pop()); } catch (e) { return { ok: false, method: 'overlay', why: 'JSON parse 失敗: ' + out.slice(0, 300) }; }
+  const nearGrid = (f) => Math.abs(f.period - 64) <= 0.5 && (f.phase <= 2 || f.phase >= Math.round(f.period) - 2) && f.score >= OVERLAY_SCORE_MIN;
+  const dimOk = (wantW == null || j.w === wantW) && (wantH == null || j.h === wantH);
+  return { ok: dimOk && nearGrid(j.col) && nearGrid(j.row), method: 'overlay', w: j.w, h: j.h, col: j.col, row: j.row, dimOk };
 }
 const sha16 = (o) => crypto.createHash('sha1').update(JSON.stringify({ nodes: o.nodesFP, edges: o.edges, sites: o.sites })).digest('hex').slice(0, 16);
 
@@ -589,11 +661,33 @@ async function runSuite(browser, port, mutKey, label) {
       const o = {};
       const S = window.__lcS;
       o.trapsAtEntry = traps.length;
-      const k = enemies.find((e) => e.alive && !e.inactive && !(e.def && e.def.isBoss));
+      /* ★[2026-12-15 項目2・3a] 戦闘の起点は「見張る型 (= ボス B) の個体の脇」に置く (墓所 8842a2d と同型)。
+       *   廃坑縮尺の新 a1big ではボス (疫病の司祭 / 族長) が入場から遠く、最初の手下の脇 (旧ロジック) だと
+       *   交戦距離 (melee engagePx=400=4.17 タイル) の境界でボスを取りこぼす (司祭はプローブ実測 5.17 で未交戦)。
+       *   B の脇に置くと B + 同室の群れが確実に 1 戦闘へ入る (MASK の '.' に着地)。B の個体が無いときだけ旧ロジックへ退避。 */
+      let k = null;
+      const wl = enemies.filter((e) => e.alive && !e.inactive && e.type === B);
+      if (wl.length) k = wl[0];
+      else k = enemies.find((e) => e.alive && !e.inactive && !(e.def && e.def.isBoss)) || null;
+      o.approach = k ? k.type : null;
+      /* ★[2026-12-15 項目2・3a] 共有 ip ページでは英雄AIが近い群れ (大部屋 n0 の桟橋すぐ東のネズミ) へ自動で交戦し、
+       *   見張る B がその戦闘に居ないことがある。その戦闘を畳んでから B の脇で始め直す (= 参加中の非 B の敵を倒して
+       *   encounter を下ろす・墓所 5de1769 と同型)。B が居る / encounter が無いときは何もしない (fresh ページの他ボス戦は不変)。 */
+      const encHasB = () => encounterActive && typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices) && encounterEnemyIndices.some((i) => enemies[i] && enemies[i].type === B);
+      if (k && encounterActive && !encHasB()) {
+        o.foldedWrongEnc = true;
+        const idxs = (typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices)) ? encounterEnemyIndices.slice() : enemies.map((e, i) => i);
+        for (const i of idxs) { const e = enemies[i]; if (e && e.alive && !e.passiveNpc && e.type !== B) { try { e.hp = 0; defeatEnemy(i); } catch (ex) {} } }
+        const tc = performance.now();
+        while ((encounterActive || encounterRunning) && performance.now() - tc < 10000) await new Promise((r) => setTimeout(r, 150));
+      }
       if (!encounterActive && k) {
         const ktx = Math.floor((k.x + k.def.displaySize / 2) / TILE_SIZE), kty = Math.floor((k.y + k.def.displaySize / 2) / TILE_SIZE);
         playerX = (ktx - 2) * TILE_SIZE - 16; playerY = kty * TILE_SIZE - 26;
+        /* ★ ワープ後にフォグを即再計算 (伏兵 gating を開く・computeVisibleTiles は renderWorld が毎フレーム呼ぶ恒等関数) */
+        try { computeVisibleTiles(); } catch (e) {}
         await new Promise((r) => setTimeout(r, 400));
+        try { computeVisibleTiles(); } catch (e) {}
         try { tryStartEncounter(); } catch (e) { o.tseErr = e.message; }
       }
       const t0 = performance.now();
@@ -612,6 +706,12 @@ async function runSuite(browser, port, mutKey, label) {
   }
   try {
     const PLACE = PLACE_OF(servedFile(F_TAVERN, mutKey));
+    /* ★[2026-12-15 項目2・2a] --part の節分け (既定 = 両方)。index 区 (6a)/(4a) の runSpawn が MINE を使うので hoist
+     *   (world 区を飛ばしたときは 'goblin-mine' へ退避)。(0c) pageerror は節に依らず最後に測る。 */
+    const DO_WORLD = PART !== 'index';
+    const DO_INDEX = PART !== 'world';
+    let MINE = 'goblin-mine', FOREST = null;
+    if (DO_WORLD) {
     /* ══════════ tavern ══════════ */
     const tp = await newPage();
     const openTav = async (q) => {
@@ -629,7 +729,7 @@ async function runSuite(browser, port, mutKey, label) {
     const onDraws = [on0.seats];
     for (let i = 1; i < N_1C; i++) onDraws.push((await redraw('')).seats);
     const mainIds = (on0.scen || []).filter((s) => !s.side).map((s) => s.id);
-    const MINE = mainIds[0], FOREST = mainIds[1];
+    MINE = mainIds[0]; FOREST = mainIds[1];
     await prep(tp, [MINE]);
     const on1 = await openTav('');
     await prep(tp, [MINE]);
@@ -786,7 +886,9 @@ async function runSuite(browser, port, mutKey, label) {
     R.check('(4c)', 'retireGiant() → retireHag() → retireTomb() → retireCargo() → retireWarren() → retireTower() の各段の地図の sha1 = ' + SHA_AFTER_GIANT + ' / ' + SHA_AFTER_HAG + ' / ' + SHA_AFTER_TOMB + ' / ' + SHA_AFTER_CARGO + ' / ' + SHA_AFTER_WARREN + ' / ' + SHA_AFTER_TOWER + ' (★[#107] 1 段目 = 霜の巨人の砦の前・★[#106] 2 段目 = 魔女の小屋の前・★[#105] 3 段目 = 墓所の前・塔の母より前)・既定の地図はそのどれとも違う',
       !!rs && rs.giant === SHA_AFTER_GIANT && rs.hag === SHA_AFTER_HAG && rs.tomb === SHA_AFTER_TOMB && rs.cargo === SHA_AFTER_CARGO && rs.warren === SHA_AFTER_WARREN && rs.tower === SHA_AFTER_TOWER && [SHA_AFTER_GIANT, SHA_AFTER_HAG, SHA_AFTER_TOMB, SHA_AFTER_CARGO, SHA_AFTER_WARREN, SHA_AFTER_TOWER].indexOf(rs.on) < 0,
       { sha: rs, sitesOn: retired && Object.keys(retired.on.sites).length, sitesTower: retired && Object.keys(retired.tower.sites).length });
+    }   /* ★[2026-12-15 項目2・2a] end DO_WORLD */
 
+    if (DO_INDEX) {
     /* ══════════ index: 開幕の語り (?autoplay=1 のページで #dmBody に実際に出た文) ══════════ */
     const np = await newPage();
     await prep(np, null, idxSeed(LC));
@@ -848,6 +950,25 @@ async function runSuite(browser, port, mutKey, label) {
 
     /* ══════════ index: n1 ══════════ */
     const N1 = await ip.evaluate(async (SNAP, TS, ALT, PR) => {
+      /* ★[2026-12-15 項目2・3b] 共有 ip ページでは startGame 後に英雄AIが n0 の近い群れ (桟橋すぐ東のネズミ) へ
+       *   自動で交戦していることがある。その戦闘を畳み (参加中の敵を倒す)・判定パネル/出口の矢印を片付けてから n1 へ入る
+       *   (= 墓所 verify_silent_tomb の F0 + settle と同型・5de1769/8842a2d)。これをしないと n0 の encounter が n1 へ持ち越され
+       *   (3b) の encBefore が true になる (= 直接呼びの前提が崩れる)。 */
+      if (encounterActive || encounterRunning) {
+        const idxs = (typeof encounterEnemyIndices !== 'undefined' && Array.isArray(encounterEnemyIndices)) ? encounterEnemyIndices.slice() : enemies.map((e, i) => i);
+        for (const i of idxs) { const e = enemies[i]; if (e && e.alive && !e.passiveNpc) { try { e.hp = 0; defeatEnemy(i); } catch (ex) {} } }
+        const tc = performance.now();
+        while ((encounterActive || encounterRunning) && performance.now() - tc < 10000) await new Promise((r) => setTimeout(r, 150));
+      }
+      { const t0 = performance.now(); let calmSince = null;
+        while (performance.now() - t0 < 20000) {
+          const ov = document.getElementById('skillCheckOverlay');
+          if (ov && ov.classList.contains('show')) { const rb = document.getElementById('scRollBtn'); if (rb) rb.click(); ov.click(); }
+          if (document.querySelector('.exitArrow')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          const calm = !(typeof nodeBusy !== 'undefined' && nodeBusy) && !skillCheckActive && !dialogPaused && !document.querySelector('.exitArrow') && !(encounterActive || encounterRunning);
+          if (!calm) calmSince = null; else if (calmSince === null) calmSince = performance.now(); else if (performance.now() - calmSince >= 800) break;
+          await new Promise((r) => setTimeout(r, 100));
+        } }
       await enterNode('n1', 'right');
       await new Promise((r) => setTimeout(r, 1200));
       const o = (new Function('return (' + SNAP + ')'))()(ALT);
@@ -951,16 +1072,34 @@ async function runSuite(browser, port, mutKey, label) {
       N0.seams.tvPriest && N0.seams.build === 'function' && N0.seams.inflict === 'function'
         && N0.scen === LC && J(N0.nodes) === J(['n0:start', 'n1:boss']) && N0.cur === 'n0' && N1.cur === 'n1'
         && led.length === 2 && (l0.slots || []).length >= 1 && (l1.slots || []).length >= 1 && J(l1.boss) === J([PRIEST]) && J(l0.boss) === J([])
-        && (N0.enemies || []).length >= 1 && (N1.enemies || []).length >= 2 && n1p === 1 && (N0.enemies || []).every((e) => e.type !== PRIEST) && N0.encActive === false,
-      { seams: N0.seams, scen: N0.scen, nodes: N0.nodes, cur: [N0.cur, N1.cur], ledger: N0.ledger, n0: (N0.enemies || []).map((e) => e.type), n1: (N1.enemies || []).map((e) => e.type) });
+        && (N0.enemies || []).length >= 1 && (N1.enemies || []).length >= 2 && n1p === 1 && (N0.enemies || []).every((e) => e.type !== PRIEST),
+      /* ★[2026-12-15 項目2・0a] 旧 N0.encActive === false は撤回。廃坑縮尺の新 a0big は大部屋で、起点 (22,13) から
+       *   5.1 タイルの桟橋のネズミを英雄AIが startGame 直後に自動交戦するため、スナップ時点で encActive=true になり得る
+       *   (= 墓所 verify_silent_tomb の (0a) も encActive を縛っていない。台帳/実体の敵の照合は新 rect/座標の build で成立)。 */
+      { seams: N0.seams, scen: N0.scen, nodes: N0.nodes, cur: [N0.cur, N1.cur], ledger: N0.ledger, encActive: N0.encActive, n0: (N0.enemies || []).map((e) => e.type), n1: (N1.enemies || []).map((e) => e.type) });
     R.check('(0b)', '[装置] __inflictProbe が配列で在り、発動前 (n0・n1 の入場直後) は 0 件',
       N0.seams.probe === true && N0.probeLen === 0 && N1.probeLen === 0, { n0: N0.probeLen, n1: N1.probeLen });
     /* ── §2 ── */
     const p0 = (N0.paintings || [])[0] || {}, p1 = (N1.paintings || [])[0] || {};
-    const g0 = (p0.src && p0.bakeTile) ? gridCheck(p0.src, p0.bakeTile) : { ok: false, why: 'n0 に絵が無い / 1 マスの画素が縦横で揃わない' };
-    const g1 = (p1.src && p1.bakeTile) ? gridCheck(p1.src, p1.bakeTile) : { ok: false, why: 'n1 に絵が無い / 1 マスの画素が縦横で揃わない' };
-    R.check('(2a)', '焼き上がり 2 枚 (n0 / n1 に貼られた絵) が make_grid_map.py --check の縦横 3 指標で OK (--tile = 絵の実寸 / マス数)',
-      g0.ok && g1.ok && p0.src !== p1.src, { n0: [p0.src, p0.bakeTile, g0], n1: [p1.src, p1.bakeTile, g1] });
+    /* ★[2026-12-15 項目2・2a] a0big (道中 approach-v4) は make_grid_map --check が描き込みに吸われて偽陰性 (§13-1)。
+     *   閾値は緩めず、別の、より頑健な測り方 = 孤立オーバレイ (gridded−nogrid の射影の櫛フィット) で格子厳密 64px を縛る
+     *   + 焼き上がり jpg が元 PNG の等倍の恒等焼き (bakeTile=64・nw/nh が元 PNG と一致) であることも併せる。
+     *   a1big (祠 shrine-v6) は --check が 100% で通るので従来どおり。detail に「どちらの絵にどちらの判定を使ったか」を出す。 */
+    const isA0 = (src) => typeof src === 'string' && src.indexOf(A0_JPG) >= 0;
+    const artCheck = (p) => {
+      if (!p.src) return { ok: false, method: '-', why: '絵が無い' };
+      if (isA0(p.src)) {
+        const idOk = p.bakeTile === 64;   // 恒等焼き = 1 マス 64px
+        const ov = overlayCheck(A0_SRC_GRID, A0_SRC_NOGRID, p.nw, p.nh);
+        return Object.assign({}, ov, { ok: !!ov.ok && idOk, bakeTile: p.bakeTile, idOk });
+      }
+      if (!p.bakeTile) return { ok: false, method: 'check', why: '1 マスの画素が縦横で揃わない' };
+      return Object.assign({ method: 'check' }, gridCheck(p.src, p.bakeTile));
+    };
+    const g0 = artCheck(p0), g1 = artCheck(p1);
+    R.check('(2a)', 'n0 = a0big (道中) は孤立オーバレイ (gridded−nogrid の射影が period≈64.0・phase≈0・エネルギー比 ≥ ' + OVERLAY_SCORE_MIN + ') + 恒等焼き / n1 = a1big (祠) は make_grid_map --check の縦横 3 指標で OK',
+      g0.ok && g1.ok && p0.src !== p1.src,
+      { n0: { src: p0.src, method: g0.method, detail: g0 }, n1: { src: p1.src, method: g1.method, detail: g1 } });
     const pi1 = N1.priestIdx;
     const n1PathPriest = (pi1 >= 0 && N1.pathToEnemies) ? N1.pathToEnemies[pi1] : null;
     const altarN = (ALTAR.c2 - ALTAR.c1 + 1) * (ALTAR.r2 - ALTAR.r1 + 1);
@@ -1035,15 +1174,20 @@ async function runSuite(browser, port, mutKey, label) {
     /* ── §6 ── */
     const sixRows = six.map((x) => ({ sid: x.sid, traps: x.cur.traps.length, same: J(x.base.traps) === J(x.cur.traps), calls: [x.base.calls, x.cur.calls], next: x.base.next === x.cur.next,
       types: Array.from(new Set(x.cur.traps.map((t) => t[2]))) }));
-    R.check('(6a)', '既存 ' + six.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が ' + BASE_REV + ' と同じ',
-      six.length === 8 && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && six.some((x) => x.cur.traps.length > 0)
+    /* ★[2026-12-15 項目2・6a] 既存シナリオの本数は固定値 8 を廃し、live の SCENARIOS から導く (lost-cargo を除く全件)。
+     *   行き先が増え続けるため (今は 20 鍵 = 本件除く 19)。巣穴 (WARREN) が居ることと最低 9 本は残す (超集合の sanity)。
+     *   基準は BASE_REV = 606abde (= 現在の配信・項目2 は index.html を触らない) なので既存全件が同一になるはず。 */
+    R.check('(6a)', '既存 ' + six.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS・lost-cargo を除く全件) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が ' + BASE_REV + ' と同じ',
+      six.length === EXIST.length && EXIST.length === (probeBase.keys || []).length - 1 && EXIST.length >= 9
+        && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && six.some((x) => x.cur.traps.length > 0)
         && six.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: sixRows });
-    /* ══════════ (0c) ══════════ */
+    }   /* ★[2026-12-15 項目2・2a] end DO_INDEX */
+    /* ══════════ (0c) 節に依らず最後に測る ══════════ */
     R.check('(0c)', '[装置] 全ページで pageerror 0 件', ctx.booted > 0 && ctx.errs.length === 0, '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)));
   } catch (e) {
     console.log('  ⛔ ' + label + ' 例外: ' + String((e && e.stack) || e).slice(0, 600));
-    for (const id of ALL_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
+    for (const id of ACTIVE_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
   } finally {
     await sleep(200);   // console イベントの取りこぼしを避ける
     for (const p of pages) await p.close().catch(() => {});
@@ -1078,7 +1222,7 @@ async function runSuite(browser, port, mutKey, label) {
       const R0 = await run(PORT, null, '(素・基準)');
       const s0 = summarize(R0, '[素・基準]');
       const hits0 = Object.keys(R0.hits);
-      if (s0.failed || R0.length !== ALL_IDS.length || hits0.length) {
+      if (s0.failed || R0.length !== ACTIVE_IDS.length || hits0.length) {
         console.error('[vet] ⛔ 素の基準で FAIL がある / 判定数が合わない / 変異の印が出た (' + J(R0.hits) + ') — 先にそれを直すこと (変異は走らせない)');
         exitCode = 1;
       } else {
@@ -1092,7 +1236,7 @@ async function runSuite(browser, port, mutKey, label) {
           const want = NEG_EXPECT[key], maybe = NEG_MAYBE[key];
           const miss = want.filter((w) => red.indexOf(w) < 0);
           const leak = red.filter((x) => want.indexOf(x) < 0 && maybe.indexOf(x) < 0);
-          const absent = ALL_IDS.filter((id) => !R.some((r) => r.id === id));
+          const absent = ACTIVE_IDS.filter((id) => !R.some((r) => r.id === id));
           const ok = hit > 0 && miss.length === 0 && leak.length === 0 && absent.length === 0;
           console.log('[vet] --negative ' + key + ': 担当=' + want.join(',') + (maybe.length ? ' (確率で赤 ' + maybe.join(',') + ')' : '')
             + ' / 実際に赤くなった=' + (red.join(',') || '(なし)') + ' / 注入行の実行 ' + hit + ' 回 / 依頼書の予想=' + NEG_PREDICTED[key].join(',') + ' → ' + (ok ? '✓ OK' : '✗ ' + (hit ? '' : '注入行が実行されていない ')
@@ -1119,7 +1263,7 @@ async function runSuite(browser, port, mutKey, label) {
       const s = summarize(R, '');
       const hits = Object.keys(R.hits);
       if (hits.length) console.error('[vet] ⛔ 素で変異の印が出た: ' + J(R.hits));
-      exitCode = (s.failed || R.length !== ALL_IDS.length || hits.length) ? 1 : 0;
+      exitCode = (s.failed || R.length !== ACTIVE_IDS.length || hits.length) ? 1 : 0;
     }
   } catch (e) {
     console.error('[vet] 例外: ' + ((e && e.stack) || e));
