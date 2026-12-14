@@ -282,3 +282,53 @@ rect は廃坑・灰鐘・巣穴・小屋と同じ: **n0 道中 = `[3,20,24,52]`
   最優先(申し送り B)を**完了+実測で検証**し、低リスクで確実な (2b)(6a) を書いてコミット、残りは正直に申し送った。
 - `verify_witch_hut` の赤 2 本(6a)(3f)は hagwall の修正の退行ではなく、**項目1 の墓所幾何の余波**(exit 3 で隠れていた)。
   = 本件(アンカー衝突の解消)は達成しており、(6a)(3f)は項目2 の残り(マミー駆動・base 前倒し)で閉じる筋。
+
+---
+
+## 15. 項目2(2b)の続きの実測(✅ 一部 `8842a2d`/`27c8376`/`547f63f`/`5de1769`・2026-12-15・この実行・裏実行)
+
+### 15-0. まとめ(やったこと・3 つ)
+
+1. **マミー等の戦闘駆動の言い直し `8842a2d` + `5de1769`**(申し送り A の最優先・(0c)(3a)(3b)(3e) + 小屋 (3f))。
+   - ⭐ まずドライバの駆動の問題かを確認 = 非コミットの `tools/_tomb_combat_probe.js`(read-only・detectEngaged を直接呼ぶ)で実測。
+     - **真因①(交戦の取りこぼし)**: `battle()` は「見張る型 W の脇でなく**最初の手下の脇**」へワープしていた。新 a1big ではボスが手下から
+       離れ、交戦距離(melee engagePx=400=4.17 タイル)の境界で W を落とす(プローブ実測: 巣穴の族長 **4.33**・倉庫街の司祭 **5.17** で
+       `wEngaged=false`・マミーも石像 1 体が外れる)。→ **W の個体の脇**へワープ(全ノードで MASK の '.' に着地)+ ワープ後に
+       `computeVisibleTiles()` で即フォグ再計算(伏兵 gating を開く)。`?tombmap=0` の値・east/nonboss の退避は不変。
+     - **真因②(共有ページの間違った戦闘)**: `verify_silent_tomb` の index 区は 1 枚の `ip` ページを n0→n1 と使い回す。autobattler の
+       英雄AIが startGame 後に**近い群れ(大部屋 n0 の舟着き場すぐ東の骸骨)へ自動で交戦**し、`battle()` 到達時に `encounterActive=true`。
+       見張る W(東の番人/マミー)がその戦闘に居ないため warp が skip され、finish が W の手番を待っても来ず **120 秒で打ち切り**、
+       共有ページの後続(n1 のマミー戦)まで壊れていた(実測: (0c) `turns:0` 18R / (3a) `first:null` ended 2.8s)。→ `battle()` で
+       「`encounterActive` かつ W が今の encounter に居なければ、参加中の非 W の敵を倒して畳んでから W の脇で始め直す」(`5de1769`)。
+       enterNode 直後で敵が遠い fresh ページの他ボス戦は `encounterActive=false` なので**不変**。
+   - ⛔ ゲーム側は不具合でない(autoplay は VICTORY = 項目1 の `_tomb_smoke.js`)。閾値・check は 1 つも緩めていない・消していない。
+2. **小屋 (6a) の silent-tomb 基準を 4574425 へ前倒し `27c8376`**(巣穴と同型の第 3 基準 `?__base=3`)。`SPAWN_BASE`/`SPAWN_BASE_ARM` に
+   `[TOMB]=4574425`/腕 3、`BASE_INDEX_TOMB` を git show し `TOMB_MAP_OFF` 在りを vet、配信 `?__base=3` と bq/baseArmOf に腕 3 を追加。
+   `4574425..HEAD` で index.html は byte 不変(diff 空・実測)= 現在の配信と一致。
+3. **`verify_silent_tomb` に `--part world|index` を追加 `547f63f`**(小屋と同型・既定不変)。WORLD_IDS/INDEX_IDS(+(0d) は両方)・
+   ACTIVE_IDS・起動時の節分け vet・DO_WORLD/DO_INDEX でスキップ。MINE は index 区 (6a) が使うので hoist(未実行時は 'goblin-mine')。
+
+### 15-1. 検証(前景・1 本ずつ)
+
+- **`verify_silent_tomb --part index` = 15/15 PASSED(exit 0・182.9 秒・port 10664)**。マミーの駆動 (0c)(3a)(3b)(3e) すべて緑に。
+  ((3e) は `cryptOther.turns:7`・`glareTurn` も埋まった / (2b)(6a) も緑 = 先行の `6d6dfb9` の仕事も非退行)。
+- **`verify_witch_hut --part index` = 25/26 PASSED(exit 1・508.8 秒・port 10677)**。**(6a) 緑**(項目2 の前倒しが効いた・silent-tomb が
+  `rev` 行で基準と一致)。(3f) は **warren/cargo が各 3 手番を取れるようになった**(`turns:[0,0,0]・other.turns 7/9` = warp 修正が効いた)が、
+  **(3f) は 1 本だけ赤のまま**: 墓所のマミー(FM)が `tomb:{started:true, turns:[], other:0}`(0 手番)。
+
+### 15-2. ⚠ 残り(次の窓へ正直に申し送り)
+
+- **小屋 (3f) のマミー sub-case(FM)だけ赤**。silent-tomb の (3a) が緑なのは、silent_tomb の index 区が n1 で**長い前処理**
+  (直接呼び 8 + settle 30 秒)を回す間に**英雄AIがクラスタへ自然に交戦**し、`battle()` が本物の複数手番戦を観測するため
+  (真因②の畳み直しも効く)。一方 `verify_witch_hut` の `otherBoss(TOMB)` は enterNode 後 **1.2 秒**しか待たないので warp 経路を使い、
+  warp+`tryStartEncounter` だと**マミーだけ 0 手番**になる(同経路で warren/cargo は 3 手番取れる = マミー固有)。
+  **要追加調査**(なぜ warp 経路でマミーだけ 0 手番か = プローブでは warp-to-mummy が 4 体を交戦と出る)。筋 = 小屋の `otherBoss(TOMB)` にも
+  silent_tomb と同じ「自然交戦の間合い/畳み直し」を持たせる、または warp 経路のマミーの即時終了の原因を潰す。時間上限(55 分)で未着手。
+- **§8 の追加 check 6 本・負のコントロール 3 本・罠E** = 未実装(今回の範囲外・次の実行)。
+- **`verify_silent_tomb --part world`・非退行(§9 の 8 本)** = 未実行(予算切れ)。
+
+### 15-3. 判断
+
+- `_tomb_combat_probe.js`(非コミット)で「ドライバの駆動の問題」であることを read-only で特定してから直した(ゲーム側は触らない)。
+- 共有ページの真因②は warp だけでは閉じず、**間違った戦闘を畳む**手当てが要った(`5de1769`)= silent_tomb は 15/15 に到達。
+- 小屋 (3f) のマミーは silent_tomb と**文脈(前処理の長さ)が違う**ため 1 本だけ残した。退行はしていない(小屋は 24→25・(6a) は新たに緑)。
