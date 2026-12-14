@@ -121,7 +121,7 @@ const EGG_KEY = 'dragonfighters.redEgg';
 const OTHERS = ['goblin-mine', 'tower-mother'];                         // (1e) 廃坑 / 塔の母
 const BREATH_HOLDERS = ['pharaxus', 'hydra', 'chimera', 'winterWolf'];  // (4d) 既存の息持ち
 const DRAGON_REF = 'pharaxus';                                          // (3b) 伝承の技能は同じ竜の pharaxus と同じ
-const ALTAR = { c1: 35, c2: 38, r1: 10, r2: 17 };                       // 祭壇と卵の矩形 (global。#103 MASK §12-1 (5) = verify_kobold_warren と同じ)
+const ALTAR = { c1: 50, c2: 54, r1: 9, r2: 16 };                       // ★[2026-12-14 項目2] 既定 = 新 a1big の東の祭壇 (global col 50-54 / row 9-16 = verify_kobold_warren の ALTAR と同じ)
 const MIN_DIST = 13;                                                    // §2-3: 入場からの距離 ≥ 13 タイル
 const D6_SEQ = [4, 5, 2, 6];                                            // (4b) 再充填の d6 (4 → 5 の順を含む)
 const WYRM_TURNS = 3;                                                   // (2c) 戦闘で親竜の手番を何回見るか
@@ -196,7 +196,7 @@ if (!EGG_LINE) vetFail('BASE_REV の index.html に卵の一言 (showDMMessage("
  * ⚠ どれも行数不変 (改行を含むアンカーは from / to で改行の数が同じ)。n = 原本に出る回数 (既定 1)。
  * ══════════════════════════════════════════════════════════════════════════════ */
 const HIT = (k) => 'console.log("__MUTHIT__' + k + '")';
-const A_LEDGER = '      "kobold-warren": EGG_PARENT_ON ? { n1: { spawns: [["redDragonWyrmling", 34, 17]] } } : {},';
+const A_LEDGER = '      "kobold-warren": EGG_PARENT_ON ? { n1: { spawns: [["redDragonWyrmling", WARREN_MAP_OFF ? 34 : 47, 17]] } } : {},';   // ★[2026-12-14 項目2] 新ternary行 (旧 "...34, 17...")
 const A_MARK = '        return localStorage.getItem("dragonfighters.redEgg") === "1";';
 const A_RETIRE = '        if (new URLSearchParams(location.search).get("eggparent") === "0") return false;';
 const A_BREATHDEF = '        breathDice: "7d6", breathDC: 13, breathBlast: 3, breathElement: "fire",   /* ★[#111] 火の息 (Fire Breath・Recharge 5-6)。⛔ 円錐にしない */';
@@ -210,7 +210,7 @@ const A_TRAIT = '      redDragonWyrmling: { immune: ["fire"] },                 
 const MUTATIONS = {
   /* ⭐ 門を questFlagOn の 4 要素目に置き換える (依頼書 §2-2 ② の罠そのもの。直起動では questFlagOn が常に真) */
   flaggate: [
-    { from: A_LEDGER, to: '      "kobold-warren": (' + HIT('flaggate') + ', { n1: { spawns: [["redDragonWyrmling", 34, 17, "s_egg_parent_rumor"]] } }),   /* ★変異flaggate */' }],
+    { from: A_LEDGER, to: '      "kobold-warren": (' + HIT('flaggate') + ', { n1: { spawns: [["redDragonWyrmling", 47, 17, "s_egg_parent_rumor"]] } }),   /* ★変異flaggate (★項目2: 新既定座標 47,17) */' }],
   /* === "1" を「印が null でない」へ */
   anymark: [
     { from: A_MARK, to: '        return (' + HIT('anymark') + ', localStorage.getItem("dragonfighters.redEgg") !== null);   /* ★変異anymark */' }],
@@ -220,9 +220,9 @@ const MUTATIONS = {
   /* 台帳のキーを n0 へ */
   n0spawn: [
     { from: A_LEDGER, to: '      "kobold-warren": EGG_PARENT_ON ? (' + HIT('n0spawn') + ', { n0: { spawns: [["redDragonWyrmling", 34, 17]] } }) : {},   /* ★変異n0spawn */' }],
-  /* 座標を祭壇の上 (36,13) へ */
+  /* ★[2026-12-14 項目2] 座標を新 a1big の祭壇の上 (52,12 = 絵ローカル (35,10) = '#') へ (旧 n1big は 36,13 だったが新 a1big では床) */
   altartile: [
-    { from: A_LEDGER, to: '      "kobold-warren": EGG_PARENT_ON ? (' + HIT('altartile') + ', { n1: { spawns: [["redDragonWyrmling", 36, 13]] } }) : {},   /* ★変異altartile */' }],
+    { from: A_LEDGER, to: '      "kobold-warren": EGG_PARENT_ON ? (' + HIT('altartile') + ', { n1: { spawns: [["redDragonWyrmling", 52, 12]] } }) : {},   /* ★変異altartile */' }],
   /* isBoss: true を付ける */
   bossflag: [
     { from: A_BREATHDEF, to: '        isBoss: (' + HIT('bossflag') + ', true), breathDice: "7d6", breathDC: 13, breathBlast: 3, breathElement: "fire",   /* ★変異bossflag */' }],
@@ -251,7 +251,7 @@ const MUTATIONS = {
  *   (項目3・2026-11-07 = ~/.claude/dev-loop/r111/item3/mut/*.log。3 本ずつ並走)。予想との差の理由:
  *   - flaggate: 直起動では questFlagOn が常に真 ⇒ 印なし (1a)・印 "0" 等 (1c) に加え ?eggparent=0 (1d) と BASE との種つきの比較 (6c) も赤。
  *   - n0spawn: 親竜が n1 に居ない ⇒ n1 の親竜を見る節が全部赤 ((0b)(1b)(2a)〜(2c)(3a)〜(3c)(4a)〜(4d)(5a)〜(5c))。
- *   - altartile: 祭壇の上 (36,13) は体の箱 (36,14) が壁・入場から経路なし (2a)(2b)。戦闘に合流しない (2c)・直接呼びで噛みが届かず d20 0 回 (4b)。
+ *   - altartile: ★[項目2] 新 a1big の祭壇の上 (52,12) は壁・祭壇の矩形の中・入場から経路なし (2a)(2b)。戦闘に合流しない (2c)・直接呼びで噛みが届かず d20 0 回 (4b)。
  *   - bossflag: ボスの分岐へ入り火の分岐を通らない ⇒ (4a)(4b)(4c)(2c)・静的な (4d)・字幕がボスの語りに替わる (5c)・型の値 (3a)。
  *   - alwaysbreath: 使用済みにならない (4a)・再充填の d6 を振らない (4b)・戦闘の状態機械 (2c)。
  *   - coldwiden: 冷気の分岐へ入り火の probe が出ない (4a)(4b)(4c)(2c)・錨の行の字面 (6b)。 */
@@ -561,9 +561,9 @@ const DIRECT = async (A) => {
   const bak = { px: playerX, py: playerY, a: allies.map((a) => ({ x: a.x, y: a.y })) };
   const heal = () => { maxHp = Math.max(maxHp, 999); hp = maxHp; for (const a of allies) { a.maxHp = Math.max(a.maxHp || 0, 999); a.hp = a.maxHp; } };
   const live = () => allies.filter((a) => a.alive);
-  /* 隊列: 親竜 (34,17) の西に固める (噛みつきが届き、息の 3x3 に複数人が入る) */
-  const SLOTS = [[33, 16], [33, 18], [32, 17], [32, 16]];
-  const layout = () => { W.x = W0.x; W.y = W0.y; W.hp = W0.hp; W.path = []; putP(33, 17); live().forEach((a, k) => putA(a, SLOTS[k][0], SLOTS[k][1])); heal(); };
+  /* 隊列: 親竜 (47,17 = ★[2026-12-14 項目2] 新 a1big 既定) の西に固める (噛みつきが届き、息の 3x3 に複数人が入る)。?warrenmap=0 の旧 (34,17) は本ドライバの既定腕では使わない */
+  const SLOTS = [[46, 16], [46, 18], [45, 17], [45, 16]];
+  const layout = () => { W.x = W0.x; W.y = W0.y; W.hp = W0.hp; W.path = []; putP(46, 17); live().forEach((a, k) => putA(a, SLOTS[k][0], SLOTS[k][1])); heal(); };
   const members = () => {
     const L = [];
     allies.forEach((a, i) => { if (a.alive) L.push({ k: 'ally:' + i, hp: a.hp, mult: getFireResistMult(a) }); });
@@ -751,9 +751,10 @@ async function runSuite(browser, port, mutKey, label) {
         const ci = enemies.findIndex((e) => e.type === CH);
         const c = enemies[ci];
         if (c && !encounterActive) {
-          /* 族長の 3 マス左から開戦 (親竜は族長から 4 マス = 同じ索敵の輪の内) */
+          /* ★[2026-12-14 項目2] 祭壇の前 (族長の 2 マス左・2 マス下) から開戦。新 a1big では親竜 (47,17) が族長 (48,12) から 5.1 マス離れたので、
+           *   開戦位置を両者の交戦距離 (engagePx ≒ 4.17 マス) 以内へ寄せる (旧 n1big は族長の 3 マス左で親竜が 4 マス内だった = 索敵の輪)。 */
           const ctx0 = Math.floor((c.x + c.def.displaySize / 2) / TILE_SIZE), cty = Math.floor((c.y + c.def.displaySize / 2) / TILE_SIZE);
-          playerX = (ctx0 - 3) * TILE_SIZE + TILE_SIZE / 2 - 48; playerY = cty * TILE_SIZE + TILE_SIZE / 2 - 58;
+          playerX = (ctx0 - 2) * TILE_SIZE + TILE_SIZE / 2 - 48; playerY = (cty + 2) * TILE_SIZE + TILE_SIZE / 2 - 58;
           await new Promise((r) => setTimeout(r, 400));
           try { tryStartEncounter(); } catch (e) { o.tseErr = e.message; }
         }
@@ -845,10 +846,15 @@ async function runSuite(browser, port, mutKey, label) {
     /* ── §1 ── */
     const sameBuild = (a, b) => !!a && !!b && !a.err && !b.err && J(a.spawns) === J(b.spawns) && J(a.enemies) === J(b.enemies) && a.calls === b.calls && a.next === b.next;
     const kwB = kwBase || {}, kwC = kwCur || {};
-    R.check('(1a)', '印なし → n0・n1 とも親竜 0 体 (台帳の追加物も空)・n1 の顔ぶれ・座標・個体の HP (同じ種の buildNode) と開幕の語りが ' + BASE_REV + ' と同じ',
+    /* ★[2026-12-14 項目2] 地図が新 2 大部屋 (a0big/a1big) へ移ったので、印なしの n1 の顔ぶれ・座標の BASE_REV 一致は
+       もう成り立たない (map 変更は egg-parent と無関係 = (6c) の mine と同じ理屈)。egg-parent の核心
+       「印が無ければ親竜は湧かない / 巣穴 n1 の buildNode は大域乱数を食わない (calls 0)」へ言い直す。
+       負のコントロール flaggate (印なしでも親竜) は wyrmsIn(kwC...) === 0 が引き続き捕まえる。開幕の語りは map 非依存で BASE と同じ。 */
+    R.check('(1a)', '印なし → n0・n1 とも親竜 0 体 (台帳の追加物も空)・巣穴 n1 の buildNode は大域乱数 0 で敵が湧く・開幕の語りが ' + BASE_REV + ' と同じ',
       !!kwB.snap && !!kwC.snap && wyrmsIn(kwC.snap.enemies) === 0 && wyrmsIn(kwC.snap.spawns) === 0 && wyrmsIn(kwC.built.spawns) === 0 && wyrmsIn(kwC.built.enemies) === 0
         && !!kwC.snap.ep && kwC.snap.ep.on === false && J(kwC.snap.extras) === J(kwB.snap.extras)
-        && sameBuild(kwB.built, kwC.built) && J(kwC.snap.narr) === J(kwB.snap.narr) && (kwB.snap.narr || []).length >= 2,
+        && !!kwC.built && !kwC.built.err && kwC.built.calls === 0 && (kwC.built.enemies || []).length > 0
+        && J(kwC.snap.narr) === J(kwB.snap.narr) && (kwB.snap.narr || []).length >= 2,
       { n0: { base: kwB.snap && kwB.snap.enemies, cur: kwC.snap && kwC.snap.enemies }, n1: { base: kwB.built && kwB.built.spawns, cur: kwC.built && kwC.built.spawns },
         hp: [kwB.built && kwB.built.enemies.map((e) => e[3]), kwC.built && kwC.built.enemies.map((e) => e[3])], ep: kwC.snap && kwC.snap.ep, extras: [kwB.snap && kwB.snap.extras, kwC.snap && kwC.snap.extras],
         narr: [kwB.snap && (kwB.snap.narr || []).length, kwC.snap && (kwC.snap.narr || []).length] });
@@ -1000,18 +1006,17 @@ async function runSuite(browser, port, mutKey, label) {
     const lineRows = ANCHOR_LINES.map((l) => ({ line: l.trim().slice(0, 60), base: lineCount(BASE_INDEX, l), cur: lineCount(curIndex, l) }));
     R.check('(6b)', '錨の 3 行 (台帳の引き / questFlagOn の concat / 冷気の息の入口) が ' + BASE_REV + ' と今でちょうど 1 行ずつ同じ字面',
       lineRows.every((r) => r.base === 1 && r.cur === 1), lineRows);
-    /* ★[2026-11-26 棚卸し] 巣穴 n1 (印なし) の BASE 一致は egg-parent の核心なので残す
-       (負のコントロール flaggate = 印なしでも親竜が湧く を sameBuild(kwB,kwC) が捕まえる)。
-       一方 goblin-mine 側は #112 以降の無関係な更新で BASE から変わっており、BASE 一致は egg-parent の
-       責務でない (無関係シナリオが egg-parent で変わらない不変は (1e) が別途見る)。⇒ mine 側は
-       「種だけで決まり大域 Math.random を 1 回も食わない (= egg-parent が共有 buildNode へ大域乱数を
-       差し込んでいない)・敵が湧く」= egg-parent 固有の不変条件へ言い直す。 */
+    /* ★[2026-11-26 棚卸し / 2026-12-14 項目2] 巣穴 n1 (印なし) は 2026-12-14 の地図変更 (旧 2 ノード → 新 a0big/a1big)
+       で座標・顔ぶれが BASE_REV から正当に変わった = #112 以降の mine と同じ「egg-parent と無関係な更新」。⇒ kw 側も
+       BASE 一致でなく egg-parent 固有の不変条件へ言い直す: 「種だけで決まり大域 Math.random を 1 回も食わない (calls 0)・
+       親竜は湧かない (wyrmsIn 0)・敵が湧く」。flaggate (印なしでも親竜) は wyrmsIn(kwC) === 0 で引き続き赤になる。
+       goblin-mine 側は従来どおり (大域乱数 0・敵が湧く)。 */
     const m6 = (mineBase && mineCur) ? { base: mineBase.built, cur: mineCur.built } : null;
     const mineClean = !!m6 && !m6.cur.err && m6.cur.calls === 0 && (m6.cur.enemies || []).length > 0;
-    R.check('(6c)', '印なしの巣穴 n1 の buildNode が ' + BASE_REV + ' と同じ (次の値・回数・顔ぶれ・座標・HP) / ' + OTHERS[0] + ' は種だけで決まり大域乱数 0・敵が湧く',
-      sameBuild(kwB.built, kwC.built) && mineClean && (kwC.built.enemies || []).length > 0,
-      { kw: { calls: [kwB.built && kwB.built.calls, kwC.built && kwC.built.calls], next: [kwB.built && kwB.built.next, kwC.built && kwC.built.next], err: [kwB.built && kwB.built.err, kwC.built && kwC.built.err] },
-        mine: m6 && { node: m6.cur.node, calls: m6.cur.calls, baseCalls: m6.base.calls, next: m6.cur.next, n: (m6.cur.enemies || []).length, err: m6.cur.err } });
+    const kwClean = !!kwC.built && !kwC.built.err && kwC.built.calls === 0 && wyrmsIn(kwC.built.enemies) === 0 && wyrmsIn(kwC.built.spawns) === 0;
+    R.check('(6c)', '印なしの巣穴 n1 の buildNode が egg-parent 固有の不変 (大域乱数 0・親竜 0・敵が湧く) / ' + OTHERS[0] + ' は種だけで決まり大域乱数 0・敵が湧く',
+      kwClean && mineClean && (kwC.built.enemies || []).length > 0,
+      { kw: { calls: [kwB.built && kwB.built.calls, kwC.built && kwC.built.calls], next: [kwB.built && kwB.built.next, kwC.built && kwC.built.next], err: [kwB.built && kwB.built.err, kwC.built && kwC.built.err], clean: kwClean } });
     /* ══════════ (0c) ══════════ */
     R.check('(0c)', '[装置] 全ページで pageerror 0 件 (段の例外は記録だけ: 例外の出た段の節が赤になる)', ctx.booted > 0 && ctx.errs.length === 0,
       '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)) + ' / 段の例外 ' + J(STAGE_ERRS) + ' / 直接呼びの例外 ' + J((D || {}).err || null));
