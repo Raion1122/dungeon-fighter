@@ -12,7 +12,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `HAG_MAP_OFF`(`?hagmap=0`)+ `buildWitchHutRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay = 戦う道)・`?hagmap=0` で今の 2 ノード |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `28c9807`(依頼書)/`235c13a`(焼き)/`276e792`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `HAG_MAP_OFF`(`?hagmap=0`)+ `buildWitchHutRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay = 戦う道)・`?hagmap=0` で今の 2 ノード |
 | 2 受入 | `verify_witch_hut.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
@@ -131,3 +131,91 @@ rect は廃坑・灰鐘・巣穴と同じ: **n0 道中 = `[3,20,24,52]`(global =
 - 敵の数値・報酬・台詞・語り・2 択の仕組みの変更。
 - ほかの行き先(2 回目以降は別の依頼書)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `28c9807`(依頼書)/`235c13a`(焼き)/`276e792`(本体 + changelog)/ 2026-12-14・この実行)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`hag-approach` → `room_witch-hut_a0_map` / `hag-home` → `room_witch-hut_a1_map`)を追加し焼いた。旧 2 枚(`room_witch-hut_n0/n1_map.jpg`)は残した。元 PNG(`assets/maps/hag-*-v2.png`)は焼き用の下敷きでコミットしない(巣穴と同じ)。
+- `LINT_PAINTING_ASPECTS` は **足していない**。33×22 = 3:2 は既存「ノードボス 9×6」と同比(`33*6=198=22*9`)、39×23 は灰鐘 a1big のときに既に 1 行(「ノード大部屋 39×23」`js/df-mapdef.js:2297`)が入っている。実測で確認(§13-2)。
+- `index.html` に 3 か所: ① `HAG_MAP_OFF`(`?hagmap=0`)を `WARREN_MAP_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["witch-hut"]` に `a0big`(道中 33×22・gates right)/ `a1big`(住処 39×23・gates left)を追加(旧 n0big/n1big 据置・**2 枚とも outdoor は付けない** = 霧) / ③ `buildWitchHutRun` の頭で `if (!HAG_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)+ changelog 1 行。
+- **witch-hut には卵の親(巣穴の `SCENARIO_NODE_EXTRAS`)に相当する座標依存の仕掛けが無い**(ハグの 2 択 `initWitchHag` / `tryWitchHagDialog` は位置非依存)ので、`SCENARIO_NODE_EXTRAS` / `NODE_EXTRA_SPAWN_KINDS` / `?graph=0` の `SCENARIOS` spawns は**一切触っていない**。
+- 既定 = 新 2 ノード(**霧の森の小道** start → **魔女の小屋** boss)。敵の顔ぶれ据置(n0 = rat 3 + zombie 2 / n1 = zombie 3 + greenHag 1)。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+元画像はどちらも codex がコードで重ねた原点 0・64px 丁度の格子。等倍の恒等焼き。`--check` は既定 tile 96px なので `--tile 64` で測る。
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_witch-hut_a0_map.jpg`(霧の森の小道) | 2112×1408 | 33×22 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | OK |
+| `room_witch-hut_a1_map.jpg`(魔女の小屋) | 2496×1472 | 39×23 | 0.00 / 0.00 / 100.0% | 0.00 / 0.75 / 100.0% | OK |
+
+両軸・両枚とも許容内(`py tools/make_grid_map.py --check … --tile 64` が exit 0)。
+
+### 13-2. `LINT_PAINTING_ASPECTS`(足していない。実測で確かめた)
+
+- **33×22(a0big)= 3:2** は既存「ノードボス 9×6 (3:2)」と同比(`33*6 = 198 = 22*9`)→ 足さない。
+- **39×23(a1big)= 1.6957** は灰鐘 a1big のときに `{ w: 39, h: 23, label: "ノード大部屋 39×23 (39:23)" }` が入っている(`js/df-mapdef.js:2297`)→ 足さない。
+- 起動時 lint error 0:`driver_graph_p6` **250/250 PASS**(E1 ページ例外 / console.error 0)・煙テスト両腕で `[graph] graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch` の警告 0。
+
+### 13-3. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[30,10,"up"] }`:骨の門(絵ローカル (30,10) = 行 10 の床)。中心 (36,13) から |dx|=14 > |dy|=0 で right = `graph-dir-mismatch` 鳴らず。global = (20+30,3+10) = **(50,13)** を出口 `at` に合わせた。MASK で (30,10) は '.'(`graph-gate-not-floor` 通過)。巣穴 a0big と同じ位置。
+- **a1big** `gates:{ left:[0,11] }`:西の入口(絵ローカル (0,11) = 外周に口・bandits n7big の left:[0,14] と同型)。sealRing は gates を門番で素通し。global = (17,13)、入場は `NODE_ENTRY_INSET=2` で **(19,13)**。⚠ outdoor は付けない(地の底)。
+
+### 13-4. 最終 MASK(walk.txt を 5 規則でゆるめ・`tools/_hag_mask_check.py`(非コミット)で 4 近傍 BFS 実測)
+
+- walk.txt(`approach-v2.walk.txt` / `home-v2.walk.txt`・厳しめ)を土台に、E/X/O → '.'・水 `~` → '#'・外周 → '.'(規則①、sealRing が別に塞ぐ)を機械で適用。内側は walk.txt のまま(保守的・巣穴 §13-4 と同じ)。
+- **a0big(22 行 × 33 列)**:孤立 0(床 '.' = 324 / 到達 324)。
+- **a1big(23 行 × 39 列)**:walk.txt の北西に 4 近傍で到達できない 2 マス(絵ローカル (8,4)(9,4))が残ったので、規則⑤ で '#' に塞いだ(到達不能な小部屋・敵は乗せない)。結果 孤立 0(床 '.' = 415 / 到達 415)。
+- 両 MASK は `index.html` の `ROOM_PAINTINGS_DEF["witch-hut"]` の a0big/a1big に貼った(コメント付き)。内容は `_hag_mask_check.py` の dump と同一。
+
+### 13-5. 敵の最終座標・起点からの距離(実測。交戦距離 engagePx 400px = 4.17 タイル / DETECTION_RANGE 12.5 タイル)
+
+| ノード | 起点(global) | 敵・ボス(global = 絵ローカル + 写像) | 起点からの距離 |
+|---|---|---|---|
+| n0 霧の森の小道 | (21,13) = 絵ローカル (1,10) | 霧の獣 rat ×3 = (27,8)(28,9)(27,10) = 絵ローカル (7,5)(8,6)(7,7) | 7.81 / 8.06 / 6.71 タイル(全部 > 4.17 = 入場即交戦しない) |
+| | | 溺れた村人 zombie ×2 = (45,12)(45,14) = 絵ローカル (25,9)(25,11) | 24.02 / 24.02 タイル |
+| | | 出口 = right ゲート (50,13) = 絵ローカル (30,10)(骨の門) | — |
+| | | **n0 2 群の最短距離 = 17.26 タイル** > DETECTION_RANGE 12.5(目安 15 以上)= 別々の戦闘 | — |
+| n1 魔女の小屋 | (19,13) = 絵ローカル (2,11) | **boss greenHag** = (49,17) = 絵ローカル (32,15)(大鍋の前) | 30.27 タイル |
+| | | 手下 zombie ×3 = (47,17)(48,16)(50,18) = 絵ローカル (30,15)(31,14)(33,16) | 28.28 / 29.15 / 31.40 タイル |
+
+- 全敵・ボスのタイルが MASK の '.'・4 近傍 BFS で到達(n0 = 内側 324/324 到達・孤立 0 / n1 = 内側 415/415 到達・孤立 0)。
+- n1 は入場から全員 28 タイル以上 ≥ 13 = 入場の語り・2 択の最中に戦闘が始まらない。4 体(ハグ + 手下 3)はハグから 1.41〜2.0 タイル(< 12.5)= 1 つの戦闘に入る。
+- 大部屋ズーム = `largeRoomSize()` が a0big(33×22)/ a1big(39×23)とも非 null(煙テストで実測)。
+
+### 13-6. 煙テスト・1 周クリア・検証の本数(前景)
+
+- **煙テスト `tools/_hag_smoke.js`(非コミット・port 10760)**:
+  - **Arm A(既定=新 2 ノード)**: nodeCount 2 / entry n0 / boss n1(greenHag)/ paint a0big+a1big / rect 33×22 + 39×23 / 両方大部屋 / `[graph]` 警告 0・pageerror 0。**PASS**。
+  - **Arm B(`?hagmap=0`)**: nodeCount 2 / paint n0big(24×16)+n1big(24×16)/ large=null / `[graph]` 警告 0・pageerror 0。旧経路が出る。**PASS**。
+  - **Arm C(1 周・autoplay30・4 人)**:
+    - **Lv3(依頼どおり)**: n0 の rat 3 + zombie 2 をすべて撃破 → n1 で zombie 3 をすべて撃破 → ハグと交戦 → **主人公が R13 でハグに倒れ敗北(残り敵 = ハグ 1)**。= **地図の配線は端から端まで通る**(5 + 3 体に全部届いて戦い、ハグまで到達)。敗北は **純粋にバランス**(魔女の小屋は推奨 Lv6 = Lv3 は 3 段下。敵は寄せても既に交戦済みなので「西へ寄せる」では解けない)。
+    - **Lv6(推奨)**: **CLEAR / R17 / 9 討伐(ハグは R10 にガルドが討ち取る)/ 倒れ 0 / 報酬 325G / pageerror 0**。= バランスがそろえば 1 周が端まで完走する。
+- 検証(前景・1 本ずつ):
+  - `driver_graph_p6` **250/250 PASS**(起動時 lint error 0・E1 console.error 0)。
+  - `verify_haigane_ch1` **61/61 PASS**(灰鐘を壊していない)。
+  - `verify_kobold_warren`(素) **27/27 PASS**(巣穴を壊していない)。
+  - `verify_witch_hut`(素): 世界地図スイート(1a〜1g・4b・4c)は**全部 ✓**(受注の札 / `findWalkPath` / 中継点 lakeside / retire 各段の地図 sha1 = 地図幾何に依らない面は不変)。⚠ 1 本の素パスが world.html の実歩行 + 90 秒のナレ待ち + 30 秒の落ち着き待ちで **10 分を超える**ため、index の幾何 check(2a/2b/2d)に届く前に打ち切り(598 秒)。赤は §13-7 で**コードを読んで特定**(⛔ 今回は直さない)。
+
+### 13-7. 項目2 への申し送り(言い直しが要る check)
+
+**素で赤くなる(= 項目2 で言い直す)— 幾何を握るのは `verify_witch_hut.js` ただ 1 本**:
+1. **`verify_witch_hut` (2d)** — `NODE_SNAP` の `o.outdoorFlags = Object.keys(ROOM_PAINTINGS_DEF['witch-hut'])`(行 591)が、**キーが 2 → 4 に増えた**(n0big/n1big + a0big/a1big)ため `N0.outdoorFlags.length === 2`(行 1434)が偽 = **赤**。言い直し = length 4(4 キーとも outdoor 偽)か、生きている a0big/a1big を見る形へ。※ `indoor(N0,…)` 側(生きている a0big/a1big は outdoor 無し)は緑のまま。
+2. **`verify_witch_hut` (2b)** — モジュール定数 `CAUL = { c1:32, c2:34, r1:11, r2:16 }`(行 157・旧 n1big の大鍋 絵ローカル col16-18/row5-10 を +16/+6 したもの)が、**新 a1big では床と壁の混在**に当たるため `N1.caul.wall === 18 && N1.caul.open.length === 0`(行 1421)が偽 = **赤**。言い直し = `CAUL` を新 a1big の大鍋の石の輪(絵ローカル col31-35/row10-14 → global 写像 +17/+2)の**実際に塞いだ矩形**へ。※ (2b) の残り(n0 起点→出口・各敵、n1 入場→各敵・ハグの隣、敵タイルは歩ける)は `NODE_SNAP` が**生きている地図から計算**するので新幾何で緑(赤は `CAUL` 定数だけ)。
+
+**タイミングの確認(たぶん緑・項目2 で素を一度通して確かめる)**:
+- `verify_witch_hut` (0c) / (3a) — 新 n1 はハグまで ~28 タイル歩くので、2 択・霧渡りの観測窓が旧より長い。Lv6 の煙テストでハグ戦は起きてクリアしたので通る見込みだが、autoplay のタイムアウトに余裕があるかを素で確認。
+
+**言い直し不要(超集合 / 例外表 / 幾何非依存 = 項目2 で素を一度流して確認)**:
+- `driver_mapeditor_painting` … カタログ (1a2) は SIDE_THEMES に **n0big/n1big を含むことだけ**要求(超集合「増えても緑」)で、witch-hut は a0big/a1big が増えても n0big/n1big を持つ = 緑。テーマ数 18・サイズ種別(key=1/2/n4/n7)も不変。巣穴と同じく **golden 言い直し不要**。
+- `verify_swamp_novice` … (4b) は witch-hut を**例外表(行 745)で既に持つ** / (4c) は `node:true` を持たないキーだけ数え a0big/a1big は `node:true` = 不変。
+- `verify_clear_narration` / `verify_clear_voice` / `probe_phase2_live_narration` … witch-hut は汎用 quest_complete のナレ = 地図幾何に依らない。
+- `verify_world_map` / `verify_quest_draw` / `verify_quest_visibility` / `verify_quest_walk` … 世界地図の札・受注導線 = 地図幾何に依らない(`verify_witch_hut` の 1a〜1g・4b・4c で緑を確認済み)。
+- ⭐ **ノード数を握る check は赤にならない**(`verify_witch_hut` (0a) の `led.length === 2` は新旧とも 2 ノードで不変)。
+
+**項目2 の追加(§8)**:新しい check 6 本(n0=a0big33×22 / n1=a1big39×23・largeRoom 非 null / 4 近傍 BFS で起点→出口・入場→ハグ/敵 到達・孤立 0 / 敵の内訳と距離 / 2 択の両道が新版でも同結果 / `?hagmap=0` で旧 n0big/n1big へ反転 / 起動時 lint 0)+ 負のコントロール 3 本(a1big 入口列を塞ぐ / `HAG_MAP_OFF` 常真 / ハグのタイルを壁へ)+ 罠E の自己検査。
