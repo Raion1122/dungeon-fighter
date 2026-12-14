@@ -891,6 +891,36 @@ GRIDS = {
         #   1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = **足さない** (実測で確かめる)。
         #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘 a1big と同サイズ。
     },
+    # ──────────────────────────────────────────────────────────────────────────────
+    #   ★[2026-12-14 霧の中の魔女の小屋マップ廃坑縮尺化] 旧 witch-woods / witch-hut (道中 24x16 / 住処 24x16) を
+    #   道中 1 枚 (33x22) + 住処 1 枚 (39x23) へ畳む = 廃坑 goblin-mine・灰鐘 haigane-ch1・巣穴 kobold-warren と同縮尺。
+    #   codex1 dnd-map-maker 納品 (hag-approach-v2.png / hag-home-v2.png)。巣穴 (warren-approach / warren-inside)
+    #   と同じ作り方 (格子の無い絵 + コードで重ねた原点 0・64px 丁度の線 + -nogrid)。
+    # ⚠ out 名は旧 room_witch-hut_nN_map と衝突させない (a0/a1。旧 2 枚の jpg は消さない)。
+    #   ★貼り付け (ROOM_PAINTINGS_DEF の a0big/a1big) と buildWitchHutRun の 2 ノード化は**項目1c** (同じ実行)。
+    "hag-approach": {
+        "src": r"..\assets\maps\hag-approach-v2.png",
+        "out": "room_witch-hut_a0_map",        # ★貼り先 = 小屋 道中ノード a0「霧の森の小道」(廃坑 n0 と同じ 33x22)
+        "desc": "霧の森の小道と骨の門 (西の端の入口から東の骨の門まで途切れない霧の小道・開けた空き地・row 10 付近 = 入口から骨の門まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,               # 等倍 (2112x1408 をそのまま 33x22 マスに切る = 恒等の焼き)。
+        # ⚠ 33x22 = 3:2 = 既存 LINT_PAINTING_ASPECTS の「ノードボス 9x6 (3:2)」と同比なので在庫に行は要らない
+        #   (33*6 = 198 = 22*9)。廃坑 goblin-mine n0 (ENTRY=33x22)・灰鐘 a0big・巣穴 a0big と同サイズ。
+    },
+    "hag-home": {
+        "src": r"..\assets\maps\hag-home-v2.png",
+        "out": "room_witch-hut_a1_map",        # ★貼り先 = 小屋 ボスノード a1「魔女の小屋」(廃坑 n1 と同じ 39x23)
+        "desc": "魔女の住処 (西の入口 → 霧の庭 → 板壁の小屋 → 東の大鍋の部屋まで貫く横断路・池・畑・薪の山・寝床・大鍋の石の輪・row 11 付近 = 入口から大鍋の前まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        # ⚠ 39x23 = 1.6957 はどの既存 LINT_PAINTING_ASPECTS 行とも比が一致しないが、灰鐘 a1big のときに在庫へ
+        #   1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = **足さない** (実測で確かめる)。
+        #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘 a1big・巣穴 a1big と同サイズ。
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
