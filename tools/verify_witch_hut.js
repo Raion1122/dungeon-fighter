@@ -849,16 +849,25 @@ async function runSuite(browser, port, mutKey, label) {
       });
       await sleep(300);
     }
-    return page.evaluate(async (W, START_MS, END_MS) => {
+    return page.evaluate(async (W, START_MS, END_MS, B) => {
       const o = {};
       const S = window.__wbS;
       o.trapsAtEntry = traps.length;
-      const k = enemies.find((e) => e.alive && !e.inactive && !e.passiveNpc && !(e.def && e.def.isBoss)) || null;
+      /* ★[2026-12-15 項目2・2b] BLOCK 無しの「他のボス」戦 (巣穴の族長・倉庫街の司祭・墓所のマミー) は、
+       *   廃坑縮尺の新 a1big でボスが手下から離れ、最初の手下の脇だと交戦距離 (melee engagePx=400=4.17 タイル) の境界で
+       *   ボスを取りこぼす (プローブ実測: 族長 4.33 / 司祭 5.17 / マミーも石像 1 体が外れる)。見張る型 W の個体の脇に置けば
+       *   W + 同室の群れが確実に 1 戦闘へ入る。BLOCK 有り (小屋のハグ戦) は従来どおり最初の手下の脇 = 既に緑なので触らない。 */
+      let k = null;
+      if (!B) k = enemies.find((e) => e.alive && !e.inactive && !e.passiveNpc && e.type === W) || null;
+      if (!k) k = enemies.find((e) => e.alive && !e.inactive && !e.passiveNpc && !(e.def && e.def.isBoss)) || null;
       o.approach = k ? k.type : null;
       if (!encounterActive && k) {
         const ktx = Math.floor((k.x + k.def.displaySize / 2) / TILE_SIZE), kty = Math.floor((k.y + k.def.displaySize / 2) / TILE_SIZE);
         playerX = (ktx - 2) * TILE_SIZE - 16; playerY = kty * TILE_SIZE - 26;
+        /* ★ ワープ後にフォグを即再計算 (レンダループ待ちに依らず W を視界へ = 伏兵 gating が開く。computeVisibleTiles は恒等・毎フレーム呼ばれる既存関数)。 */
+        try { computeVisibleTiles(); } catch (e) {}
         await new Promise((r) => setTimeout(r, 400));
+        try { computeVisibleTiles(); } catch (e) {}
         try { tryStartEncounter(); } catch (e) { o.tseErr = e.message; }
       }
       const t0 = performance.now();
@@ -874,7 +883,7 @@ async function runSuite(browser, port, mutKey, label) {
       o.probeAll = window.__hagPassageProbe.map((x) => ({ enemyIdx: x.enemyIdx, fellBack: x.fellBack }));
       o.S = JSON.parse(JSON.stringify(S));
       return o;
-    }, W, ENC_START_WAIT_MS, ENC_END_WAIT_MS);
+    }, W, ENC_START_WAIT_MS, ENC_END_WAIT_MS, !!BLOCK);
   }
   /* 全自動 (?autoplay=1) の 1 本: n0 は最初の手番で全員を倒す → 本番の出口の流れで n1 → 2 択 (MODE: fight = 本番どおり先頭 / bargain = 1 を返す)
    *   → fight はハグの手番が CT 回来たら全員を倒す。帰還の結果 (lastResult) まで見る。 */

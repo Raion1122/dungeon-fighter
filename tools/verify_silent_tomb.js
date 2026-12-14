@@ -714,14 +714,28 @@ async function runSuite(browser, port, mutKey, label) {
       const S = window.__stS;
       o.trapsAtEntry = traps.length;
       let k = null;
-      if (AP === 'east') {
+      /* ★[2026-12-15 項目2・2b] 戦闘の起点は「見張る型 W の個体の脇」に置く。
+       *   廃坑縮尺の新 a1big ではボス (マミー等) が手下から少し離れ、最初の手下の脇 (旧ロジック) だと
+       *   交戦距離 (melee engagePx=400=4.17 タイル) の境界で W を取りこぼす (プローブ実測: 巣穴の族長 4.33 /
+       *   倉庫街の司祭 5.17 で wEngaged=false・マミーも手下の脇では石像が 1 体外れる)。W の脇に置くと
+       *   W + 同室の群れが確実に 1 戦闘へ入る (全ノードで MASK の '.' に着地)。旧 a1big・?tombmap=0 の値には触らない
+       *   (W の個体が無い場合だけ旧 'east'/'nonboss' のロジックへ退避)。 */
+      const wl = enemies.filter((e) => e.alive && !e.inactive && e.type === W);
+      if (wl.length) {
+        if (AP === 'east') { for (const e of wl) if (!k || e.x > k.x) k = e; }
+        else k = wl[0];
+      } else if (AP === 'east') {
         for (const e of enemies) if (e.alive && !(e.def && e.def.isBoss) && (!k || e.x > k.x)) k = e;
       } else k = enemies.find((e) => e.alive && !e.inactive && !(e.def && e.def.isBoss)) || null;
       o.approach = k ? k.type : null;
       if (!encounterActive && k) {
         const ktx = Math.floor((k.x + k.def.displaySize / 2) / TILE_SIZE), kty = Math.floor((k.y + k.def.displaySize / 2) / TILE_SIZE);
         playerX = (ktx - 2) * TILE_SIZE - 16; playerY = kty * TILE_SIZE - 26;
+        /* ★ ワープ後にフォグを即再計算 (レンダループの recompute 待ちに依らず W を視界へ入れる = 伏兵 gating が開く)。
+         *   computeVisibleTiles は renderWorld が毎フレーム呼ぶ既存の関数 (恒等・副作用は visibleTiles/exploredTiles の更新のみ)。 */
+        try { computeVisibleTiles(); } catch (e) {}
         await new Promise((r) => setTimeout(r, 400));
+        try { computeVisibleTiles(); } catch (e) {}
         try { tryStartEncounter(); } catch (e) { o.tseErr = e.message; }
       }
       const t0 = performance.now();
