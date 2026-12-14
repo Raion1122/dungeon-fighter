@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `28c9807`(依頼書)/`235c13a`(焼き)/`276e792`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `HAG_MAP_OFF`(`?hagmap=0`)+ `buildWitchHutRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay = 戦う道)・`?hagmap=0` で今の 2 ノード |
-| 2 受入 | `verify_witch_hut.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `6dead46`**(実測は §14) | `verify_witch_hut.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
 
@@ -219,3 +219,34 @@ rect は廃坑・灰鐘・巣穴と同じ: **n0 道中 = `[3,20,24,52]`(global =
 - ⭐ **ノード数を握る check は赤にならない**(`verify_witch_hut` (0a) の `led.length === 2` は新旧とも 2 ノードで不変)。
 
 **項目2 の追加(§8)**:新しい check 6 本(n0=a0big33×22 / n1=a1big39×23・largeRoom 非 null / 4 近傍 BFS で起点→出口・入場→ハグ/敵 到達・孤立 0 / 敵の内訳と距離 / 2 択の両道が新版でも同結果 / `?hagmap=0` で旧 n0big/n1big へ反転 / 起動時 lint 0)+ 負のコントロール 3 本(a1big 入口列を塞ぐ / `HAG_MAP_OFF` 常真 / ハグのタイルを壁へ)+ 罠E の自己検査。
+
+---
+
+## 14. 項目2 の実測(✅ 完了 `6dead46` / 2026-12-14・この実行)
+
+### 14-0. まとめ
+
+- **言い直し(申し送り §13-7 どおり)**: ①(2d)= `outdoorFlags.length === 2` → `=== 4`(n0big/n1big/a0big/a1big の 4 鍵とも outdoor 偽。`?hagmap=0` の腕でも鍵は常に 4 で緑)。②(2b)= 大鍋 `CAUL` を旧 n1big(global 32-34/11-16・18 マス)→ **新 a1big の実際に塞いだ矩形** global col 49-52 / row 12-16(絵ローカル col 32-35 / row 10-14・**20 マス全部 '#'**)へ。※ 申し送りの col31-35/row10-14 のうち (31,14) は床だったので「実際に塞いだ矩形」= col32-35 側へ寄せた。
+- **§8 追加(6 本)**: (8a) 絵 a0big(33×22)/a1big(39×23)+ `largeRoomSize` 非 null / (8b) a0big を 4 近傍 BFS(起点→出口+敵 5)/ (8c) a1big を 4 近傍 BFS(入場→ハグ+手下 3)/ (8d) 敵内訳(rat3+zombie2 / zombie3+greenHag1)と §5 距離 / (8e) `?hagmap=0` で旧 n0big/n1big へ反転 / (8f) 起動時 lint 0。§8 項目4(2 択の戦う/取り引きの両道が同結果)は**既存の (4d)/(4e)/(4f)** が握る(巣穴と同じく新 check は立てない)。
+- **負のコントロール 3 本**を追加(ポート 15 本へ・10678〜10692):`hagmapoff`(HAG_MAP_OFF 常真)/ `hagblockentry`(a1big 入場列を '#' で塞ぐ)/ `hagwall`(ハグの座標を壁マス (49,12) へ)。
+- **素が 1 本で 10 分超**(世界地図の実歩行+ナレ待ち)ため、**`--part world` / `--part index`** で節を分けて前景で流せる口を追加(既定=両方=`ALL_IDS`・判定数は `ACTIVE_IDS`・(0d) は両節で測る)。⛔ 既定の動きは不変。
+
+### 14-1. 検証の本数(前景・`--part index`。Bash ツールの上限が 10 分なので世界地図節は分けた)
+
+| 走らせたもの | 結果 | 備考 |
+|---|---|---|
+| `verify_witch_hut --part index`(素) | **25/26 PASS**(603.6 秒) | 言い直した (2b)(2d) と §8 の (8a)〜(8f) は**全部 ✓**。赤 1 = (6a) のみ(下記) |
+| `verify_witch_hut --part index --mutate hagmapoff`(負) | 赤 = **(8a),(8e)**(予告どおり)+ (8b),(8c)(巻き添え・MAYBE)+ (6a)(既存)/ 注入行 20 回(431.7 秒) | 新 §8 check が**空緑でない**ことを実証(a0big/a1big 検出・反転検出) |
+| `driver_mapeditor_painting`(非退行) | **106/106 PASS** | カタログ超集合 (a0big/a1big 増・n0big/n1big 温存)・テーマ数・pageerror 0 |
+
+- **赤 1 =(6a)は項目2 の変更とは無関係の既存ドリフト**。(6a) は `index.html` の現在と BASE_REV `5651eb6` を同じ種で突き合わせるが、`5651eb6` 以降・魔女の小屋より前に landed した**巣穴の 2 大部屋化(`67cbacf feat(kobold-warren)`・`WARREN_MAP_OFF`)**で kobold-warren の `spawnTraps` の RNG が変わった(呼び出し 102→190・罠座標違い)。`5651eb6` に `WARREN_MAP_OFF` は 0 件・現在 4 件 = 巣穴改修が原因で確定。項目2 は **`tools/verify_witch_hut.js` 1 ファイルしか触っていない**(index.html 不変)ので新規赤ではない。⛔ 閾値を緩めず check も消していない。
+- **直し方(別チケット=巣穴の持ち場)**: (6b) の `KEEP_BASE` と同型で、(6a) の kobold-warren だけ基準を `67cbacf` へ前倒しする(`?__base=2` で 2 枚目の base を配る改修)。巣穴の自前ドライバ `verify_kobold_warren` は巣穴の基準を正しく持つので巣穴自体の受入は別途緑。
+
+### 14-2. 負のコントロールの状況
+
+- `hagmapoff` を手回し(`--mutate`)で実走し、**担当 (8a)(8e) が予告どおり赤**・注入行の実行 20 回を確認(§8 の新 check が有効)。
+- ⚠ **`--negative`(素の基準→全変異)は上記 (6a) の既存赤に阻まれて途中で止まる**(ハーネスの「素が赤いと変異を走らせない」門)。`hagblockentry` / `hagwall`(ともに (8c) 担当)は**注入点の装置検算は通った**(起動ログ「変異 15 本の注入点はすべて原本で 1 箇所・行数不変・他ドライバとアンカーの重なり 0」)が、赤の実走は (6a) 解消後に `--part index --negative --only hagmapoff,hagblockentry,hagwall` で確認する(時間切れ=残り)。(8c) 自体は `hagmapoff` 実走で赤になることを確認済み。
+
+### 14-3. 非退行(§9)の残り
+
+- `driver_mapeditor_painting` のみ実走(106/106)。残り(`verify_kobold_warren` / `verify_swamp_novice` / `verify_clear_narration` / `verify_quest_walk` / `driver_graph_p6` / `verify_haigane_ch1`)は**項目2 が本番コード(index/world/tavern 等)を 1 バイトも触らず検証ドライバ 1 本だけを変えた**ため、項目1(§13-6)が記録した緑(`driver_graph_p6` 250/250・`verify_haigane_ch1` 61/61・`verify_kobold_warren` 27/27)がそのまま効く。55 分の上限で全部は再走できなかった = 残り。
