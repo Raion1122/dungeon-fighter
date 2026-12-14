@@ -79,6 +79,12 @@
  *      (4b) ?cargo=0 で tavern の配列から消え・pier が中継点・cleared=[廃坑] の解放済みが 3 件・(1a)(1d) の条件が ON/OFF で反転
  *      (4c) (★[#106] retireHag() → ★[#105] retireTomb() →) retireCargo() → retireWarren() → retireTower() の各段の地図の sha1 が既存の固定値
  *   §6 (6a) 既存シナリオ (lost-cargo を除く live SCENARIOS 全鍵) で spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が BASE_REV と同じ
+ *   §8 ★[項目2・2b] (8a) n0 = a0big (33×22) / n1 = a1big (39×23)・__largeRoomSize が両ノードで非 null・どちらも outdoor 無し
+ *      (8b) 本番の MASK (ROOM_PAINTINGS_DEF の blocked を paintingBlockedTilesFor で解く) を 4 近傍 BFS: n0 宣言起点→出口の手前/各敵・n1 入場→司祭/各敵 (孤立 0)
+ *      (8c) n0 = rat×3 + zombie×2 / n1 = zombie×1 + plagueFrog×2 + plaguePriest×1 (鍵 ⊆ 積み荷の型)・宣言起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→司祭 ≥13
+ *      (8d) 難破船 (buildSeaWreckRun) の n0/n1 が自分の n0big/n1big・ボス sahuaginChieftain (既定でも ?cargomap=0 でも不変 = CARGO_MAP_OFF を借りていない)
+ *      (8e) ?cargomap=0 で積み荷が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)
+ *      (8f) 起動時 lint error 0 (buildLostCargoRun の run を DFMapDef.lintRun・[graph] の aspect/gate/dir 警告も 0)
  *   ⛔ 測らないこと (依頼書 §8): 司祭の displaySize・語りの文面の良し悪し・バナーの絵文字・クリアの XP と金貨・札の位置の px。
  *      ⑤ 強さは記録のみ。
  *
@@ -136,6 +142,7 @@ const N0_TRAP = 'pit', N1_TRAP = 'miasma';
  *   敵スロット (buildLostCargoRun の slots・global タイル) までの距離 > この値、で台帳から縛る (live の encActive は
  *   startGame 直後に英雄 AI が 5.1 タイルのネズミへ歩いて交戦し得て不定なので使わない・§14-0 の撤回の言い直し)。 */
 const ENGAGE_TILES = 400 / 96;
+const CARGO_TYPES = ['rat', 'zombie', 'plagueFrog', 'plaguePriest'];   // ★[2026-12-15 項目2・2b] (8c) 積み荷の敵/ボスの型の超集合
 /* ★[2026-12-15 項目2・6a] (6a) の基準を本体コミット 606abde (廃坑縮尺 2 大部屋化・CARGO_MAP_OFF を入れた項目1 本体) へ前倒し
  *   (墓所 verify_silent_tomb の ?__base と同型)。旧 f80543c は廃坑縮尺化より遥か前で index.html が 6828 行 drift していた
  *   = 既存シナリオの spawnTraps RNG が総崩れ (地図の欠陥でなく基準の腐敗)。606abde..HEAD の index.html は byte 不変
@@ -382,10 +389,12 @@ function stopServer(srv) {
  * 結果
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(2a)', '(2b)', '(2c)', '(2d)',
-  '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(4b)', '(4c)', '(6a)'];
+  '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(4b)', '(4c)', '(6a)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];   /* ★[2026-12-15 項目2・2b] §8 の追加 check 6 本 (絵とズーム / MASK BFS / 敵の内訳と距離 / 難破船 / ?cargomap=0 反転 / lint) */
 /* ★[2026-12-15 項目2・2a] --part の節分け (墓所と同型)。(0c) pageerror はどちらの節でも測る (常に active = 両リストに入れる)。 */
 const WORLD_IDS = ['(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(4b)', '(4c)', '(0c)'];
-const INDEX_IDS = ['(0a)', '(0b)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(6a)', '(0c)'];
+const INDEX_IDS = ['(0a)', '(0b)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(4a)', '(6a)', '(0c)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];   /* ★[2026-12-15 項目2・2b] §8 の追加 check は index 区 */
 const ACTIVE_IDS = PART === 'world' ? WORLD_IDS : (PART === 'index' ? INDEX_IDS : ALL_IDS);
 {
   const u = new Set(WORLD_IDS.concat(INDEX_IDS));
@@ -547,6 +556,40 @@ const NODE_SNAP = (ALT) => {
     const wall = [], open = [];
     for (let r = ALT.r1; r <= ALT.r2; r++) for (let c = ALT.c1; c <= ALT.c2; c++) (isTileWall(c, r) ? wall : open).push(c + ',' + r);
     o.altar = { wall: wall.length, open };
+  }
+  /* ★[2026-12-15 項目2・2b] (8a) 大部屋ズーム / (8b) MASK 4 近傍 BFS (墓所 verify_silent_tomb と同型)。
+   *   largeRoom = 現在のノードの大部屋サイズ (__largeRoomSize・非 null = 大部屋ズームが効いている)。
+   *   ⚠⚠⚠ bfs4 は**本番の MASK そのもの** (ROOM_PAINTINGS_DEF の blocked を paintingBlockedTilesFor で貼り先 rect へ解いた壁集合 + sealRing の外周)
+   *   を舐める (carved mapData は門番 startKey/doorKeys/… が穴を埋めるので負のコントロールが空振りする)。起点は**宣言された入場タイル** (MAPDEF.start)。 */
+  o.largeRoom = (typeof window.__largeRoomSize === 'function') ? window.__largeRoomSize() : null;
+  {
+    const H = mapData.length, Wd = (mapData[0] || []).length;
+    const maskWall = new Set(); let bigRect = null;
+    try {
+      for (const p of roomPaintings) {
+        if (!p.blocked || !window.DFMapDef || typeof window.DFMapDef.paintingBlockedTilesFor !== 'function') continue;
+        const rect = [p.ty, p.tx, p.ty + p.th - 1, p.tx + p.tw - 1];
+        bigRect = rect;
+        for (const k of window.DFMapDef.paintingBlockedTilesFor(p.blocked, rect, Wd, H)) maskWall.add(k);
+        if (p.sealRing) {
+          for (let c = Math.max(0, rect[1]); c <= Math.min(Wd - 1, rect[3]); c++) { if (rect[0] >= 0 && rect[0] < H) maskWall.add(rect[0] * Wd + c); if (rect[2] >= 0 && rect[2] < H) maskWall.add(rect[2] * Wd + c); }
+          for (let r = Math.max(0, rect[0]); r <= Math.min(H - 1, rect[2]); r++) { if (rect[1] >= 0 && rect[1] < Wd) maskWall.add(r * Wd + rect[1]); if (rect[3] >= 0 && rect[3] < Wd) maskWall.add(r * Wd + rect[3]); }
+        }
+      }
+    } catch (e) { bigRect = null; }
+    const inRect = (x, y) => !!bigRect && y >= bigRect[0] && y <= bigRect[2] && x >= bigRect[1] && x <= bigRect[3];
+    const isMaskWall = (x, y) => (x < 0 || y < 0 || x >= Wd || y >= H || !inRect(x, y)) ? true : maskWall.has(y * Wd + x);
+    const st = (typeof MAPDEF !== 'undefined' && MAPDEF && MAPDEF.start && typeof MAPDEF.start.tx === 'number') ? MAPDEF.start : o.player;
+    const seen = new Set(); const sx = st.tx, sy = st.ty;
+    const startFloor = !isMaskWall(sx, sy);
+    if (startFloor) { seen.add(sx + ',' + sy); const q = [[sx, sy]];
+      while (q.length) { const cur = q.shift(), x = cur[0], y = cur[1];
+        for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny;
+          if (seen.has(k) || isMaskWall(nx, ny)) continue; seen.add(k); q.push([nx, ny]); } } }
+    const tgt = o.enemies.filter((e) => e.alive && !e.inactive).map((e) => ({ t: e.type, tx: e.tx, ty: e.ty, ok: seen.has(e.tx + ',' + e.ty) }));
+    const exitOk = o.exitInner ? seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;
+    o.bfs4 = { startFloor, start: { tx: sx, ty: sy }, livePlayer: o.player, reached: seen.size, exitOk, enemies: tgt, maskWalls: maskWall.size, rect: bigRect,
+      isolated: tgt.filter((e) => !e.ok).length + (o.exitInner && !exitOk ? 1 : 0) };
   }
   o.encActive = !!encounterActive;
   return o;
@@ -1076,6 +1119,29 @@ async function runSuite(browser, port, mutKey, label) {
     }
     await sp.close().catch(() => {});
 
+    /* ══════════ ★[2026-12-15 項目2・2b] §8 の構造読み: 既定 (新 a0big/a1big) と ?cargomap=0 (旧 n0big/n1big) の 2 腕で
+     *   buildLostCargoRun / buildSeaWreckRun のノードの絵の鍵・rect・boss・slots・start と DFMapDef.lintRun を読む
+     *   (絵の鍵 = node.mapDef.rooms[0].painting.key・墓所 verify_silent_tomb の STRUCT と同型。難破船は CARGO_MAP_OFF に
+     *    依らず常に自分の絵 n0big/n1big = (8d) で両腕とも不変を縛る)。 */
+    const STRUCT = () => {
+      const read = (run) => ({ n: run.nodes.length, entry: run.entry, nodes: run.nodes.map((nd) => { const rm = nd.mapDef.rooms[0], p = rm.painting;
+        const st = (nd.mapDef && nd.mapDef.start) || rm.start || null;   /* 宣言された起点タイル (MAPDEF.start.tx/ty) */
+        return { id: nd.id, kind: nd.kind, paint: p ? p.key : null, theme: p ? p.theme : null, rect: rm.rect,
+          start: st ? { tx: st.tx, ty: st.ty } : null,
+          boss: rm.bossSlot ? rm.bossSlot[2] : null, slots: (rm.enemySlots || []).map((s) => s[2]) }; }) });
+      const o = {};
+      try { o.cargo = read(window.buildLostCargoRun()); } catch (e) { o.cargo = null; o.cargoErr = String(e.message); }
+      try { o.sea = read(buildSeaWreckRun()); } catch (e) { o.sea = null; o.seaErr = String(e.message); }
+      try { const run = window.buildLostCargoRun(); const L = window.DFMapDef.lintRun({ entry: run.entry, nodes: run.nodes }); o.lint = { e: L.errors.map((x) => x.code), w: L.warnings.map((x) => x.code) }; } catch (e) { o.lint = null; o.lintErr = String(e.message); }
+      return o;
+    };
+    const g8 = await newPage();
+    await gotoIndex(g8, LC, '?diag=1');
+    const STRUCT_DEF = await g8.evaluate(STRUCT);
+    await gotoIndex(g8, LC, '?diag=1&cargomap=0');
+    const STRUCT_OFF = await g8.evaluate(STRUCT);
+    await g8.close().catch(() => {});
+
     /* ── §0 ── */
     const led = Array.isArray(N0.ledger) ? N0.ledger : [];
     const l0 = led.find((n) => n.id === 'n0') || {}, l1 = led.find((n) => n.id === 'n1') || {};
@@ -1203,6 +1269,50 @@ async function runSuite(browser, port, mutKey, label) {
         && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && six.some((x) => x.cur.traps.length > 0)
         && six.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: sixRows });
+    /* ══════════ ★[2026-12-15 項目2・2b] §8 の追加 check (8a)〜(8f) ══════════ */
+    const sd = STRUCT_DEF || {}, so = STRUCT_OFF || {};
+    const cd = sd.cargo, cw = sd.sea, cdOff = so.cargo, cwOff = so.sea;
+    const p8_0 = (N0.paintings || [])[0] || {}, p8_1 = (N1.paintings || [])[0] || {};
+    const lr0 = N0.largeRoom, lr1 = N1.largeRoom;
+    R.check('(8a)', 'n0 の絵 = a0big (33×22) / n1 = a1big (39×23)・__largeRoomSize が両ノードで非 null・どちらも outdoor 無し',
+      !!cd && cd.n === 2 && cd.nodes[0].paint === 'a0big' && cd.nodes[1].paint === 'a1big'
+        && /room_lost-cargo_a0_map/.test(p8_0.src || '') && /room_lost-cargo_a1_map/.test(p8_1.src || '')
+        && !!lr0 && lr0.w === 33 && lr0.h === 22 && !!lr1 && lr1.w === 39 && lr1.h === 23
+        && !!N0.outdoor && N0.outdoor.rooms === 0 && !!N1.outdoor && N1.outdoor.rooms === 0,
+      { paint: cd && cd.nodes.map((n) => n.paint), lr: [lr0, lr1], src: [p8_0.src, p8_1.src], outdoor: [N0.outdoor && N0.outdoor.rooms, N1.outdoor && N1.outdoor.rooms] });
+    R.check('(8b)', 'MASK を 4 近傍 BFS: n0 起点 → 出口の手前・各敵、n1 入場 → 司祭・各敵に届く (両ノードとも孤立 0)',
+      !!N0.bfs4 && N0.bfs4.startFloor && N0.bfs4.exitOk === true && N0.bfs4.isolated === 0
+        && !!N1.bfs4 && N1.bfs4.startFloor && N1.bfs4.isolated === 0 && (N1.bfs4.enemies || []).some((e) => e.t === PRIEST && e.ok),
+      { n0: N0.bfs4, n1: N1.bfs4 });
+    const dist = (a, b) => Math.hypot(a.tx - b.tx, a.ty - b.ty);
+    /* 距離の基準は宣言された起点 (ledger の start = MAPDEF.start) と宣言された敵スロット (global タイル) = 入場直後の初期配置で決定的
+     *   (live の敵/プレイヤー座標は startGame 後に漂う)。§13-4 の 5.10 / 17.03 / 29.0 と一致。 */
+    const n0slot = (l0.slotPos || []), n1slot = (l1.slotPos || []), n1boss = (l1.bossPos || [])[0] || null;
+    const n0rats = n0slot.filter((s) => s.type === 'rat'), n0zomb = n0slot.filter((s) => s.type === 'zombie');
+    const n1frog = n1slot.filter((s) => s.type === 'plagueFrog'), n1zomb = n1slot.filter((s) => s.type === 'zombie');
+    const n0start2 = l0.start, n1start2 = l1.start;
+    const n0near = (n0start2 && n0slot.length) ? Math.min.apply(null, n0slot.map((s) => dist(n0start2, s))) : null;
+    let n0groupMin = Infinity; for (const a of n0rats) for (const b of n0zomb) n0groupMin = Math.min(n0groupMin, dist(a, b));
+    const n1ToPriest = (n1start2 && n1boss) ? dist(n1start2, n1boss) : null;
+    const keysOK = n0slot.concat(n1slot).every((s) => CARGO_TYPES.indexOf(s.type) >= 0) && (!!n1boss && n1boss.type === PRIEST);
+    R.check('(8c)', 'n0 = rat×3 + zombie×2 / n1 = zombie×1 + plagueFrog×2 + plaguePriest×1 (鍵 ⊆ ' + CARGO_TYPES.join('・') + ')・宣言起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→司祭 ≥13',
+      keysOK && n0rats.length === 3 && n0zomb.length === 2
+        && n1zomb.length === 1 && n1frog.length === 2 && !!n1boss && n1boss.type === PRIEST
+        && n0near !== null && n0near >= 5 && isFinite(n0groupMin) && n0groupMin > 12.5 && n1ToPriest !== null && n1ToPriest >= 13,
+      { n0near: n0near === null ? null : +n0near.toFixed(2), n0groupMin: isFinite(n0groupMin) ? +n0groupMin.toFixed(2) : null, n1ToPriest: n1ToPriest === null ? null : +n1ToPriest.toFixed(2),
+        keysOK, starts: [n0start2, n1start2], n0: n0slot.map((s) => s.type), n1: n1slot.map((s) => s.type).concat(n1boss ? [n1boss.type] : []) });
+    R.check('(8d)', '難破船 (buildSeaWreckRun) の n0/n1 の絵が自分の n0big/n1big・ボス ' + SEA_BOSS + ' (既定でも ?cargomap=0 でも不変)',
+      !!cw && cw.n === 2 && cw.nodes[0].paint === 'n0big' && cw.nodes[1].paint === 'n1big' && cw.nodes[1].boss === SEA_BOSS
+        && !!cwOff && cwOff.nodes[0].paint === 'n0big' && cwOff.nodes[1].paint === 'n1big' && cwOff.nodes[1].boss === SEA_BOSS,
+      { def: cw && cw.nodes.map((n) => n.paint), off: cwOff && cwOff.nodes.map((n) => n.paint), boss: [cw && cw.nodes[1].boss, cwOff && cwOff.nodes[1].boss] });
+    R.check('(8e)', '?cargomap=0 で積み荷が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)',
+      !!cdOff && cdOff.n === 2 && cdOff.nodes[0].paint === 'n0big' && cdOff.nodes[1].paint === 'n1big'
+        && !!cd && cd.nodes[0].paint === 'a0big' && cd.nodes[1].paint === 'a1big',
+      { def: cd && cd.nodes.map((n) => n.paint), off: cdOff && cdOff.nodes.map((n) => n.paint) });
+    R.check('(8f)', '起動時 lint error 0 (buildLostCargoRun の run を DFMapDef.lintRun に掛けて errors 0・[graph] の aspect/gate/dir 警告も 0)',
+      !!sd.lint && Array.isArray(sd.lint.e) && sd.lint.e.length === 0
+        && (!Array.isArray(sd.lint.w) || !sd.lint.w.some((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w))),
+      { lint: sd.lint, off: so.lint });
     }   /* ★[2026-12-15 項目2・2a] end DO_INDEX */
     /* ══════════ (0c) 節に依らず最後に測る ══════════ */
     R.check('(0c)', '[装置] 全ページで pageerror 0 件', ctx.booted > 0 && ctx.errs.length === 0, '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)));
