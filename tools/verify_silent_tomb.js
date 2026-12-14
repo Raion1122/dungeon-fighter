@@ -3,7 +3,9 @@
  * verify_silent_tomb.js — 実装依頼書 #105「沈黙の墓所」の受入ドライバ
  *   (依頼書 実装依頼書/2026-10-30_silent-tomb.md §8 = 受入条件の唯一の正。型 = tools/verify_lost_cargo.js)
  * ════════════════════════════════════════════════════════════════════════════════
- *   node tools/verify_silent_tomb.js                          # 素
+ *   node tools/verify_silent_tomb.js                          # 素 (両方の節)
+ *   node tools/verify_silent_tomb.js --part index             # ★[項目3] index 幾何・戦闘の節だけ (0a-0c・2・3・4a・6a。マミーの戦闘駆動を前景で速く)
+ *   node tools/verify_silent_tomb.js --part world             # ★[項目3] 世界地図/酒場の節だけ (1a-1g・4b・4c)
  *   node tools/verify_silent_tomb.js --negative               # 先に素の基準 → 変異 12 本 (port 10665〜10676)
  *   node tools/verify_silent_tomb.js --negative --only usefeardc,typerng
  *   node tools/verify_silent_tomb.js --mutate nosite          # 変異 1 本を載せて手回し (担当表を実走で決める用)
@@ -118,6 +120,10 @@ const NEGATIVE = flag('negative');
 const PORT = parseInt(arg('port', '10664'), 10);
 const MUTATE = arg('mutate', null);
 const ONLY = (arg('only', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+/* ★[2026-12-15 項目3] --part world|index で節を分けて前景で流せる (小屋 verify_witch_hut の --part と同型。既定 = 両方)。
+ *   world = 世界地図/酒場の節 (1a〜1g・4b・4c) / index = index 幾何・戦闘の節 (0a-0c・2・3・4a・6a)。(0d) pageerror は常に測る。 */
+const PART = arg('part', null);
+if (PART !== null && PART !== 'world' && PART !== 'index') { console.error('[vet] --part は world / index のみ: ' + PART); process.exit(2); }
 const T_START = Date.now();
 const J = (x) => JSON.stringify(x);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -423,6 +429,15 @@ function stopServer(srv) {
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(0d)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(2a)', '(2b)', '(2c)', '(2d)',
   '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(4b)', '(4c)', '(6a)'];
+/* ★[2026-12-15 項目3] --part の節分け (小屋と同型)。(0d) pageerror はどちらの節でも測る (常に active = 両リストに入れる)。 */
+const WORLD_IDS = ['(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(1g)', '(4b)', '(4c)', '(0d)'];
+const INDEX_IDS = ['(0a)', '(0b)', '(0c)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(6a)', '(0d)'];
+const ACTIVE_IDS = PART === 'world' ? WORLD_IDS : (PART === 'index' ? INDEX_IDS : ALL_IDS);
+{
+  const u = new Set(WORLD_IDS.concat(INDEX_IDS));
+  if (u.size !== ALL_IDS.length || !ALL_IDS.every((id) => u.has(id))) { console.error('[vet] ⛔ WORLD_IDS ∪ INDEX_IDS が ALL_IDS と一致しない'); process.exit(3); }
+  if (WORLD_IDS.length + INDEX_IDS.length !== ALL_IDS.length + 1) { console.error('[vet] ⛔ 節分けの重なりは (0d) の 1 個だけのはず'); process.exit(3); }
+}
 function mkResults() {
   const R = [];
   R.check = (id, name, ok, detail) => {
@@ -769,6 +784,11 @@ async function runSuite(browser, port, mutKey, label) {
     return o;
   }
   try {
+    /* ★[2026-12-15 項目3] --part の節分け (既定 = 両方)。index 区 (6a) の runSpawn が MINE を使うので hoist (未実行時は 'goblin-mine' へ退避)。 */
+    const DO_WORLD = PART !== 'index';
+    const DO_INDEX = PART !== 'world';
+    let MINE = null;
+    if (DO_WORLD) {
     const PLACE = PLACE_OF(servedFile(F_TAVERN, mutKey));
     /* ══════════ tavern ══════════ */
     const tp = await newPage();
@@ -788,7 +808,7 @@ async function runSuite(browser, port, mutKey, label) {
     for (let i = 1; i < N_1C; i++) onDraws.push((await redraw('')).seats);
     const mainIds = (on0.scen || []).filter((s) => !s.side).map((s) => s.id);
     const sideIds = (on0.scen || []).filter((s) => s.side).map((s) => s.id);
-    const MINE = mainIds[0], FOREST = mainIds[1], SWAMP = mainIds[2];
+    MINE = mainIds[0]; const FOREST = mainIds[1], SWAMP = mainIds[2];
     const MF = [MINE, FOREST];
     await prep(tp, [MINE]);
     const on1 = await openTav('');
@@ -943,7 +963,9 @@ async function runSuite(browser, port, mutKey, label) {
     R.check('(4c)', 'retireGiant() → retireHag() → retireTomb() → retireCargo() → retireWarren() → retireTower() の各段の地図の sha1 = ' + shaWant.join(' / ') + ' (★[#107] 1 段目 = 241c718 の既定・★[#106] 2 段目 = 6213fcb の既定・3 段目 = 2e2e291 の既定)・既定の地図はそのどれとも違う',
       !!rs && rs.giant === SHA_AFTER_GIANT && rs.hag === SHA_AFTER_HAG && rs.tomb === SHA_AFTER_TOMB && rs.cargo === SHA_AFTER_CARGO && rs.warren === SHA_AFTER_WARREN && rs.tower === SHA_AFTER_TOWER && shaWant.indexOf(rs.on) < 0,
       { sha: rs, sitesOn: retired && Object.keys(retired.on.sites).length, sitesTower: retired && Object.keys(retired.tower.sites).length });
+    }   /* ★[2026-12-15 項目3] end DO_WORLD */
 
+    if (DO_INDEX) {
     /* ══════════ index: 開幕の語り (?autoplay=1 のページで #dmBody に実際に出た文) ══════════ */
     const np = await newPage();
     await prep(np, null, idxSeed(ST));
@@ -1292,11 +1314,12 @@ async function runSuite(browser, port, mutKey, label) {
       nine.length === 9 && EXIST.indexOf(ST) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(CARGO) >= 0 && nine.some((x) => x.cur.traps.length > 0)
         && nine.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: nineRows });
-    /* ══════════ (0d) ══════════ */
+    }   /* ★[2026-12-15 項目3] end DO_INDEX */
+    /* ══════════ (0d) ══════════ (どちらの節でも測る) */
     R.check('(0d)', '[装置] 全ページで pageerror 0 件', ctx.booted > 0 && ctx.errs.length === 0, '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)));
   } catch (e) {
     console.log('  ⛔ ' + label + ' 例外: ' + String((e && e.stack) || e).slice(0, 600));
-    for (const id of ALL_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
+    for (const id of ACTIVE_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
   } finally {
     await sleep(200);   // console イベントの取りこぼしを避ける
     for (const p of pages) await p.close().catch(() => {});
@@ -1331,7 +1354,7 @@ async function runSuite(browser, port, mutKey, label) {
       const R0 = await run(PORT, null, '(素・基準)');
       const s0 = summarize(R0, '[素・基準]');
       const hits0 = Object.keys(R0.hits);
-      if (s0.failed || R0.length !== ALL_IDS.length || hits0.length) {
+      if (s0.failed || R0.length !== ACTIVE_IDS.length || hits0.length) {
         console.error('[vet] ⛔ 素の基準で FAIL がある / 判定数が合わない / 変異の印が出た (' + J(R0.hits) + ') — 先にそれを直すこと (変異は走らせない)');
         exitCode = 1;
       } else {
@@ -1345,7 +1368,7 @@ async function runSuite(browser, port, mutKey, label) {
           const want = NEG_EXPECT[key], maybe = NEG_MAYBE[key];
           const miss = want.filter((w) => red.indexOf(w) < 0);
           const leak = red.filter((x) => want.indexOf(x) < 0 && maybe.indexOf(x) < 0);
-          const absent = ALL_IDS.filter((id) => !R.some((r) => r.id === id));
+          const absent = ACTIVE_IDS.filter((id) => !R.some((r) => r.id === id));
           const ok = hit > 0 && miss.length === 0 && leak.length === 0 && absent.length === 0;
           console.log('[vet] --negative ' + key + ': 担当=' + want.join(',') + (maybe.length ? ' (確率で赤 ' + maybe.join(',') + ')' : '')
             + ' / 実際に赤くなった=' + (red.join(',') || '(なし)') + ' / 注入行の実行 ' + hit + ' 回 / 依頼書の予想=' + NEG_PREDICTED[key].join(',') + ' → ' + (ok ? '✓ OK' : '✗ ' + (hit ? '' : '注入行が実行されていない ')
@@ -1372,7 +1395,7 @@ async function runSuite(browser, port, mutKey, label) {
       const s = summarize(R, '');
       const hits = Object.keys(R.hits);
       if (hits.length) console.error('[vet] ⛔ 素で変異の印が出た: ' + J(R.hits));
-      exitCode = (s.failed || R.length !== ALL_IDS.length || hits.length) ? 1 : 0;
+      exitCode = (s.failed || R.length !== ACTIVE_IDS.length || hits.length) ? 1 : 0;
     }
   } catch (e) {
     console.error('[vet] 例外: ' + ((e && e.stack) || e));
