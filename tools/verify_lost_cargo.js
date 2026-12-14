@@ -55,7 +55,8 @@
  *     ★[項目2・2a] --part world|index で節を分けて前景で流せる (墓所 verify_silent_tomb と同型・既定 = 両方)。
  *
  * ■ 測っているもの (依頼書 §8 の番号)
- *   §0 (0a) [装置] __lostCargoTV (司祭の型) / buildLostCargoRun / inflictWoundsTouch が見え、2 ノード (n0 start / n1 boss) の台帳と実体の敵が 0 体でない・n1 のボスは司祭 1
+ *   §0 (0a) [装置] __lostCargoTV (司祭の型) / buildLostCargoRun / inflictWoundsTouch が見え、2 ノード (n0 start / n1 boss) の台帳と実体の敵が 0 体でない・n1 のボスは司祭 1・
+ *           ★[項目2・2b] 入場直後 (英雄 AI が動く前) は交戦の外 = 宣言起点 (MAPDEF.start) → 最寄りの n0 敵スロット > ENGAGE_TILES (4.17) を台帳で縛る (旧 encActive の撤回の言い直し)
  *      (0b) [装置] __inflictProbe が配列で在り、発動前 (n0・n1 の入場直後) は 0 件
  *      (0c) [装置] 全ページで pageerror 0 件
  *   §1 (1a) tavern の lost-cargo (配信バイトの id → place・side・locked・unlockAfter) と、同じページの SITES / UNLOCK / NODES.pier、
@@ -128,7 +129,13 @@ const LC_SITE = 'pier';
 const PORT_TOWN = 'phlan';           // 港町フラン (js/world-map.js の NODES.phlan)
 const WARREN = 'kobold-warren';      // (3c) の「他のボス」= 巣穴の族長 (#103)
 const PRIEST = 'plaguePriest', CHIEF = 'koboldChief';
+const SEA = 'sea-wreck', SEA_BOSS = 'sahuaginChieftain';   // ★[2026-12-15 項目2・2b] (8d) 難破船が lost-cargo を借りず不変であること
 const N0_TRAP = 'pit', N1_TRAP = 'miasma';
+/* ★[2026-12-15 項目2・2b] 近接の交戦開始距離 (タイル)。index.html の RANGE.melee.engagePx = 400 / TILE_SIZE = 96 = 4.1667。
+ *   (0a) は「入場の直後 = 英雄 AI が動く前」に戦闘が始まっていないことを、宣言された起点 (MAPDEF.start) から最寄りの
+ *   敵スロット (buildLostCargoRun の slots・global タイル) までの距離 > この値、で台帳から縛る (live の encActive は
+ *   startGame 直後に英雄 AI が 5.1 タイルのネズミへ歩いて交戦し得て不定なので使わない・§14-0 の撤回の言い直し)。 */
+const ENGAGE_TILES = 400 / 96;
 /* ★[2026-12-15 項目2・6a] (6a) の基準を本体コミット 606abde (廃坑縮尺 2 大部屋化・CARGO_MAP_OFF を入れた項目1 本体) へ前倒し
  *   (墓所 verify_silent_tomb の ?__base と同型)。旧 f80543c は廃坑縮尺化より遥か前で index.html が 6828 行 drift していた
  *   = 既存シナリオの spawnTraps RNG が総崩れ (地図の欠陥でなく基準の腐敗)。606abde..HEAD の index.html は byte 不変
@@ -934,7 +941,12 @@ async function runSuite(browser, port, mutKey, label) {
       try {
         const run = window.buildLostCargoRun();
         o.ledger = run.nodes.map((n) => ({ id: n.id, kind: n.kind,
+          /* ★[2026-12-15 項目2・2b] (0a)/(8c) の距離は宣言された起点 (MAPDEF.start) と宣言された敵スロット (global タイル) で測る
+           *   = 英雄 AI が動く前の初期配置 (live playerX / 敵の実座標は startGame 後に漂うので使わない)。 */
+          start: (n.mapDef && n.mapDef.start && typeof n.mapDef.start.tx === 'number') ? { tx: n.mapDef.start.tx, ty: n.mapDef.start.ty } : null,
+          slotPos: [].concat(...n.mapDef.rooms.map((r) => (r.enemySlots || []).map((s) => ({ tx: s[0], ty: s[1], type: s[2] })))),
           slots: [].concat(...n.mapDef.rooms.map((r) => (r.enemySlots || []).map((s) => s[2]))),
+          bossPos: [].concat(...n.mapDef.rooms.map((r) => r.bossSlot ? [{ tx: r.bossSlot[0], ty: r.bossSlot[1], type: r.bossSlot[2] }] : [])),
           boss: [].concat(...n.mapDef.rooms.map((r) => r.bossSlot ? [r.bossSlot[2]] : [])) }));
       } catch (e) { o.ledger = 'ERR ' + e.message; }
       o.inflictTypes = Object.keys(ENEMY_TYPES).filter((k) => ENEMY_TYPES[k] && ENEMY_TYPES[k].inflictDice);
@@ -1068,15 +1080,24 @@ async function runSuite(browser, port, mutKey, label) {
     const led = Array.isArray(N0.ledger) ? N0.ledger : [];
     const l0 = led.find((n) => n.id === 'n0') || {}, l1 = led.find((n) => n.id === 'n1') || {};
     const n1p = (N1.enemies || []).filter((e) => e.type === PRIEST).length;
-    R.check('(0a)', '[装置] __lostCargoTV (司祭の型) / buildLostCargoRun / inflictWoundsTouch が見え、2 ノード (n0 start / n1 boss) の台帳と実体の敵が 0 体でない・n1 のボスは司祭 1',
+    /* ★[2026-12-15 項目2・2b] 入場直後 (英雄 AI が動く前) に戦闘が始まっていないことを台帳で縛り直す (旧 encActive の撤回の言い直し)。
+     *   宣言された起点 (l0.start = MAPDEF.start) から最寄りの n0 敵スロット (l0.slotPos・global タイル) までの距離 > 交戦開始距離 (ENGAGE_TILES)。
+     *   = 入場の瞬間はどの敵も交戦半径の外 (設計: 起点 (22,13) → ネズミ 5.10 タイル > 4.17)。⛔ live encActive は startGame 後に英雄 AI が
+     *     歩いて交戦し得て不定なので使わない (§14-0 で撤回した理由)。宣言配置は変異で動かない固定データなので決定的。 */
+    const n0Start = l0.start || null;
+    const n0SlotD = (n0Start && Array.isArray(l0.slotPos)) ? l0.slotPos.map((s) => Math.hypot(s.tx - n0Start.tx, s.ty - n0Start.ty)) : [];
+    const n0NearSlot = n0SlotD.length ? Math.min.apply(null, n0SlotD) : null;
+    const entrySafe = n0Start !== null && n0NearSlot !== null && n0NearSlot > ENGAGE_TILES;
+    R.check('(0a)', '[装置] __lostCargoTV (司祭の型) / buildLostCargoRun / inflictWoundsTouch が見え、2 ノード (n0 start / n1 boss) の台帳と実体の敵が 0 体でない・n1 のボスは司祭 1・' +
+      '入場直後 (英雄 AI が動く前 = 宣言起点 → 最寄りの n0 敵スロット ' + (n0NearSlot === null ? '?' : n0NearSlot.toFixed(2)) + ' タイル > 交戦 ' + ENGAGE_TILES.toFixed(2) + ') は交戦半径の外',
       N0.seams.tvPriest && N0.seams.build === 'function' && N0.seams.inflict === 'function'
         && N0.scen === LC && J(N0.nodes) === J(['n0:start', 'n1:boss']) && N0.cur === 'n0' && N1.cur === 'n1'
         && led.length === 2 && (l0.slots || []).length >= 1 && (l1.slots || []).length >= 1 && J(l1.boss) === J([PRIEST]) && J(l0.boss) === J([])
-        && (N0.enemies || []).length >= 1 && (N1.enemies || []).length >= 2 && n1p === 1 && (N0.enemies || []).every((e) => e.type !== PRIEST),
-      /* ★[2026-12-15 項目2・0a] 旧 N0.encActive === false は撤回。廃坑縮尺の新 a0big は大部屋で、起点 (22,13) から
-       *   5.1 タイルの桟橋のネズミを英雄AIが startGame 直後に自動交戦するため、スナップ時点で encActive=true になり得る
-       *   (= 墓所 verify_silent_tomb の (0a) も encActive を縛っていない。台帳/実体の敵の照合は新 rect/座標の build で成立)。 */
-      { seams: N0.seams, scen: N0.scen, nodes: N0.nodes, cur: [N0.cur, N1.cur], ledger: N0.ledger, encActive: N0.encActive, n0: (N0.enemies || []).map((e) => e.type), n1: (N1.enemies || []).map((e) => e.type) });
+        && (N0.enemies || []).length >= 1 && (N1.enemies || []).length >= 2 && n1p === 1 && (N0.enemies || []).every((e) => e.type !== PRIEST)
+        && entrySafe,
+      { seams: N0.seams, scen: N0.scen, nodes: N0.nodes, cur: [N0.cur, N1.cur], ledger: N0.ledger,
+        entry: { start: n0Start, nearestSlot: n0NearSlot === null ? null : +n0NearSlot.toFixed(2), engageTiles: +ENGAGE_TILES.toFixed(2), safe: entrySafe },
+        liveEncActive: N0.encActive, n0: (N0.enemies || []).map((e) => e.type), n1: (N1.enemies || []).map((e) => e.type) });
     R.check('(0b)', '[装置] __inflictProbe が配列で在り、発動前 (n0・n1 の入場直後) は 0 件',
       N0.seams.probe === true && N0.probeLen === 0 && N1.probeLen === 0, { n0: N0.probeLen, n1: N1.probeLen });
     /* ── §2 ── */
