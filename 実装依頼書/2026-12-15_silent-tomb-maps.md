@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `5599df0`(依頼書)/`9103965`(焼き)/`4574425`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `TOMB_MAP_OFF`(`?tombmap=0`)+ `buildSilentTombRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?tombmap=0` で今の 2 ノード・塔が今のまま |
-| 2 受入 **🟡 一部完了 `6f6ba7c`(witch-hut アンカー)/`6d6dfb9`(silent-tomb (2b)(6a))**(実測は §14) | `verify_silent_tomb.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `6f6ba7c`→`6d6dfb9`→`8842a2d`→`27c8376`→`547f63f`→`5de1769`→`3b19577`→`5066f64`→`dcaa625`(2d 仕上げ)**(実測は §14〜§16) | `verify_silent_tomb.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS(index 21/21・world 10/10)・`--negative` 3/3 予告どおり赤・非退行緑 |
 
 ---
 
@@ -332,3 +332,58 @@ rect は廃坑・灰鐘・巣穴・小屋と同じ: **n0 道中 = `[3,20,24,52]`
 - `_tomb_combat_probe.js`(非コミット)で「ドライバの駆動の問題」であることを read-only で特定してから直した(ゲーム側は触らない)。
 - 共有ページの真因②は warp だけでは閉じず、**間違った戦闘を畳む**手当てが要った(`5de1769`)= silent_tomb は 15/15 に到達。
 - 小屋 (3f) のマミーは silent_tomb と**文脈(前処理の長さ)が違う**ため 1 本だけ残した。退行はしていない(小屋は 24→25・(6a) は新たに緑)。
+
+---
+
+## 16. 項目2 の仕上げ(2c の記録 + 2d の実測)
+
+### 16-1. 2c の実測(計画窓が前景で流した結果・ログ = `logs/20261215-013902/tests/`)
+
+2c で §8 の追加 check(8a)〜(8f)と負のコントロール 3 本の骨格を入れ(`3b19577`)、(8c) の距離を宣言起点
+(MAPDEF.start)で測るよう直した(`5066f64`)。計画窓の前景実行:
+
+- **`verify_silent_tomb --part index` 21/21**(2c の中で)・**`--part world` 10/10**・**`verify_witch_hut --part index` 26/26**(2c の中で)。
+- **非退行**: `verify_arcane_tower` 23/23・`driver_graph_p6` 250/250・`driver_mapeditor_painting` 106/106・
+  `verify_swamp_novice` 34/34・`verify_clear_narration` 30/30・`verify_quest_walk` 25/25・
+  `verify_kobold_warren` 27/27・`verify_haigane_ch1` 61/61。
+- ⛔ **負のコントロール = `--negative --part index --only maskblock,tombmapoff,mummywall` = 1/3**(ログ `neg_tomb.log`)。
+  `tombmapoff` は (8a)(8e) が赤で**成功**。だが **maskblock は (8b) が赤にならない**(赤なし・注入行 16 回)・
+  **mummywall は (2b) は赤だが (8b) が赤にならない**。= (8b) の空振り。これが 2d の宿題。
+
+### 16-2. 2d の実測(✅ `dcaa625`・2026-12-15・この実行)
+
+**真因**: (8b) は「MASK を 4 近傍 BFS」と謳いながら、実際には**本番の carved `mapData` / `isTileWall`** を舐めていた。
+本番の壁貼りは門番(`startKey` / `doorKeys` / `spawnKeys` / `corridorKeys` / `gateKeys`・`index.html:8712-8716`)が
+マスクの壁を**上書きして開ける**ため、maskblock(a1big の入場の行を壁に)も mummywall(マミーを石棺の壁マスへ)も、
+その穴を門番が埋めてしまい carved mapData の BFS は孤立 0 のまま緑だった。さらに起点が **live の playerX/Y** で、
+入場タイルが MASK で壁だと本番が隣の床へ**退避させる**ので、起点自体が変異を避けていた(= 依頼の「起点の決め方が変異を避けている」)。
+
+**直し(check の意味を強める方向だけ・閾値/担当表は不変)**:
+1. (8b) の BFS を**本番の MASK そのもの**(`ROOM_PAINTINGS_DEF` の `blocked`)で張り直す。本番と同じ 1 本
+   `DFMapDef.paintingBlockedTilesFor(blocked, rect, W, H)` で貼り先 rect へ解いて壁集合を作り、`sealRing` の外周と
+   「絵の外」も壁にして**絵の中だけ**を舐める(dev の `_tomb_mask_check.py` の 322/322・420/420 と同型)。
+2. 起点を live の playerX/Y から、**宣言された入場タイル `MAPDEF.start`**(門 + `NODE_ENTRY_INSET`・(8c) が距離に使うのと同じ・
+   変異で動かない固定データ)へ。これで「MASK の入場タイルそのものが床で、そこから全敵/出口へ届く」ことを縛れる。
+   敵・出口は従来どおり**本番の実座標**を読む。
+
+**検証(前景・1 本ずつ・ログ = `logs/20261215-013902/tests/`)**:
+
+- **`verify_silent_tomb --part index`(素)= 21/21 PASSED**(exit 0・約 200 秒・`tomb_index_2d.log`)。
+  新しい MASK + 宣言起点の BFS でも (8b) は緑(n0 reached 216 / 全敵・出口 ok、n1 も孤立 0)。
+- **`--negative --part index --only maskblock` = 1/1 検出成功**(`neg_maskblock_2d_b.log`)。素 21/21 → 変異 maskblock で
+  **(8b) が赤**(20/21・担当どおり・担当外の赤 0・注入行 16 回)。
+- **`--negative --part index --only mummywall` = 1/1 検出成功**(`neg_mummywall_2d.log`)。素 21/21 → 変異 mummywall で
+  **(2b)(8b) が赤**(19/21・担当どおり・担当外の赤 0・注入行 7 回)。
+- `tombmapoff` は 2c で既に **(8a)(8e) 赤で成功**。(8b) 変更は tombmapoff の担当((8a)(8e))に無関係なので再走不要
+  = **負のコントロールは 3/3** が予告どおり赤になる。
+- ⚠ `--only maskblock,mummywall` を 1 発で流す代わりに**2 回に分けて**流した(各 = 素 + 変異 1 本 ≈ 400 秒で
+  10 分枠に収める判断)。素の腕が両方で 21/21 = clean 再確認も二重に取れている。
+
+**非退行**: (8b) の変更は `verify_silent_tomb.js` の index 区の bfs4 **だけ**に閉じる(world 区・他ドライバは別ファイル/別 check)。
+16-1 の非退行 8 本と `--part world` 10/10・`verify_witch_hut --part index` は 2c(`5066f64`)時点で緑、本変更の影響外。
+
+### 16-3. 残り(§8 の本線は満たした・この後の課題)
+
+- 小屋 `verify_witch_hut` (3f) のマミー sub-case は §15-2 のとおり 1 本だけ赤のまま(silent_tomb の (3a) は緑)。
+  本件(2d = (8b) の空振り)とは別系統(小屋の `otherBoss(TOMB)` の warp 経路でのマミー 0 手番)。
+- 実機/実感の確認(§10)= 依頼者。
