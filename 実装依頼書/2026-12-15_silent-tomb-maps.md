@@ -12,7 +12,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `TOMB_MAP_OFF`(`?tombmap=0`)+ `buildSilentTombRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?tombmap=0` で今の 2 ノード・塔が今のまま |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `5599df0`(依頼書)/`9103965`(焼き)/`4574425`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `TOMB_MAP_OFF`(`?tombmap=0`)+ `buildSilentTombRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?tombmap=0` で今の 2 ノード・塔が今のまま |
 | 2 受入 | `verify_silent_tomb.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
@@ -133,3 +133,95 @@ rect は廃坑・灰鐘・巣穴・小屋と同じ: **n0 道中 = `[3,20,24,52]`
 - 崩れた魔術師の塔の変更(旧の絵を借りたまま)。
 - ほかの行き先(消えた積み荷は祠の直しを待って別の依頼書)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `5599df0`(依頼書)/`9103965`(焼き)/`4574425`(本体 + changelog)/ 2026-12-15・この実行)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`tomb-approach` → `room_silent-tomb_a0_map` / `tomb-crypt-big` → `room_silent-tomb_a1_map`)を追加し焼いた。旧 2 枚(`room_silent-tomb_n0/n1_map.jpg`)は残した(⚠⚠⚠ 旧 jpg は崩れた魔術師の塔が借りるので**絶対に消さない**)。元 PNG(`codex1/assets/maps/tomb-*-v3.png`)は焼き用の下敷きでコミットしない。既存の `tomb-hall` / `tomb-crypt` の行は変えていない。
+- `LINT_PAINTING_ASPECTS` は **足していない**。33×22 = 3:2 は既存「ノードボス 9×6」と同比(`33*6=198=22*9`)、39×23 は既に 1 行(「ノード大部屋 39×23」`js/df-mapdef.js:2297`)が在る。実測で確認(§13-2)。
+- `index.html` に 3 か所: ① `TOMB_MAP_OFF`(`?tombmap=0`)を `HAG_MAP_OFF` の隣に宣言(⚠⚠⚠ **塔には効かせない** = `buildArcaneTowerRun` は読まない)/ ② `ROOM_PAINTINGS_DEF["silent-tomb"]` に `a0big`(道中 33×22・gates right)/ `a1big`(玄室 39×23・gates left)を追加(旧 n0big/n1big 据置・**2 枚とも outdoor を付けない** = 霧) / ③ `buildSilentTombRun` の頭で `if (!TOMB_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)+ changelog 1 行。
+- 既定 = 新 2 ノード(**墓所の前室** start → **魔法使いの玄室** boss)。⭐ **ノード名は旧名のまま**(n0「墓所の前室」/ n1「魔法使いの玄室」)= §5 が許した「検証の言い直しが少ない方」を採用(巣穴・小屋も旧名を据置)。敵の顔ぶれ据置(n0 = skeleton 3 + tombArmor 2 / n1 = tombArmor 1 + tombGargoyle 2 + mummy 1・墓所専用の鍵のまま)。
+- 塔は `buildArcaneTowerRun` が旧 n0big/n1big を themeId silent-tomb で借りたまま(1 バイトも触らない)。`TOMB_MAP_OFF` は塔に無関係(スモークで両腕とも n0big/n1big を実測)。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+元画像はどちらも codex がコードで重ねた原点 0・64px 丁度の格子。等倍の恒等焼き。`make_grid_map.py --name` が焼き後に自動で測った値:
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_silent-tomb_a0_map.jpg`(道中・小島の墓地) | 2112×1408 | 33×22 | 1.53 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | OK |
+| `room_silent-tomb_a1_map.jpg`(玄室) | 2496×1472 | 39×23 | 0.00 / 0.75 / 100.0% | 2.10 / 0.75 / 97.1% | OK |
+
+両軸・両枚とも許容内(verify_silent_tomb (2a) も焼き直さず本番の `make_grid_map.py --check` で縦横とも OK を再確認)。
+
+### 13-2. `LINT_PAINTING_ASPECTS`(足していない。実測で確かめた)
+
+- **33×22(a0big)= 3:2** は既存「ノードボス 9×6 (3:2)」と同比(`33*6 = 198 = 22*9`)→ 足さない。
+- **39×23(a1big)= 1.6957** は既に `{ w: 39, h: 23, label: "ノード大部屋 39×23 (39:23)" }`(`js/df-mapdef.js:2297`)が在る → 足さない。
+- 起動時 lint error 0:`driver_graph_p6` **250/250 PASS**(E1 ページ例外 / console.error 0)・スモークで silent-tomb の RUN に `DFMapDef.lintRun` を掛け error 0 / `[graph]` 警告 0。
+
+### 13-3. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[30,10,"up"] }`:東の下り階段(絵ローカル (30,10) = 行 10 の床)。中心 (36,13) から |dx|=14 > |dy|=0 で right = `graph-dir-mismatch` 鳴らず。global = (20+30,3+10) = **(50,13)** を出口 `at` に合わせた。MASK で (30,10) は '.'(`graph-gate-not-floor` 通過)。小屋 a0big と同位置。
+- **a1big** `gates:{ left:[0,11] }`:西の入口の階段(絵ローカル (0,11) = 外周に口・bandits n7big の left:[0,14] と同型)。sealRing は gates を門番で素通し。global = (17,13)、入場は `NODE_ENTRY_INSET=2` で **(19,13)**。⚠ outdoor は付けない(地の底)。
+
+### 13-4. 最終 MASK(walk.txt を 5 規則でゆるめ・`tools/_tomb_mask_check.py`(非コミット)で 4 近傍 BFS 実測)
+
+- walk.txt(`approach-v3.walk.txt` / `crypt-v3.walk.txt`・厳しめ)を土台に、5 規則(① 外周 → '.'(sealRing が別に塞ぐ)/ ② E/X/O → '.' / ③ 水 `~` → '#' / ④ 内側は walk.txt のまま / ⑤ 到達不能な '.' → '#')を機械で適用。walk.txt は 2 枚とも全行が規定長(a0big = 33 列 × 22 行 / a1big = 39 列 × 23 行)だった。
+- **a0big(22 行 × 33 列)**:孤立 **0**(床 '.' = 322 / 到達 322)。規則⑤ で塞いだマス 0。
+- **a1big(23 行 × 39 列)**:孤立 **0**(床 '.' = 420 / 到達 420)。規則⑤ で塞いだマス 0。
+- 両 MASK は `index.html` の `ROOM_PAINTINGS_DEF["silent-tomb"]` の a0big/a1big に貼った(コメント付き)。内容は `_tomb_mask_check.py` の dump と同一。
+- 焼き後の本番 aStar(verify_silent_tomb (2b))でも、n0 入口 → 出口・各敵・n1 入口 → マミー・各敵が全部通り、敵のタイルは壁に乗っていない(`wall:[]`)ことを再確認。
+
+### 13-5. 敵の最終座標・起点からの距離(実測。melee 交戦距離 ≈ 4.17 タイル / DETECTION_RANGE 12.5 タイル)
+
+写像: a0big = 絵ローカル + (20,3) / a1big = 絵ローカル + (17,2)。
+
+| ノード | 起点(global) | 敵・ボス(global) | 起点/入場からの距離 |
+|---|---|---|---|
+| n0 墓所の前室 | (23,13) = 絵ローカル (3,10)(舟着き場・`start` 明示) | 控えの間の骸骨 skeleton ×3 = (28,12)(28,14)(29,13) = 絵ローカル (8,9)(8,11)(9,10) | 5.10 / 5.10 / 6.00 タイル(全部 > 4.17 = 入場即交戦しない) |
+| | | 石段の前の動く鎧 tombArmor ×2 = (46,12)(46,14) = 絵ローカル (26,9)(26,11) | 23.02 / 23.09 タイル |
+| | | 出口 = right ゲート (50,13) = 絵ローカル (30,10)(下り階段) | 27.0 タイル |
+| | | **n0 2 群の最短距離 = 17.03 タイル** > DETECTION_RANGE 12.5(目安 12.5 超)= 別々の戦闘 | — |
+| n1 魔法使いの玄室 | 入場 (19,13) = 絵ローカル (2,11)(左ゲート + INSET) | **boss mummy** = (46,14) = 絵ローカル (29,12)(大きな石棺の前) | 27.02 タイル |
+| | | 手下 = 動く鎧 tombArmor ×1 (45,12) / 石像 tombGargoyle ×2 (44,14)(45,16) = 絵ローカル (28,10)(27,12)(28,14) | 26.02 / 25.02 / 26.17 タイル |
+
+- 全敵・ボスのタイルが MASK の '.'・4 近傍 BFS で到達(n0 = 322/322・n1 = 420/420・孤立 0)。本番 aStar でも壁に乗らず(`wall:[]`)。
+- n1 は入場から全員 25 タイル以上 ≥ 13 = 入場の語りの最中に戦闘が始まらない。4 体(マミー + 手下 3)はマミーから 2.0〜2.24 タイル(< 12.5)= 1 つの戦闘に入る。ガーゴイルは休眠させない(今のまま・verify_silent_tomb (0c) で dormant/faction 0 を再確認)。
+- 大部屋ズーム = `window.__largeRoomSize()` が実プレイ中に n0 で **33x22** / n1 で **39x23** を返した(非 null・スモーク Arm Clear)。
+
+### 13-6. スモーク・1 周クリア・検証の本数(すべて前景・1 本 10 分以内)
+
+- **`tools/_tomb_smoke.js`(非コミット・port 8993)= 29/29 PASS**:
+  - **Arm A(既定)**: 2 ノード / a0big(33×22 rect [3,20,24,52])→ a1big(39×23 rect [2,17,24,55])/ boss mummy (46,14) / 出口 right@50,13 / n0 slots = skeleton×3+tombArmor×2・n1 slots = tombArmor+tombGargoyle×2(墓所専用のみ)/ lint error 0・`[graph]` 0・pageerror 0。
+  - **Arm B(`?tombmap=0`)**: 2 ノード / 旧 n0big・n1big(rect [6,16,21,39])/ boss mummy (31,13) へ**反転**。
+  - **Arm Tower(`buildArcaneTowerRun`)**: 既定でも `?tombmap=0` でも n0big/n1big・boss arcaneGuardian (31,13)(塔は不変)。
+  - **Arm Clear(Lv3・4 人・autoplay x20)**: 起点 → n0 → n1 を巡り、両部屋とも大部屋(33x22 / 39x23)、**VICTORY**(pageerror 0)。= 地図の配線が端から端まで通り、Lv3 でも 1 周が完走した(小屋 Lv3 は敗北だったので墓所はやや楽)。
+- **検証(前景・1 本ずつ)**:
+  - `driver_graph_p6` **250/250 PASS**(起動時 lint error 0・E1 console.error 0)。
+  - `verify_arcane_tower` **23/23 PASS**(塔を壊していない = entry n0 / boss arcaneGuardian / 1 周クリア可・旧 n0big/n1big のまま)。
+  - `verify_silent_tomb`(素) **18/24 PASS**(333.8 秒)。赤 6 は全部**旧幾何を握る既存 check**(§13-7)で、新幾何の地図は (2a) 焼き 3 指標・(2b) aStar 全経路・(2c) 罠と語り・(2d) 霧・(4a) 語り・(4c) retire sha1・世界地図 (1a〜1g) は**全部 ✓**。
+  - `verify_witch_hut`:**走れず**(下記 §13-7 の装置衝突で vet exit 3)。小屋の**振る舞いは無傷**(本コミットの index.html 差分は silent-tomb / TOMB_MAP_OFF 領域だけ = `buildWitchHutRun` と小屋の ROOM_PAINTINGS はバイト不変・`driver_graph_p6` とスモークで頁は正常)。
+
+### 13-7. 項目2 への申し送り(⛔ 今回は直さない。言い直しが要る check の一覧)
+
+**(A) `verify_silent_tomb.js`(自前ドライバ)の素で赤い 6 本 — 全部「旧 2 ノード幾何を握る」ための言い直し(地図の欠陥ではない):**
+1. **(0c)** 守護者不在 — 実アサート(`awakenGuardians` 0 回・「古代王国の守護者」バナー 0・dormant/faction beast 0)は**満たした**が、n0 の番人との 2 手番戦闘を回す駆動(`approach:"tombArmor"`)が旧敵タイル前提で `ended:false`(120 秒で未決着)。言い直し = 新 tombArmor タイル (46,12)/(46,14) へ寄せて 2 手番を完走させる。
+2. **(2b)** aStar — 実経路は**全部通る**(n0 各敵・出口、n1 各敵・マミーに到達・`wall:[]`)が、`from`(旧 (24,13))・石棺台座の矩形(旧 col16-20/row5-9 = 25 マス)が**旧 n1big 前提**で、新 a1big に当てると 22 壁 + 3 床。言い直し = `from`=(23,13)・新敵タイル・石棺台座を新 a1big の実際の '#' 矩形(絵ローカル col31-35/row10-14)へ。
+3. **(3a)(3b)(3e)** 恐怖のまなざし — まなざしの**仕組みは不変**(3b の直接呼び 6 ケースは個別に ok:true・3e で `glareDC` を持つ型 = mummy だけを再確認)が、戦闘を駆動してマミー(今は入場から 27 タイル東)の手番に届く前に打ち切る(`first:null` / `glareTurn:null`)。言い直し = 新座標までの駆動の間合い・待ちを合わせる。
+4. **(6a)** spawnTraps 基準 — `kobold-warren` だけ `same:false`(calls 102→190)。これは **本件とは無関係の既存ドリフト**(巣穴の 2 大部屋化 `67cbacf` で RNG が正当に変わった・小屋 §14-4 `c0f2fb6` と同根)。残り 8 シナリオは `same:true`。言い直し = 巣穴だけ基準を `67cbacf` へ前倒し(小屋と同型)。
+
+**(B) `verify_witch_hut.js` の装置衝突(exit 3・最優先で直す):**
+- 変異 `hagwall` の注入アンカー `          paint: "a1big", density: 0, start: { tx: 19, ty: 13 },` が、**新しい silent-tomb の a1 ノード(index.html:47541)と小屋の a1 ノード(:47625)の 2 か所**に一致(同じ rect [2,17,24,55] → 左ゲート INSET (19,13) で行が完全一致)。そのため vet(装置検算)が「注入点が 1 か所でない」で **exit 3**(素でも全 part でも走れない)。言い直し = `hagwall` のアンカーを小屋固有へ(例: 直前の `p6Node("witch-hut"...` を含める / より長い一意の前後文脈にする)。⚠ 衝突するのは `verify_witch_hut` のみ(巣穴 a1 は tx:19 **ty:12** でアンカーが違う)。
+
+**(C) たぶん緑(超集合 / 例外表 / 幾何非依存 = 項目2 で素を一度流して確認):**
+- `driver_mapeditor_painting` … カタログは SIDE_THEMES に **n0big/n1big を含むことだけ**要求(超集合「増えても緑」)で、a0big/a1big が増えても緑の見込み(小屋 §14-1 で a0big/a1big 追加後 106/106 だった)。golden 言い直し不要の見込み。
+- `verify_swamp_novice` … silent-tomb を**例外表 / `node:true` 計数**で持つだけ(幾何非依存・小屋と同型)。
+- `verify_clear_narration` / `verify_clear_voice` / `probe_phase2_live_narration` … silent-tomb は汎用 quest_complete + Phase2 締めナレ = 地図幾何に依らない。
+- `verify_quest_draw` / `verify_quest_visibility` / `verify_quest_walk` … 札・受注導線・歩行 = 地図幾何に依らない(`verify_silent_tomb` の 1a〜1g で緑を確認済み)。
+- ⭐ **ノード数を握る check は赤にならない**(新旧とも 2 ノードで不変・(0a) の `nodes:["n0:start","n1:boss"]` は ✓)。
+
+**項目2 の追加(§8):**新しい check 6 本(n0=a0big 33×22 / n1=a1big 39×23・largeRoom 非 null / 4 近傍 BFS で起点→出口・入場→マミー/敵 到達・孤立 0 / 敵の内訳と §5 距離 / `?tombmap=0` で旧 n0big/n1big へ反転 / 塔が両腕とも n0big/n1big のまま / 起動時 lint 0)+ 負のコントロール 3 本(a1big 入口列を塞ぐ / `TOMB_MAP_OFF` 常真 / マミーのタイルを壁へ)+ 罠E の自己検査。
