@@ -133,8 +133,18 @@ const TOMB_TYPES = ['skeleton', 'tombArmor', 'tombGargoyle', MUMMY];   // 墓所
 const N0_TRAP = 'dart', N1_TRAP = 'glyph';
 const STEP_GUARD = 'farm_n__pass_n@1';   // (1f) 項目2 で墓所の札が覆った刻み点 (母集団ガード)
 const BASE_REV = '0014d8f';          // #105 項目1 (index.html は項目2 の前 = 着手前)
-/* 石棺の台座 (MASK §12-1 (3) の 絵ローカル col 16-20 / row 5-9) を global (+16, +6) へ */
-const SARC = { c1: 32, c2: 36, r1: 11, r2: 15 };
+/* ★[2026-12-15 項目2] 石棺の台座。既定 = 新 a1big (廃坑縮尺・39×23) の大きな石棺の矩形 (絵ローカル col 31-35 / row 10-14)
+ *   を a1big の写像 (+17, +2) で global col 48-52 / row 12-16 へ (5×5 = 25 マス)。⛔ 閾値ではなく実際に塞いだ '#' 矩形。
+ *   旧 n1big (24×16) の台座 = 絵ローカル col 16-20 / row 5-9 → global col 32-36 / row 11-15 は ?tombmap=0 専用 (SARC_OLD)。
+ *   (2b) は既定 = 新版で測り、?tombmap=0 の反転は (8e) で測る。 */
+const SARC = { c1: 48, c2: 52, r1: 12, r2: 16 };
+const SARC_OLD = { c1: 32, c2: 36, r1: 11, r2: 15 };   // ?tombmap=0 の旧 n1big の台座 (両腕反転 (8e) で使う)
+/* ★[2026-12-15 項目2] (6a) の基準をシナリオ別に前倒し (既定 = BASE_REV)。巣穴 (kobold-warren) だけ 67cbacf =
+ *   巣穴の 2 大部屋化 (WARREN_MAP_OFF) の commit へ (小屋 verify_witch_hut c0f2fb6 と同型)。BASE_REV (0014d8f) 以降に
+ *   landed した 67cbacf で kobold-warren の spawnTraps の RNG が正当に drift した (calls 102→190) ための前倒し。
+ *   理由の分かる drift だけ基準を上げる・閾値は緩めない・check も消さない。?__base=2 で WARREN_BASE_REV を配る。 */
+const WARREN_BASE_REV = '67cbacf';
+const SPAWN_BASE = { [WARREN]: WARREN_BASE_REV };
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。
  *   ★[#106 項目4] 魔女の小屋 (lakeside) が足されたので、その前にもう 1 段 retireHag() を挟む
  *     (= 6213fcb (#105 完了) の既定の地図 3dd5550782057025・verify_quest_walk (5a) の WANT_H0)。以後の 4 値は 1 文字も変えない。
@@ -177,6 +187,12 @@ let BASE_INDEX = null;
 try { BASE_INDEX = execFileSync('git', ['-C', ROOT, 'show', BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
 catch (e) { console.error('[vet] git show ' + BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
 if (BASE_INDEX.indexOf('glareDC') >= 0) vetFail('BASE_REV ' + BASE_REV + ' の index.html に glareDC が在る (着手前でない)');
+/* ★[2026-12-15 項目2] (6a) の巣穴用の第 2 基準 (?__base=2 で配る)。WARREN_MAP_OFF が在る版 = 2 大部屋化の後であることを検算
+ *   (⛔ ここは glareDC の有無では縛らない。67cbacf は墓所 #105 より後なので glareDC を既に含む)。 */
+let BASE_INDEX_WARREN = null;
+try { BASE_INDEX_WARREN = execFileSync('git', ['-C', ROOT, 'show', WARREN_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+catch (e) { console.error('[vet] git show ' + WARREN_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
+if (BASE_INDEX_WARREN.indexOf('WARREN_MAP_OFF') < 0) vetFail('WARREN_BASE_REV ' + WARREN_BASE_REV + ' の index.html に WARREN_MAP_OFF が無い (巣穴の 2 大部屋化の後でない)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 11 本 + signclash)。逐語は HEAD f1b0d6b (項目2 の実装後) の行で取った。
@@ -370,6 +386,7 @@ function startServer(port, mutKey) {
       (m, a, v) => a + '((window.__dpW && window.__dpW(' + (i + 1) + ', ' + v + ')), ' + v + ')')).join(NL), 'utf8');
   }
   const baseBuf = Buffer.from(BASE_INDEX, 'utf8');
+  const baseBuf2 = Buffer.from(BASE_INDEX_WARREN, 'utf8');   /* ★[2026-12-15 項目2] (6a) の巣穴用の第 2 基準 (?__base=2) */
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
@@ -380,6 +397,7 @@ function startServer(port, mutKey) {
         res.setHeader('Cache-Control', 'no-store');
         if (rel === 'favicon.ico') { res.statusCode = 204; res.end(); return; }
         if (rel === F_INDEX && /[?&]__base=1(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf); return; }
+        if (rel === F_INDEX && /[?&]__base=2(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf2); return; }
         if (frozen[rel]) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(frozen[rel]); return; }
         if (rel === '__blank.html') { res.setHeader('Content-Type', MIME['.html']); res.end('<!doctype html><title>blank</title>'); return; }
         const fp = path.join(ROOT, rel);
@@ -1113,17 +1131,18 @@ async function runSuite(browser, port, mutKey, label) {
       o.keys = Object.keys(SCENARIOS);
       return o;
     };
-    const runSpawn = async (sid, isBase, seed) => {
-      await gotoIndex(sp, sid, '?diag=1' + (isBase ? '&__base=1' : ''));
+    /* baseN: 0/false = 現在の配信 / 1 = BASE_REV / 2 = WARREN_BASE_REV (★[2026-12-15 項目2] 巣穴だけ基準を前倒し) */
+    const runSpawn = async (sid, baseN, seed) => {
+      await gotoIndex(sp, sid, '?diag=1' + (baseN ? '&__base=' + baseN : ''));
       await sleep(800);
       return sp.evaluate(SPAWN, seed);
     };
-    const probeBase = await runSpawn(MINE || 'goblin-mine', true, 1);
+    const probeBase = await runSpawn(MINE || 'goblin-mine', 1, 1);
     const EXIST = (probeBase.keys || []).filter((k) => k !== ST);
     const nine = [];
     for (let i = 0; i < EXIST.length; i++) {
       const sid = EXIST[i], seed = 105000 + i * 7919;
-      const b = await runSpawn(sid, true, seed);
+      const b = await runSpawn(sid, SPAWN_BASE[sid] ? 2 : 1, seed);   // ★[項目2] 巣穴 (kobold-warren) は ?__base=2 (67cbacf)
       const c = await runSpawn(sid, false, seed);
       nine.push({ sid, base: b, cur: c });
     }
