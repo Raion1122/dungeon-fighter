@@ -597,22 +597,50 @@ const NODE_SNAP = (SARC) => {
     for (let r = SARC.r1; r <= SARC.r2; r++) for (let c = SARC.c1; c <= SARC.c2; c++) (isTileWall(c, r) ? wall : open).push(c + ',' + r);
     o.sarc = { wall: wall.length, open };
   }
-  /* ★[2026-12-15 項目2・2c] (8a) 大部屋ズーム / (8b) MASK 4 近傍 BFS。
+  /* ★[2026-12-15 項目2・2c→2d] (8a) 大部屋ズーム / (8b) MASK 4 近傍 BFS。
    *   largeRoom = 現在のノードの大部屋サイズ (__largeRoomSize・非 null = 大部屋ズームが効いている)。
-   *   bfs4 = 起点 (player) から 4 近傍で歩ける床だけを塗り、出口の手前 (exitInner) と生きた敵の全タイルに届くか
-   *   (孤立 = 届かない = MASK で分断されている)。aStar (2b) とは別に「純 4 近傍 BFS」で孤立 0 を測る。 */
+   *   bfs4 = 起点 (player・本番の実座標) から 4 近傍で歩ける床だけを塗り、出口の手前 (exitInner) と生きた敵の
+   *   全タイル (本番の実座標) に届くか (孤立 = 届かない = MASK で分断されている)。
+   *   ⚠⚠⚠ [2026-12-15 項目2・2d で修正] かつては本番の mapData / isTileWall を舐めていたが、本番の壁貼りは
+   *   門番 (startKey / doorKeys / spawnKeys / corridorKeys / gateKeys・index.html:8712-8716) がマスクの壁を
+   *   上書きして**開ける**。そのため「入場の列を塞ぐ (maskblock)」「マミーを石棺の壁マスへ移す (mummywall)」で
+   *   MASK を壊しても門番がその穴を埋め、carved mapData の BFS は孤立 0 のまま = 負のコントロールが空振りした。
+   *   ⇒ (8b) は**本番の MASK そのもの** (ROOM_PAINTINGS_DEF の blocked) を、本番と同じ 1 本
+   *   DFMapDef.paintingBlockedTilesFor で貼り先 rect へ解いて壁集合を作り、外周 (sealRing) と絵の外を壁にして
+   *   「絵の中だけ」を BFS する (dev の _tomb_mask_check.py と同型・起点/敵/出口は上の本番の実座標)。 */
   o.largeRoom = (typeof window.__largeRoomSize === 'function') ? window.__largeRoomSize() : null;
   {
     const H = mapData.length, Wd = (mapData[0] || []).length;
-    const seen = new Set(); const sx = o.player.tx, sy = o.player.ty;
-    const startFloor = !isTileWall(sx, sy);
+    /* 本番の MASK を貼り先 rect へ解いて壁集合に (blocked + sealRing の外周)。絵の外と map 外は壁。 */
+    const maskWall = new Set(); let bigRect = null;
+    try {
+      for (const p of roomPaintings) {
+        if (!p.blocked || !window.DFMapDef || typeof window.DFMapDef.paintingBlockedTilesFor !== 'function') continue;
+        const rect = [p.ty, p.tx, p.ty + p.th - 1, p.tx + p.tw - 1];
+        bigRect = rect;
+        for (const k of window.DFMapDef.paintingBlockedTilesFor(p.blocked, rect, Wd, H)) maskWall.add(k);
+        if (p.sealRing) {
+          for (let c = Math.max(0, rect[1]); c <= Math.min(Wd - 1, rect[3]); c++) { if (rect[0] >= 0 && rect[0] < H) maskWall.add(rect[0] * Wd + c); if (rect[2] >= 0 && rect[2] < H) maskWall.add(rect[2] * Wd + c); }
+          for (let r = Math.max(0, rect[0]); r <= Math.min(H - 1, rect[2]); r++) { if (rect[1] >= 0 && rect[1] < Wd) maskWall.add(r * Wd + rect[1]); if (rect[3] >= 0 && rect[3] < Wd) maskWall.add(r * Wd + rect[3]); }
+        }
+      }
+    } catch (e) { bigRect = null; }
+    const inRect = (x, y) => !!bigRect && y >= bigRect[0] && y <= bigRect[2] && x >= bigRect[1] && x <= bigRect[3];
+    const isMaskWall = (x, y) => (x < 0 || y < 0 || x >= Wd || y >= H || !inRect(x, y)) ? true : maskWall.has(y * Wd + x);
+    /* ★[2026-12-15 項目2・2d] 起点は**宣言された入場タイル** (MAPDEF.start = 門 + NODE_ENTRY_INSET) にする。
+     *   ⚠⚠⚠ live の playerX/Y は、入場タイルが MASK で壁だと本番が隣の床へ**退避させる**ため、入場の列を
+     *   塞いでも起点がその穴を避けてしまい (8b) が空振りした (= 起点の決め方が変異を避けていた)。宣言起点は
+     *   変異で動かない固定データなので、「MASK の入場タイルそのものが床で、そこから全敵/出口へ届く」ことを縛れる。 */
+    const st = (typeof MAPDEF !== 'undefined' && MAPDEF && MAPDEF.start && typeof MAPDEF.start.tx === 'number') ? MAPDEF.start : o.player;
+    const seen = new Set(); const sx = st.tx, sy = st.ty;
+    const startFloor = !isMaskWall(sx, sy);
     if (startFloor) { seen.add(sx + ',' + sy); const q = [[sx, sy]];
       while (q.length) { const cur = q.shift(), x = cur[0], y = cur[1];
         for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny;
-          if (nx < 0 || ny < 0 || nx >= Wd || ny >= H || seen.has(k) || isTileWall(nx, ny)) continue; seen.add(k); q.push([nx, ny]); } } }
+          if (seen.has(k) || isMaskWall(nx, ny)) continue; seen.add(k); q.push([nx, ny]); } } }
     const tgt = o.enemies.filter((e) => e.alive && !e.inactive).map((e) => ({ t: e.type, tx: e.tx, ty: e.ty, ok: seen.has(e.tx + ',' + e.ty) }));
     const exitOk = o.exitInner ? seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;
-    o.bfs4 = { startFloor, reached: seen.size, exitOk, enemies: tgt,
+    o.bfs4 = { startFloor, start: { tx: sx, ty: sy }, livePlayer: o.player, reached: seen.size, exitOk, enemies: tgt, maskWalls: maskWall.size, rect: bigRect,
       isolated: tgt.filter((e) => !e.ok).length + (o.exitInner && !exitOk ? 1 : 0) };
   }
   o.encActive = !!encounterActive;
