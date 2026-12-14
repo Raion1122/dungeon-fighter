@@ -861,6 +861,36 @@ GRIDS = {
         #    この在庫へ落ちて graph-painting-aspect の warning を出し driver_graph_p6 (2c-haigane-ch1) が赤くなる)。
         #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23) と同サイズだが、既存のどの行とも比が一致しないので新規。
     },
+    # ──────────────────────────────────────────────────────────────────────────────
+    #   ★[2026-12-14 コボルドの巣穴マップ廃坑縮尺化] 旧 warren-hill / warren-altar (丘 23x15 / 祭壇 23x16) を
+    #   道中 1 枚 (33x22) + 巣穴 1 枚 (39x23) へ畳む = 廃坑 goblin-mine・灰鐘 haigane-ch1 と同縮尺。
+    #   codex1 dnd-map-maker 納品 (warren-approach-v3.png / warren-inside-v2.png)。灰鐘 (haigane-approach / haigane-cave)
+    #   と同じ作り方 (格子の無い絵 + コードで重ねた原点 0・64px 丁度の線 + -nogrid)。
+    # ⚠ out 名は旧 room_kobold-warren_nN_map と衝突させない (a0/a1。旧 2 枚の jpg は消さない)。
+    #   ★貼り付け (ROOM_PAINTINGS_DEF の a0big/a1big) と buildKoboldWarrenRun の 2 ノード化は**項目1c** (同じ実行)。
+    "warren-approach": {
+        "src": r"..\assets\maps\warren-approach-v3.png",
+        "out": "room_kobold-warren_a0_map",   # ★貼り先 = 巣穴 道中ノード a0「村はずれの丘」(廃坑 n0 と同じ 33x22)
+        "desc": "村はずれの丘と巣穴の口 (西の端の入口から東の巣穴の口まで途切れない土の道・北回りの細い道・南西の壊れた羊の囲いと小川・東端に巣穴の口・row 10 付近 = 入口から巣穴の口まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,               # 等倍 (2112x1408 をそのまま 33x22 マスに切る = 恒等の焼き)。
+        # ⚠ 33x22 = 3:2 = 既存 LINT_PAINTING_ASPECTS の「ノードボス 9x6 (3:2)」と同比なので在庫に行は要らない
+        #   (33*6 = 198 = 22*9)。廃坑 goblin-mine n0 (ENTRY=33x22)・灰鐘 a0big と同サイズ。
+    },
+    "warren-inside": {
+        "src": r"..\assets\maps\warren-inside-v2.png",
+        "out": "room_kobold-warren_a1_map",   # ★貼り先 = 巣穴 ボスノード a1「赤い竜の祭壇の間」(廃坑 n1 と同じ 39x23)
+        "desc": "巣穴の中 (西の入口 → 中央の岩の島 → 東の赤い竜の祭壇まで貫く横断路・檻・骨の山・見張り台・東に赤い石の祭壇と赤い卵・row 10 付近 = 入口から祭壇の前まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        # ⚠ 39x23 = 1.6957 はどの既存 LINT_PAINTING_ASPECTS 行とも比が一致しないが、灰鐘 a1big のときに在庫へ
+        #   1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = **足さない** (実測で確かめる)。
+        #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘 a1big と同サイズ。
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
