@@ -50,7 +50,13 @@
  *      (1d) cleared = 本筋 6 本 (と +巣穴) → 本筋は null
  *      (1e) cleared=[] の world.html で WORLD_MAP.findWalkPath("phlan", "village_s") が null でない
  *   §2 (2a) 焼き上がり 2 枚 (n0 / n1 に実際に貼られた絵) が make_grid_map.py --check の縦横 3 指標で OK
- *      (2b) 本番の aStar で n0 入口 → 出口の手前・各敵、n1 入口 → 族長 (祭壇の前)・各敵が通る。敵のタイルは全部歩ける。祭壇のタイルは全部壁
+ *      (2b) 本番の aStar で n0 入口 → 出口の手前・各敵、n1 入口 → 族長 (祭壇の前)・各敵が通る。敵のタイルは全部歩ける。祭壇のタイルは全部壁 (★項目2 で既定 = 新 a1big の祭壇 ALTAR へ言い直し)
+ *   §8 (8a) n0=a0big(33×22)/n1=a1big(39×23)・largeRoomSize が両方で非 null (引きのズーム)
+ *      (8b) a0big を 4 近傍 BFS = 起点 → 出口 + 丘/見張りの敵へ届く・孤立 0
+ *      (8c) a1big を 4 近傍 BFS = 入場 → 族長 + 手下 3 + 若い赤竜 (EGG_PARENT_ON の腕) へ届く・孤立 0
+ *      (8d) 敵の内訳 (n0 = kobold 5 / n1 = kobold 3 + koboldChief 1)・§5 の距離 (n0 最寄り > 4.17 / 2 群 ≥ 12.5 / n1 入場から ≥ 13)
+ *      (8e) ?warrenmap=0 で 2 ノード・旧 n0big/n1big・若い赤竜 (34,17) に戻る (既定 a0big/a1big・(47,17) と反転)
+ *      (8f) 起動時 lint error 0 (graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch を名指し)
  *      (2c) 罠が n0 に 1 つ (pit)・n1 に 1 つ (rockfall)。玄室の宝箱が n0 に出る (?roadchest=0 の腕)
  *      (2d) n0 は isCustom (テーマ kobold-warren)・絵が読み込まれ、霧が絵の範囲以上晴れている / n1 も isCustom・絵あり・霧は晴らさない
  *   §3 (3a) 族長の最初の手番で __snareProbe に 1 件 (族長・DC・ロール・成否)。その手番で traps.length は変わらない
@@ -79,7 +85,7 @@
  *   - ⛔ timeout コマンドで包まない。⛔ 8765 (試遊サーバ) に触らない。
  *   - 判定行は `  ✓ (1a) …` / `  ✗ (1a) …`、総括行は `  N/N PASSED   FAILED 0   PENDING 0` (verify_tower_mother と同じ型)。
  *
- * ■ ポート = **10642** (素) / 変異 **10643〜10652** (10 本・MUTATIONS の並び順)。次の新規ドライバ base = 10653。
+ * ■ ポート = **10642** (素) / 変異 **10643〜10655** (★項目2 で 13 本へ・MUTATIONS の並び順)。次の新規ドライバ base = 10656。
  */
 'use strict';
 
@@ -108,8 +114,10 @@ const KW_SITE = 'village_s';
 const PORT_TOWN = 'phlan';           // 港町フラン (js/world-map.js の NODES.phlan)
 const N0_TRAP = 'pit', N1_TRAP = 'rockfall';
 const BASE_REV = '2a6333b';          // #103 項目1 (index.html は項目2 の前 = 着手前)
-/* 祭壇と卵 (MASK §12-1 (5) の 絵ローカル col 18-21 / row 4-11) を global (+17, +6) へ */
-const ALTAR = { c1: 35, c2: 38, r1: 10, r2: 17 };
+/* ★[項目2] 既定 = 新 a1big の東の祭壇 (絵ローカル col 33-37 / row 7-14) を global (+17, +2) へ写した col 50-54 / row 9-16。
+ *   ?warrenmap=0 の旧 n1big は 絵ローカル col 18-21 / row 4-11 → global col 35-38 / row 10-17 (ALTAR_OFF)。(2b) は既定 = 新版で測る。 */
+const ALTAR = { c1: 50, c2: 54, r1: 9, r2: 16 };
+const ALTAR_OFF = { c1: 35, c2: 38, r1: 10, r2: 17 };
 const BOARD_KEY = 'dragonfighters.questBoard';
 const CLEARED_KEY = 'dragonfighters.cleared';
 const LAST_RESULT_KEY = 'dragonfighters.lastResult';
@@ -193,6 +201,20 @@ const MUTATIONS = {
   ringall: [
     { file: F_INDEX, from: '      const r = parseDice(def.snareDice || "1d6");',
       to: '      const r = parseDice(def.snareDice || "1d6"); if (hasFree) { rec.ring = true; ' + HIT('ringall') + '; window.__snareProbe.push(rec); return; }   /* ★変異ringall */' }],
+  /* ⭐ [項目2] WARREN_MAP_OFF を常に真に → 既定の腕でも旧 2 ノード (n0big/n1big) が出る = 新版の前提 (8a)(8e) が崩れる */
+  warrenoff: [
+    { file: F_INDEX, from: '      try { return new URLSearchParams(window.location.search).get("warrenmap") === "0"; }',
+      to: '      try { return (' + HIT('warrenoff') + ', true); }   /* ★変異warrenoff */' }],
+  /* ⭐ [項目2] a1big の入場の列 (絵ローカル col1-6) を起動時に '#' で塞ぐ → n1 の起点が孤立し (8c) の BFS が族長/敵/卵へ届かない。
+     ⚠ gate (col0) は床のまま残す (graph-gate-not-floor を鳴らさない) */
+  warrenblockentry: [
+    { file: F_INDEX, from: '    window.buildKoboldWarrenRun = buildKoboldWarrenRun;',
+      to: '    (function () { try { var d = ROOM_PAINTINGS_DEF["kobold-warren"].a1big; for (var r = 9; r <= 13; r++) { d.blocked[r] = d.blocked[r].charAt(0) + "######" + d.blocked[r].slice(7); } ' + HIT('warrenblockentry') + '; } catch (e) {} })(); window.buildKoboldWarrenRun = buildKoboldWarrenRun;   /* ★変異warrenblockentry */' }],
+  /* ⭐ [項目2] 若い赤竜の既定座標 (47,17 = 床) を壁のマス (50,17 = a1big 絵ローカル (33,15) = '#') へ。(8c) の BFS が卵のタイルへ届かず (8e) の (47,17) 期待も外れる。
+     ⚠ EGG_PARENT_ON の回 (地図の腕 = redEgg=1) だけ上書き・HIT = 他の腕 (印なし) には影響させない */
+  eggwall: [
+    { file: F_INDEX, from: '    window.__koboldWarrenTV = {',
+      to: '    if (typeof EGG_PARENT_ON !== "undefined" && EGG_PARENT_ON) { SCENARIO_NODE_EXTRAS["kobold-warren"] = { n1: { spawns: [["redDragonWyrmling", 50, 17]] } }; ' + HIT('eggwall') + '; }   /* ★変異eggwall */ window.__koboldWarrenTV = {' }],
 };
 /* 変異 → 必ず赤くなる節 (担当)。⚠⚠⚠ 机上で書かない。--mutate <key> で実走し、実際に赤くなった集合で決めた。 */
 /* ⚠ 依頼書の予想より広い 3 本 (理由は構造的 = 狭める直し方は無い):
@@ -212,18 +234,30 @@ const NEG_EXPECT = {
   nositeflag:  ['(1a)', '(4b)'],
   snareall:    ['(3e)'],
   ringall:     ['(3d)'],
+  /* ★[項目2] 新 2 大部屋マップの負のコントロール 3 本 (§8) */
+  warrenoff:        ['(8a)', '(8e)'],   // 既定でも旧 2 ノード = 絵が a0big でない (8a)・反転しない (8e)
+  warrenblockentry: ['(8c)'],           // a1big の入場列を塞ぐ = n1 BFS が届かない
+  eggwall:          ['(8c)', '(8e)'],   // 若い赤竜が壁 = BFS 不達 (8c)・既定 (47,17) 期待も外れる (8e)
 };
-/* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可) */
+/* 変異 → 乱数の引きしだい / 幾何の巻き添えで赤くなり得る節 (緑でも赤でも可) */
 const NEG_MAYBE = {
-  snareastrap: [], snareevery: [], typerng: [], nosearch: [], fieldtheme: [], locked: [], inmain: [], nositeflag: [], snareall: [], ringall: [],
+  snareastrap: [], snareevery: [], typerng: [], nosearch: [], locked: [], inmain: [], nositeflag: [], snareall: [], ringall: [],
+  /* fieldtheme は resolve() がカスタム幾何ごと既定 (goblin-mine) へ落とす = 地図系の節が巻き添えで赤になり得る */
+  fieldtheme: ['(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)', '(0c)'],
+  /* warrenoff は既定の腕が旧 2 ノードへ化ける = 新幾何を見る節が巻き添え */
+  warrenoff: ['(8b)', '(8c)', '(8d)', '(2b)', '(2d)'],
+  /* warrenblockentry は a1big の実体マスクも壊す = n1 の経路・戦闘が巻き添え */
+  warrenblockentry: ['(2b)', '(2c)', '(2d)', '(0b)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(8b)', '(8d)', '(8e)', '(8f)'],
+  eggwall: [],
 };
 /* 依頼書 §8 の予想 */
 const NEG_PREDICTED = {
   snareastrap: ['(3a)'], snareevery: ['(3b)'], typerng: ['(6a)'], nosearch: ['(2c)'], fieldtheme: ['(2d)'],
   locked: ['(1c)'], inmain: ['(1b)'], nositeflag: ['(1a)'], snareall: ['(3e)'], ringall: ['(3d)'],
+  warrenoff: ['(8a)', '(8e)'], warrenblockentry: ['(8c)'], eggwall: ['(8c)'],
 };
 const MUT_ORDER = Object.keys(MUTATIONS);
-if (MUT_ORDER.length > 10) vetFail('変異は 10 本まで (ポート 10643〜10652)');
+if (MUT_ORDER.length > 13) vetFail('変異は 13 本まで (ポート 10643〜10655)');
 if (MUT_ORDER.some((k) => !NEG_EXPECT[k] || !NEG_MAYBE[k] || !NEG_PREDICTED[k])) vetFail('NEG_EXPECT / NEG_MAYBE / NEG_PREDICTED と MUTATIONS が揃っていない');
 for (const k of MUT_ORDER) {
   if (!NEG_EXPECT[k].length) vetFail('変異 ' + k + ' に必ず赤の節が無い');
@@ -334,7 +368,8 @@ function stopServer(srv) {
  * 結果
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(2a)', '(2b)', '(2c)', '(2d)',
-  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(4b)', '(4c)', '(6a)'];
+  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(4a)', '(4b)', '(4c)', '(6a)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];
 function mkResults() {
   const R = [];
   R.check = (id, name, ok, detail) => {
@@ -436,12 +471,13 @@ const NODE_SNAP = (ALT) => {
     o.altar = { wall: wall.length, open };
   }
   o.encActive = !!encounterActive;
+  try { o.largeRoom = (typeof largeRoomSize === 'function') ? largeRoomSize() : null; } catch (e) { o.largeRoom = 'ERR'; }   /* ★[項目2 (8a)] 引きのズーム */
   return o;
 };
 
 async function runSuite(browser, port, mutKey, label) {
   const R = mkResults();
-  const ctx = { booted: 0, errs: [], hits: {} };
+  const ctx = { booted: 0, errs: [], hits: {}, graphWarns: [] };
   const base = 'http://127.0.0.1:' + port + '/';
   const pages = [];
   async function newPage() {
@@ -451,6 +487,7 @@ async function runSuite(browser, port, mutKey, label) {
     page.on('console', (m) => {
       let t = ''; try { t = m.text(); } catch (e) { return; }
       if (t.indexOf('__MUTHIT__') === 0) { const k = t.slice(10); ctx.hits[k] = (ctx.hits[k] || 0) + 1; }
+      if (/\[graph\]/.test(t) && /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(t)) ctx.graphWarns.push(t.slice(0, 300));   /* ★[項目2 (8f)] 起動時 lint */
     });
     await page.setViewport(VIEW);
     return page;
@@ -465,10 +502,10 @@ async function runSuite(browser, port, mutKey, label) {
       if (X) for (const k of Object.keys(X.ss || {})) sessionStorage.setItem(k, X.ss[k]);
     }, cleared, CLEARED_KEY, extra || null);
   }
-  const idxSeed = (sid) => ({ ls: { 'dragonfighters.xp': '20000' },
+  const idxSeed = (sid, egg) => ({ ls: Object.assign({ 'dragonfighters.xp': '20000' }, egg ? { 'dragonfighters.redEgg': '1' } : {}),
     ss: { 'dragonfighters.currentScenario': sid, 'dragonfighters.partyMembers': J(PARTY) } });
-  async function gotoIndex(page, sid, q) {
-    await prep(page, null, idxSeed(sid));
+  async function gotoIndex(page, sid, q, egg) {
+    await prep(page, null, idxSeed(sid, egg));
     await page.goto(base + F_INDEX + (q || '?diag=1'), { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForFunction("typeof RUN !== 'undefined' && RUN && typeof enterNode === 'function' && typeof spawnTraps === 'function'", { timeout: 90000 });
     ctx.booted++;
@@ -767,6 +804,134 @@ async function runSuite(browser, port, mutKey, label) {
     }, ENC_START_WAIT_MS, ENC_END_WAIT_MS);
     lastResultRaw = FT.lastResultRaw;
     await ip.close().catch(() => {});
+
+    /* ══════════ ★[項目2・§8 追加] 廃坑縮尺 2 大部屋マップの受入 (8a〜8f) ══════════
+     *   既定 = 新版 (a0big/a1big)。egg 腕 (redEgg=1) で若い赤竜の座標を読んで BFS の的にする。
+     *   (8e) は ?warrenmap=0 の腕と反転で測る。BFS は ROOM_PAINTINGS_DEF.blocked を直読み (haigane §8 と同型)。 */
+    const mp = await newPage();
+    const graphBefore = ctx.graphWarns.length;
+    await gotoIndex(mp, KW, '?diag=1', /*egg*/true);
+    await mp.evaluate(() => { try { startGame(); } catch (e) {} });
+    await sleep(1500);
+    const MAP = await mp.evaluate(() => {
+      const out = { err: null };
+      try {
+        const pr = ROOM_PAINTINGS_DEF['kobold-warren'];
+        const a0 = pr.a0big, a1 = pr.a1big;
+        const dim = (tb) => ({ w: tb[3] - tb[1] + 1, h: tb[2] - tb[0] + 1 });
+        out.d0 = dim(a0.tileBounds); out.d1 = dim(a1.tileBounds);
+        const run = window.buildKoboldWarrenRun();
+        const nd = (id) => run.nodes.find((n) => n.id === id);
+        const room = (n) => n.mapDef.rooms[0];
+        const n0 = nd('n0'), n1 = nd('n1');
+        out.paint0 = room(n0).painting ? room(n0).painting.key : null;
+        out.paint1 = room(n1).painting ? room(n1).painting.key : null;
+        out.start0 = n0.mapDef.start; out.start1 = n1.mapDef.start;
+        out.exit0 = (n0.exits && n0.exits[0]) ? n0.exits[0].at : null;
+        out.slots0 = (room(n0).enemySlots || []).slice();
+        out.slots1 = (room(n1).enemySlots || []).slice();
+        out.boss1 = room(n1).bossSlot;
+        out.big0 = out.d0.w > 26 || out.d0.h > 20;
+        out.big1 = out.d1.w > 26 || out.d1.h > 20;
+        out.eggOn = window.__koboldWarrenTV.eggParent.on;
+        const ex = window.__koboldWarrenTV.eggParent.extras();
+        let dr = null; try { dr = ex.n1.spawns.find((s) => s[0] === 'redDragonWyrmling'); } catch (e) {}
+        out.dragon = dr ? { x: dr[1], y: dr[2] } : null;
+        function bfs(def, tb, startG, targetsG) {
+          const g = def.blocked, H = g.length, W = g[0].length;
+          const toL = (p) => [p[0] - tb[1], p[1] - tb[0]];
+          const inside = (c, r) => r > 0 && r < H - 1 && c > 0 && c < W - 1;
+          const walk = (c, r) => inside(c, r) && g[r][c] === '.';
+          let total = 0; for (let r = 1; r < H - 1; r++) for (let c = 1; c < W - 1; c++) if (g[r][c] === '.') total++;
+          const seen = new Set(), key = (c, r) => c + ',' + r;
+          const s = toL(startG), sc = s[0], sr = s[1], startWalk = walk(sc, sr);
+          const q = []; if (startWalk) { q.push([sc, sr]); seen.add(key(sc, sr)); }
+          while (q.length) { const cur = q.shift(), c = cur[0], r = cur[1];
+            [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach((d) => { const nc = c + d[0], nr = r + d[1];
+              if (walk(nc, nr) && !seen.has(key(nc, nr))) { seen.add(key(nc, nr)); q.push([nc, nr]); } }); }
+          const tgt = targetsG.map((t) => { const l = toL(t); return { g: t, l: l, walk: walk(l[0], l[1]), reached: seen.has(key(l[0], l[1])) }; });
+          return { W: W, H: H, total: total, reached: seen.size, isolated: total - seen.size, startWalk: startWalk,
+                   targets: tgt, allReached: startWalk && seen.size > 0 && (total - seen.size) === 0 && tgt.every((x) => x.reached) };
+        }
+        const st0 = out.start0 ? [out.start0.tx, out.start0.ty] : [21, 13];
+        const st1 = out.start1 ? [out.start1.tx, out.start1.ty] : [19, 12];
+        const t0 = [out.exit0 || [50, 13]].concat(out.slots0.map((s) => [s[0], s[1]]));
+        out.bfs0 = bfs(a0, a0.tileBounds, st0, t0);
+        const t1 = [[out.boss1[0], out.boss1[1]]].concat(out.slots1.map((s) => [s[0], s[1]]));
+        if (out.dragon) t1.push([out.dragon.x, out.dragon.y]);
+        out.bfs1 = bfs(a1, a1.tileBounds, st1, t1);
+        const dist = (a, b) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) * 100) / 100;
+        out.n0Near = Math.min.apply(null, out.slots0.map((s) => dist([s[0], s[1]], st0)));
+        const gA = out.slots0.slice(0, 3), gB = out.slots0.slice(3);
+        let sep = Infinity; gA.forEach((a) => gB.forEach((b) => { sep = Math.min(sep, dist([a[0], a[1]], [b[0], b[1]])); }));
+        out.n0Sep = (sep === Infinity) ? -1 : Math.round(sep * 100) / 100;
+        const n1all = out.slots1.concat([out.boss1]);
+        out.n1Near = Math.round(Math.min.apply(null, n1all.map((s) => dist([s[0], s[1]], st1))) * 100) / 100;
+        out.n0kinds = out.slots0.map((s) => s[2]);
+        out.n1kinds = out.slots1.map((s) => s[2]);
+        out.boss1kind = out.boss1 ? out.boss1[2] : null;
+      } catch (e) { out.err = String((e && e.message) || e); }
+      return out;
+    });
+    const dGraph = ctx.graphWarns.slice(graphBefore);
+    await mp.close().catch(() => {});
+
+    /* ?warrenmap=0 の反転 (旧 n0big/n1big・若い赤竜 (34,17)) */
+    const mo = await newPage();
+    await gotoIndex(mo, KW, '?warrenmap=0&diag=1', /*egg*/true);
+    const MO = await mo.evaluate(() => {
+      const out = { err: null };
+      try {
+        const run = window.buildKoboldWarrenRun();
+        const room = (id) => run.nodes.find((n) => n.id === id).mapDef.rooms[0];
+        out.nodeCount = run.nodes.length;
+        out.paint0 = room('n0').painting ? room('n0').painting.key : null;
+        out.paint1 = room('n1').painting ? room('n1').painting.key : null;
+        out.off = (typeof WARREN_MAP_OFF !== 'undefined') ? WARREN_MAP_OFF : null;
+        out.eggOn = window.__koboldWarrenTV.eggParent.on;
+        const ex = window.__koboldWarrenTV.eggParent.extras();
+        let dr = null; try { dr = ex.n1.spawns.find((s) => s[0] === 'redDragonWyrmling'); } catch (e) {}
+        out.dragon = dr ? { x: dr[1], y: dr[2] } : null;
+      } catch (e) { out.err = String((e && e.message) || e); }
+      return out;
+    });
+    await mo.close().catch(() => {});
+
+    /* ── §8 の判定 ── */
+    const paint0src = (((N0.paintings || [])[0]) || {}).src || '';
+    const paint1src = (((N1.paintings || [])[0]) || {}).src || '';
+    R.check('(8a)', 'n0=a0big(33×22) / n1=a1big(39×23)・largeRoomSize が両方で非 null (引きのズーム)',
+      MAP.err === null && MAP.paint0 === 'a0big' && MAP.paint1 === 'a1big'
+        && MAP.d0.w === 33 && MAP.d0.h === 22 && MAP.d1.w === 39 && MAP.d1.h === 23
+        && MAP.big0 === true && MAP.big1 === true
+        && /_a0_map/.test(paint0src) && /_a1_map/.test(paint1src)
+        && !!N0.largeRoom && N0.largeRoom.w === 33 && N0.largeRoom.h === 22
+        && !!N1.largeRoom && N1.largeRoom.w === 39 && N1.largeRoom.h === 23,
+      { map: { paint: [MAP.paint0, MAP.paint1], d0: MAP.d0, d1: MAP.d1, big: [MAP.big0, MAP.big1], err: MAP.err },
+        live: { src: [paint0src, paint1src], large: [N0.largeRoom, N1.largeRoom] } });
+    R.check('(8b)', 'a0big: 起点 → 出口 + 丘/見張りの敵 5 体・4 近傍 BFS で孤立 0',
+      MAP.err === null && !!MAP.bfs0 && MAP.bfs0.allReached === true && MAP.bfs0.isolated === 0 && MAP.bfs0.startWalk === true,
+      MAP.bfs0);
+    R.check('(8c)', 'a1big: 入場 → 族長 + 手下 3 + 若い赤竜 (EGG_PARENT_ON)・4 近傍 BFS で孤立 0',
+      MAP.err === null && MAP.eggOn === true && !!MAP.dragon && !!MAP.bfs1 && MAP.bfs1.allReached === true && MAP.bfs1.isolated === 0 && MAP.bfs1.startWalk === true,
+      { bfs1: MAP.bfs1, dragon: MAP.dragon, eggOn: MAP.eggOn });
+    R.check('(8d)', '敵の内訳 n0 = kobold 5 / n1 = kobold 3 + koboldChief 1・§5 の距離 (n0 最寄り > 4.17 / 2 群 ≥ 12.5 / n1 入場から ≥ 13)',
+      MAP.err === null
+        && J(MAP.n0kinds) === J(['kobold', 'kobold', 'kobold', 'kobold', 'kobold'])
+        && J(MAP.n1kinds) === J(['kobold', 'kobold', 'kobold']) && MAP.boss1kind === 'koboldChief'
+        && MAP.n0Near > 4.17 && MAP.n0Sep >= 12.5 && MAP.n1Near >= 13,
+      { n0kinds: MAP.n0kinds, n1kinds: MAP.n1kinds, boss: MAP.boss1kind, n0Near: MAP.n0Near, n0Sep: MAP.n0Sep, n1Near: MAP.n1Near });
+    R.check('(8e)', '?warrenmap=0 で 2 ノード・旧 n0big/n1big・若い赤竜 (34,17) に戻る (既定 a0big/a1big・(47,17) と反転)',
+      MAP.err === null && MO.err === null
+        && MAP.paint0 === 'a0big' && MAP.paint1 === 'a1big' && !!MAP.dragon && MAP.dragon.x === 47 && MAP.dragon.y === 17
+        && MO.off === true && MO.nodeCount === 2 && MO.paint0 === 'n0big' && MO.paint1 === 'n1big'
+        && !!MO.dragon && MO.dragon.x === 34 && MO.dragon.y === 17
+        && MAP.paint0 !== MO.paint0 && MAP.dragon.x !== MO.dragon.x,
+      { def: { paint: [MAP.paint0, MAP.paint1], dragon: MAP.dragon }, off: { paint: [MO.paint0, MO.paint1], dragon: MO.dragon, off: MO.off, nodes: MO.nodeCount } });
+    const lintBad = (dGraph || []).filter((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w));
+    R.check('(8f)', '起動時 lint error 0 (graph-painting-aspect / graph-gate-not-floor / graph-dir-mismatch を名指し)',
+      MAP.err === null && lintBad.length === 0,
+      lintBad.length ? lintBad.join(' | ') : (dGraph.length + ' 件の [graph] ログに名指し 3 コードなし'));
 
     /* ══════════ (6a) + (4a) 既存シナリオ: BASE_REV と現在を同じ種で ══════════ */
     const sp = await newPage();
