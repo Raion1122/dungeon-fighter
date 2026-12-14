@@ -217,3 +217,62 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所と同じ: **n0 道中 = `[3,2
 - `verify_swamp_novice` … lost-cargo を例外表 / `node:true` 計数で持つだけ(幾何非依存)。
 - `verify_clear_narration` / `verify_clear_voice` / `probe_phase2_live_narration` / `verify_quest_draw` / `verify_quest_visibility` / `verify_quest_walk` / `verify_world_map` … 札・導線・締めナレ = 地図幾何に依らない。
 - `verify_silent_tomb` / `verify_witch_hut` … 自分の墓所/小屋の幾何を握るだけで lost-cargo の幾何は握らない。**変異アンカーの衝突 0**(§13-6)なので vet は通る見込みだが、項目2 で素を一度流して非退行を確かめる。
+
+---
+
+## 14. 項目2(2a)の実測(✅ 完了 `4103f2c`・2026-12-15・この実行・裏実行)
+
+> 今回の範囲 = §8 の**言い直し**と `--part` 分割のみ。§8 の**追加 check 6 本・負のコントロール 3 本・罠E** は次の実行(§13-7 (B))。
+
+### 14-0. やったこと(`4103f2c` 1 コミット・`verify_lost_cargo.js` のみ・本番コードは触らない)
+
+- **`--part world|index` を追加**(墓所 `verify_silent_tomb` の `547f63f` と同型・既定の動きは不変)。
+  `WORLD_IDS`(1a〜1g・4b・4c・0c)/ `INDEX_IDS`(0a・0b・2・3・4a・6a・0c)/ `ACTIVE_IDS`・起動時に
+  「∪ = ALL_IDS・重なりは (0c) の 1 個だけ」を vet。`DO_WORLD`/`DO_INDEX` で節をスキップ・`MINE` は index 区
+  (6a)/(4a) が使うので hoist(未実行時は `goblin-mine`)。(0c) pageerror は節に依らず最後に測る。
+- **§13-7 (A) の言い直し**(既定 = 新版・`?cargomap=0` の index 腕は無い = 旧値の照合は world 区の (4b) が担う):
+  - **(0a)** = `N0.encActive === false` の 1 節を撤回。廃坑縮尺の新 a0big は大部屋で、起点 (22,13) から 5.1 タイルの
+    桟橋のネズミを英雄AIが startGame 直後に自動交戦するためスナップ時に `encActive=true` になり得る。墓所の (0a) も
+    encActive を縛っていない。台帳/実体の敵の照合(新 build の slots `rat×3+zombie×2` / `zombie+plagueFrog×2+boss司祭`)は成立。
+  - **(2b)** = 祭壇矩形を旧 n1big 前提 `{c1:37,c2:38,r1:12,r2:14}` から**新 a1big の実 '#'**(絵ローカル col33-37 /
+    row8-13 → global `{c1:50,c2:54,r1:10,r2:15}` = 30 マス)へ。起点 (23,13→実測)・出口手前 (47,13) は live 実座標で成立。
+  - **(3a)(3b)(3c)(3d)** = 司祭の戦闘駆動を墓所 `8842a2d`/`5de1769` と同型へ。`battle()` を
+    **見張る型 W(= ボス B)の個体の脇へワープ**(最初の手下の脇だと交戦距離 4.17 の境界で司祭を取りこぼす)+
+    **ワープ後に `computeVisibleTiles()` でフォグ再計算**(伏兵 gating を開く)+ **英雄AIが始めた間違った戦闘を畳んでから始め直す**
+    (`encounterEnemyIndices` に W が居なければ参加中の非 W を倒して encounter を下ろす)。さらに **N1 入場前**にも
+    n0 の誤交戦を畳み settle(判定パネル/出口矢印を片付け)してから `enterNode('n1')` = (3b) の `encBefore` を清潔に。
+  - **(6a)** = 基準 REV を `f80543c`(廃坑縮尺化より遥か前・index.html が 6828 行 drift = 既存シナリオ RNG 総崩れ)から
+    **本体コミット `606abde`**(廃坑縮尺 2 大部屋化・CARGO_MAP_OFF を入れた項目1 本体)へ前倒し。`606abde..HEAD` の
+    index.html は byte 不変(`6fa32b5` は docs のみ)= `?__base=1` = 現在の配信 = 既存全件が同一。vet も
+    「plaguePriest が無い(着手前)」→「**CARGO_MAP_OFF が在る**(縮尺化の後)」へ。本数は固定 `8` を廃し
+    **live SCENARIOS から導く**(lost-cargo を除く全鍵 = 今 **19 本**・20 鍵に増えていた)。
+  - **(2a)** = a1big(祠 shrine-v6)は従来どおり `make_grid_map --check`(100% で通る)。**a0big(道中 approach-v4)は
+    comb-fit が描き込みに吸われる偽陰性**なので、⛔ 閾値を緩めず**別の、より頑健な測り方へ** = 元 PNG の
+    **格子あり/なしの差分(gridded − nogrid)の列/行射影を period 64 の櫛でフィット**し、最良が **period≈64.0・phase≈0・
+    エネルギー比 ≥ 0.40** であることで「線が 0,64,128,… に中央間隔 64.0 で並ぶ」ことを縛る(実測 score ~0.50・2 番手 ~0.29 =
+    明確に分離)+ 焼き上がり jpg が元 PNG の**等倍の恒等焼き**(`bakeTile=64`・nw/nh が元 PNG と一致)も併せる。
+    元 PNG は codex1(`~/Desktop/codex1/assets/maps/cargo-approach-v4(-nogrid).png`・読むだけ)。`make_grid_map.py` の
+    判定(櫛フィット・閾値)は不変 = **verify 側の測り方だけ**。検査器 `overlayCheck()` が **どちらの絵にどちらの判定を
+    使ったか**を (2a) の detail(`method: "overlay"` / `"check"`)に出す。⇒ **測り方は見つかった**(赤残しは不要)。
+
+### 14-1. 検証(前景・1 本ずつ・1 本 10 分以内)
+
+- **`verify_lost_cargo.js --part index` = 13/13 PASSED**(exit 0・**133.8 秒**・port 10653)。
+  - (2a) ✓ = n0 `method:"overlay"` period 64 / phase 0 / **col 0.4996・row 0.5082**・`bakeTile 64`・`idOk true`(dim 2112×1408)/
+    n1 `method:"check"` 100%。(2b) ✓ = **祭壇 30 マス全部壁・open 0**・n0 exit 32 ホップ・敵/司祭への経路すべて数値・`wall:[]`。
+  - (3a) ✓ = 司祭の初手で inflict 1 件(`pba:0`・`used1:true`・以後 0)・`startMs:0`。(3b) ✓ = 直接呼び 6 ケース全 ok。
+    (3c) ✓ = `types:["plaguePriest"]`・祠の手下 9 手番/族長 3 手番とも `added 0`・warren probe 0。(3d) ✓ = traps 前後不変。
+  - (0a) ✓(新 slots 台帳)・(0b) ✓・(2c) ✓・(2d) ✓・(4a) ✓(既存 **19** シナリオ同語り)・(6a) ✓(既存 **19** シナリオ同 spawnTraps)・(0c) ✓(43 起動・pageerror 0)。
+- **`verify_lost_cargo.js --part world` = 10/10 PASSED**(exit 0・**23.2 秒**・port 10653)。
+  (1a)〜(1g)・(4b)・(4c)・(0c) すべて緑 = 世界地図/酒場/撤退 6 段の sha1 は地図幾何に依らず非退行。
+
+### 14-2. 判断・残り
+
+- 2 本とも素 PASS・各 10 分以内。**§8 の言い直しと `--part` 分割は完了**。本番 index.html は 1 バイトも触っていない
+  (`4103f2c` は `tools/verify_lost_cargo.js` のみ)= changelog 対象外。
+- 残り(次の実行)= **§8 の追加 check 6 本 + 負のコントロール 3 本 + 罠E の自己検査**(§13-7 (B))、および §9 の
+  名指し非退行(`driver_mapeditor_painting` / `verify_swamp_novice` / `driver_graph_p6` / `verify_clear_narration` /
+  `verify_quest_walk` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` ほか)。
+  ⚠ 墓所 §15-2 のように、追加 check を足したら `--negative` で予告どおり赤になるかを 2 回に分けて実測すること。
+- ⭐ 教訓 = (6a) の「本数 8」が stale だった(行き先が 20 に増えていた)= 固定値でなく **live SCENARIOS から導く**形にした
+  (次に行き先が増えても非退行)。偽陰性の a0big は閾値を緩めず**孤立オーバレイ**という別の測り方で素直に緑にできた。
