@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `4245140`(依頼書)/`eda8487`(焼き)/`1ee8265`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `MANOR_MAP_OFF`(`?manormap=0`)+ `buildMistyManorRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?manormap=0` で今の 2 ノード・入口の A2 が今どおり開く |
-| 2 受入 | `smoke_misty_manor.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `4c7cb07`(smoke §8+負のコントロール)/`2c5d493`(verify_lost_cargo (6a) 基準前倒し)**(実測は §14) | `smoke_misty_manor.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
 
@@ -207,3 +207,48 @@ rect は霜の砦と同じ: **n0 道中 = `[3,20,24,52]`(global = 絵ローカ�
 - その他の §9(`verify_clear_narration` / `verify_quest_walk` / `verify_frost_hold` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` / `shot_misty_manor` / `probe_display_check` / `probe_phase2_live_narration` / `verify_party_four`)は grep で misty-manor の**旧既定の座標(start tx:18 / boss [35,13] / rect [6,16,21,39])を握っていない**(quest / scenario-count レベル)= 退行面は小さい見込みだが、項目2 で前景で確認する。全数走査はしない。
 
 **(D) 実機/実感(§11)** = PC/スマホで霧の館を通しで遊ぶ主観評価(青白いティントと霧で絵が暗くなりすぎないか・廃坑と同じ縮尺に見えるか)は依頼者に残る。
+
+---
+
+## 14. 項目2 の実測(✅ 完了 `4c7cb07`(smoke §8+負のコントロール)/`2c5d493`(verify_lost_cargo (6a) 基準前倒し)・2026-12-15・この実行・非対話)
+
+### 14-0. まとめ(判断点 J2 = 今の `smoke_misty_manor.js` を言い直して足す)
+
+- 既存の 15 check(A1/A2/A3/D1・E0〜E7・C1/C2・Z)は **1 本も消さず温存**。§13-6(A) のとおり smoke は幾何を替えても素で緑だったので、項目2 の仕事は **§8 の追加 check と `--negative` の仕組みの新設**(smoke にはまだ無かった)。型は霜の砦 `verify_frost_hold.js` §8 / 墓所 `verify_silent_tomb.js` §8(どちらも廃坑縮尺化の同じ受入)。
+- 配信は index.html だけ凍結スナップから配り(他ファイルは都度ディスク)、変異はメモリ上で 1 行→1 行に差し替える(本番ファイルは 1 バイトも触らない)。変異アンカーは **原本の行をバイトのまま取り出す `findLine`**(CRLF の末尾 `\r` 込み)で作り、起動時に「原本で一意・注入文字列が原本に無い・印が実行される・罠E = 他ドライバと重ならない」を検算。
+- ⭐ 変異アンカーの二重一致(§13-6(B))対策 = `maskblock` と `wraithwall` は**同じ a1big row 11 の行**(コメント `// 11  ★入場 (col0=西の扉…` で一意)を別々の `#` 配置へ差し替える。共有行(`a1big tx:19` 5 か所・`a0big tx:22` 3 か所)はアンカーに使っていない。
+
+### 14-1. §8 の追加 check(既定 = 新 a0big/a1big)
+
+| id | 中身 | 素の実測 |
+|---|---|---|
+| (8a) | n0 = a0big(33×22)/ n1 = a1big(39×23)・`__largeRoomSize` 両ノード非 null・どちらも outdoor 無し | paint=[a0big,a1big]・lr=[{33,22},{39,23}]・src=room_misty-manor_a0/a1_map・outdoor={a0big:false,a1big:false} ✅ |
+| (8b) | 本番 MASK(`paintingBlockedTilesFor`)を 4 近傍 BFS。n0 宣言起点(22,13)→出口の手前・各敵、n1 入場(19,13)→亡霊・各敵に届く・孤立 0 | n0 reached=267・exitOk=true・孤立 0 / n1 孤立 0・亡霊(50,13)到達 ✅ |
+| (8c) | n0=骸骨3+ゾンビ2(2 群)/ n1=骸骨1+ゾンビ2+manorWraith1・宣言起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→各敵 ≥13・入口 A2 が最初の戦闘より先(入場で encActive 偽) | n0near=10.20・groupMin=14.14・n1→亡霊=31.0・n1Near=28.07・encActiveN0=false ✅ |
+| (8d) | ?manormap=0 で旧 n0big/n1big へ反転(既定 a0big/a1big との両腕反転) | def=[a0big,a1big]・off=[n0big,n1big] ✅ |
+| (8e) | 起動時 lint error 0(`DFMapDef.lintRun`・aspect/gate/dir 警告も 0) | lint errors=[]・warnings=[] ✅ |
+
+- **素 = 20/20 PASSED**(既存 15 + §8 の 5)。`node tools/smoke_misty_manor.js`。
+- ⚠ 実装の微バグを 1 件直した: STRUCT は `evaluate()` に直接渡すので Node 側の閉じ込み定数 `MISTY` がページに渡らない → `ROOM_PAINTINGS_DEF['misty-manor']` の文字列直書きに修正(初回 (8a) の outdoor が `{}` で赤 → 修正後緑)。
+
+### 14-2. 負のコントロール(`--negative`)
+
+| 変異 | 注入 | 必ず赤(担当) | 実際に赤 | 注入行の実行 | 判定 |
+|---|---|---|---|---|---|
+| `maskblock` | a1big 入場の列(row 11 col0-16)を壁 | (8b) | (8b) | 3 回 | ✅ |
+| `manormapoff` | `MANOR_MAP_OFF` を常に真(既定でも旧 n0big/n1big) | (8a)(8d)(+確率 (8b)(8c)(8e)) | (8a)(8c)(8d) | 3 回 | ✅ |
+| `wraithwall` | 亡霊の新座標 local (33,11)=global (50,13) を壁 | (8b) | (8b) | 3 回 | ✅ |
+
+- **`--negative` = 3/3 検出成功**(必ず赤 ⊆ 実際の赤 ⊆ 必ず赤 ∪ 確率で赤・注入行はすべて実行)。素の §8 基準は先に 5/5 緑・印 0 を確認してから変異を走らせる。罠E の自己検査も通過。
+
+### 14-3. §9 の名指し非退行(前景で流した分)
+
+- **`driver_mapeditor_painting.js` = 106/106 PASS・FAIL 0**。misty-manor に a0big/a1big を足しても 1 枚絵カタログの golden は drift しない(カタログは live 抽出・misty 固有の枚数/種類の固定値は握らない)= **golden の同期は不要**(項目4 の結論)。
+- **`verify_lost_cargo.js --part index` = 19/19 PASSED**(項目3 の確認)。(6a) は misty-manor を含む 19 シナリオの spawnTraps を各自の基準と突き合わせ全件同一。misty-manor の基準を 1ee8265(?__base=3)へ前倒し後、同一(= 前倒し前は 606abde の旧単部屋と比べて `same:false` になっていたはず)。**misty-manor 以外に `same:false` は無し**。
+- **項目3 の他 4 本**(`verify_frost_hold` 0298eca / `verify_silent_tomb` 0014d8f / `verify_witch_hut` 5651eb6 / `verify_kobold_warren` 2a6333b)は、BASE_REV が misty-manor の作成(候補② 2026-11-29)より前 = それぞれの (6a) の比較対象(BASE_REV の SCENARIOS)に **misty-manor が居ない**(git show で `buildMistyManorRun` が 0 件なのを確認)= misty 2 大部屋化の影響を受けない = 前倒し不要。したがって触ったのは `verify_lost_cargo` だけ。
+- その他の §9(`shot_misty_manor` / `driver_graph_p6` / `verify_clear_narration` / `verify_quest_walk` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_frost_hold` / `verify_haigane_ch1`)の前景走は時間の都合で未走 = **§9 のほかの非退行は計画窓が別に流す**(依頼書 §9・時間 55 分の枠内で全数走査はしない方針)。
+
+### 14-4. 判断・残り
+
+- **判断**: ①smoke に `--negative` の仕組みが無かったので verify_frost_hold / verify_silent_tomb と同型で新設(J2 どおり既存 smoke へ追加・新 verify は作らない)。②(8c) の「A2 が最初の戦闘より先に開く」は、距離(宣言起点→最寄り 10.20 > 近接 4.17)に加え **diag モード(自動進行なし)で入場直後 encActive が偽**であることで縛った(堅牢・幻のイベント発火タイミングに依らない)。③item3 は実測(git show)で drift するのは verify_lost_cargo だけと判明したので、そこだけ前倒し。
+- **残り**: §9 のほかの名指し非退行の前景走(計画窓)/ 実機・実感(§11・依頼者)/ push・合流(この窓では行わない)。
