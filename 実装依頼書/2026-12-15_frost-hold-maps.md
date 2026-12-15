@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `94bd06a`(依頼書)/`1eb4500`(焼き)/`2fd0511`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `FROST_MAP_OFF`(`?frostmap=0`)+ `buildFrostHoldRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?frostmap=0` で今の 2 ノード |
-| 2 受入 | `verify_frost_hold.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 — 2a `738f269`(言い直し + 1 周クリア・§14)/ 2b `cd67e99`(§8 追加 check 5 本 + 負のコントロール 3 本・§15)** | `verify_frost_hold.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
 
@@ -270,3 +270,68 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所・積み荷と同じ: **n0 �
 - ⭐ 教訓 = (2d) は固定キーをやめ **live の paint 鍵を読む**ことで両腕を同じ論理で緑にできた(墓所 (2d) が屋内 2 枚で
   同様に固定キーを使っていない流儀に合わせた)。(6a) は積み荷が単一 BASE_REV の前倒しで済んだのと違い、霜の砦の BASE_REV は
   **frost-hold 自身より前**(= 全体移動すると番人と frost-hold 固有の節が壊れる)ので、墓所と同じ **シナリオ別 `?__base`** が正解。
+
+---
+
+## 15. 項目2(2b)の実測(✅ 完了 `cd67e99`・2026-12-15・この実行・非対話)
+
+> 今回の範囲 = §13-6 (C) の **§8 の追加 check 5 本 + 負のコントロール 3 本 + 罠E の自己検査**。
+> ⭐ やり方は積み荷 verify_lost_cargo §8(8a〜8f)・墓所 verify_silent_tomb §8 を写した。
+> `cd67e99` は `tools/verify_frost_hold.js` **のみ**(index.html ほか本番コードは 1 バイトも触らない)= changelog 対象外。
+> §9 の名指し非退行(`driver_mapeditor_painting` / `verify_clear_narration` / `verify_quest_walk` / `verify_lost_cargo` /
+> `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` ほか)は**計画窓が別に流す**(依頼どおり)。
+
+### 15-1. 追加した §8 の check(既定 = 新 a0big/a1big・両腕反転は `?frostmap=0`)
+
+積み荷/墓所は (8a)〜(8f) の 6 本だが、霜の砦は「絵・マスクを借りる他の行き先が無い」(§13-0)ため
+積み荷 (8d)(難破船が借りない)に当たる check は**不要** ⇒ **5 本 (8a)〜(8e)** とした(番号は詰めて連番)。
+
+| check | 中身 | 素の実測 |
+|---|---|---|
+| (8a) | n0 の絵 = a0big(33×22・**outdoor**)/ n1 = a1big(39×23・**outdoor 無し**)・`__largeRoomSize` が両ノード非 null | `paint ["a0big","a1big"]`・`lr [{33,22},{39,23}]`・outdoorFlags a0big=true / a1big=false ✓ |
+| (8b) | 本番の MASK(`ROOM_PAINTINGS_DEF` の blocked を `paintingBlockedTilesFor` で解く)を **4 近傍 BFS**:n0 宣言起点(`MAPDEF.start`)→ 出口の手前・各敵、n1 入場 → 巨人・冬狼・各敵に届く・**巨人の体の上下が床**(両ノードとも孤立 0) | n0 reached 209・exitOk・孤立 0 / n1 巨人(50,13)・冬狼(48,11)到達・巨人の上下(50,12)(50,14)とも床かつ到達・孤立 0 ✓ |
+| (8c) | n0 = orcGrunt×2 + orcArcher×2 / n1 = winterWolf×1 + frostGiant×1(鍵 ⊆ HOLD_TYPES)・宣言起点→最寄り ≥5・**n0 4 体の最大ペア <12.5(1 戦闘)**・n1 入場→巨人/冬狼 ≥13 | n0near 14.04 / n0pairMax 5.39 / n1→巨人 31.0 / n1→冬狼 29.07 ✓(§5 どおり) |
+| (8d) | `?frostmap=0` で砦が 2 ノード・旧 n0big/n1big へ反転(既定 = a0big/a1big との両腕反転) | def `[a0big,a1big]` / off `[n0big,n1big]` ✓ |
+| (8e) | 起動時 lint error 0(`buildFrostHoldRun` の run を `DFMapDef.lintRun`・`graph-painting-aspect`/`graph-gate-not-floor`/`graph-dir-mismatch` 警告も 0) | 既定 `{e:[],w:[]}` / off `{e:[],w:[]}` ✓ |
+
+- ⭐ (8b) は**本番の MASK そのもの**を解いて BFS する(carved mapData は門番 startKey/doorKeys/spawnKeys が
+  マスクの穴を上書きして開けるため、負のコントロールが空振りする)= 墓所 (8b) が 2d で直した型をそのまま採用。
+  起点は **live の player ではなく宣言された `MAPDEF.start`**(壁に乗せると live は隣へ退避して変異を避けるため)。
+- ⚠ 距離は **宣言起点**(`hd.nodes[].start` = `MAPDEF.start`)で測る(live player はスプライト半幅の丸めで過小評価し得る・墓所と同じ)。
+- NODE_SNAP に `largeRoom`(`__largeRoomSize`)と `bfs4`(MASK の壁集合 + 4 近傍 BFS + 巨人の体の上下の床/到達)を足した。
+  ⚠ n1 のスナップは語りを待つため `enemies.inactive=true` の最中に撮るので、bfs4 の対象は **inactive で絞らず生きた敵すべて**にした。
+
+### 15-2. 負のコントロール 3 本(`--negative --only <key>`・1 本ずつ前景・各 ≈ 250 秒 < 10 分)
+
+アンカーは §13-6 (B) の申し送りどおり**原本で 1 か所だけに一致**するものを選んだ(共有される
+`paint: "a1big" … tx: 19` / `paint: "a0big" … tx: 22` の行は使わず、MASK の行は**行コメント付き**で一意化)。
+起動時の罠E の自己検査(自分のアンカーが他の tools/*.js に出てこない)も通る(素の `[vet] 装置:…他ドライバとアンカーの重なり 0`)。
+
+| 変異 | 何を壊すか | 必ず赤(NEG_EXPECT) | 実測の赤 | 注入行 | 判定 |
+|---|---|---|---|---|---|
+| `maskblock` | a1big 入場の行(row 11)の col0-15 を壁(起点 col2 を含む) | (8b) | **(8b)** | 15 回 | ✓(n1 `startFloor:false`・巨人/冬狼 unreachable・孤立 2) |
+| `frostmapoff` | `FROST_MAP_OFF` を常に真(既定でも旧 n0big/n1big へ) | (8a)(8d) | **(8a)(8d)** | 15 回 | ✓(def が `[n0big,n1big]`・`lr null`・他は旧幾何でも緑) |
+| `giantwall` | 巨人の上のタイル(a1big row 10 の col33 = global (50,12))を MASK の壁へ | (8b) | **(8b) + (2b)** | 15 回 | ✓((2b) は確率で赤 = carved でも `giantBody.wall:1`) |
+
+- どれも「必ず赤 ⊆ 実際の赤 ⊆ 必ず赤 ∪ 確率で赤」+ 注入行の実行 > 0 を満たし **exit 0**。
+- `frostmapoff` は (8a)(8d) 以外が全部緑のまま = 旧 n0big/n1big の地図が十分に整っていて、§8 の絵の鍵・反転の 2 点だけが
+  既定の崩れを正しく捕まえている(= check が過検知でない)。
+- `giantwall` で (2b) も赤になったのは、巨人の体の上を壁にすると carved mapData(門番が開けた後)でも
+  `unitBodyTiles` の wall が 1 になるため(= (2b) の巨人の体タイルの縛りと (8b) の MASK の縛りが二重に捕まえる)。
+
+### 15-3. 検証の本数(前景・1 本ずつ・すべて exit 0)
+
+- **素 = 33/33 PASSED**(122.0 秒・port 10690)。旧 28/28 に §8 の **(8a)〜(8e) の 5 本が緑で加わった**。
+- **`--negative --only maskblock` = 1/1 検出成功**(247.6 秒)。(8b) が赤・注入 15 回。
+- **`--negative --only frostmapoff` = 1/1 検出成功**(250.6 秒)。(8a)(8d) が赤・注入 15 回。
+- **`--negative --only giantwall` = 1/1 検出成功**(252.2 秒)。(8b)(+確率 (2b))が赤・注入 15 回。
+- `--part` は不要(素 2 分 < 10 分)= 2a(§14-1)の判断を踏襲。ポートは §8 の 3 本に 10732〜10734 を割り当て(`--port-ext` 既定 10730〜)。
+
+### 15-4. 判断・残り
+
+- ⭐ 判断 = 積み荷が (8d) で「他の行き先が借りていない」を縛るのに対し、霜の砦は**借りる行き先が無い**ので
+  (8d) 相当は省き、§8 を **(8a)〜(8e) の 5 本**に詰めた(ALL_IDS も 5 本追加)。負のコントロールは依頼どおり
+  **a1big 入場の行 / FROST_MAP_OFF 常真 / 巨人の上のタイル**の 3 本。
+- ⚠ **残り(§9 の名指し非退行)** = 計画窓が別に流す(依頼どおり)。本変更は `tools/verify_frost_hold.js` のみで
+  他ドライバは `verify_frost_hold` を require しない(comment 参照のみ)= 退行面は無い。
+- ⚠ **実機/実感(§10)** = PC/スマホで霜の砦を通しで遊ぶ主観評価(道の白い四角・巨人の見え方)は依頼者に残る。
