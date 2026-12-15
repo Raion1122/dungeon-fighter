@@ -1013,6 +1013,36 @@ GRIDS = {
         # ⚠ 39x23 = 1.6957 は灰鐘 a1big のときに在庫へ 1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = 足さない。
         #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘/巣穴/小屋/墓所/積み荷 a1big と同サイズ。
     },
+    # ──────────────────────────────────────────────────────────────────────────────
+    #   ★[2026-12-15 霧の湖畔の廃屋敷マップ廃坑縮尺化] 旧 room_misty-manor_n0/n1_map (玄関広間 24x16 / 水没した舞踏の間 24x16) を
+    #   道中 1 枚 (33x22) + 館の奥 1 枚 (39x23) へ畳む = 廃坑 goblin-mine・灰鐘 haigane-ch1・巣穴 kobold-warren・
+    #   小屋 witch-hut・墓所 silent-tomb・積み荷 lost-cargo・霜の砦 frost-hold と同縮尺。codex1 dnd-map-maker 納品
+    #   (misty-manor-approach-v5.png / misty-manor-ballroom-v3.png)。
+    #   霜の砦 (frost-approach / frost-hall-big) と同じ作り方 (格子の無い絵 + コードで重ねた原点 0・64px 丁度の線 + -nogrid)。
+    # ⚠ out 名は旧 room_misty-manor_nN_map と衝突させない (a0/a1。旧 2 枚の jpg は消さない)。
+    #   ★貼り付け (ROOM_PAINTINGS_DEF の a0big/a1big) と buildMistyManorRun の 2 ノード化は**項目1** (同じ実行)。
+    "manor-approach": {
+        "src": r"..\assets\maps\misty-manor-approach-v5.png",
+        "out": "room_misty-manor_a0_map",      # ★貼り先 = 霧の館 道中ノード a0「玄関広間」(廃坑 n0 と同じ 33x22)
+        "desc": "湖畔の小道 (西の端から噴水の前庭 → 玄関広間 → 東の廊下の口まで途切れない道・row 10/11 付近 = 入口から廊下の口まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,               # 等倍 (2112x1408 をそのまま 33x22 マスに切る = 恒等の焼き)。
+        # ⚠ 33x22 = 3:2 = 既存 LINT_PAINTING_ASPECTS の「ノードボス 9x6 (3:2)」と同比なので在庫に行は要らない
+        #   (33*6 = 198 = 22*9)。廃坑 goblin-mine n0 (ENTRY=33x22)・灰鐘/巣穴/小屋/墓所/積み荷/霜の砦 a0big と同サイズ。
+    },
+    "manor-ballroom-big": {
+        "src": r"..\assets\maps\misty-manor-ballroom-v3.png",
+        "out": "room_misty-manor_a1_map",      # ★貼り先 = 霧の館 ボスノード a1「水没した舞踏の間」(廃坑 n1 と同じ 39x23)
+        "desc": "館の奥 (西の扉 → 使用人の間・肖像の回廊・食堂・楽師の控え → 東の水没した舞踏の間の水鏡まで貫く横断路・row 10/11 付近)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        # ⚠ 39x23 = 1.6957 は灰鐘 a1big のときに在庫へ 1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = 足さない。
+        #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23)・灰鐘/巣穴/小屋/墓所/積み荷/霜の砦 a1big と同サイズ。
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
