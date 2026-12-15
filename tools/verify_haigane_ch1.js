@@ -127,6 +127,10 @@ const MUTATIONS = {
   innhookmiss: { files: ['tavern.html'], expect: ['(3-innhook)', '(3-tap)'], why: '宿の create から onNpcTap を外す (吹き出しだけ)',
     anchor: '      crowd: (window.NPC_CROWD && NPC_CROWD.HAIGANE_INN) || null,\n      onNpcTap: haiganeInnOnNpcTap',
     patch:  '      crowd: (window.NPC_CROWD && NPC_CROWD.HAIGANE_INN) || null   /* ★変異innhookmiss: onNpcTap を外した */' },
+  // (3-innbig-390/1280) 宿の create から insets を外す → 宿の zoom が 12/14 の広い倍率に戻り銀の鹿亭と一致しなくなる
+  innnoinsets: { files: ['tavern.html'], expect: ['(3-innbig-390)', '(3-innbig-1280)'], why: '宿の create から insets を外す (宿が広い倍率に戻り銀の鹿亭と不一致)',
+    anchor: '      insets: haiganeInnInsets,   /* ★[2026-12-15] 銀の鹿亭と同じ帯を引いて同じ倍率に (fit のときだけ中身がある) */',
+    patch:  '      /* ★変異innnoinsets: insets を渡さない (= 宿が 12/14 の広い倍率に戻る → 一致 check が赤) */' },
   // (3-plazahook) 闇市の呼び口にも onNpcTap を混ぜる (罠H 違反 = 闇市でカードが出る口ができる)
   plazahook: { files: ['tavern.html'], expect: ['(3-plazahook)'], why: '闇市の create にも onNpcTap を混ぜる (罠H 違反)',
     anchor: '      image: "assets/plaza_undercity.jpg",',
@@ -231,6 +235,37 @@ let results = [];
 function check(name, cond, detail) {
   results.push({ name, ok: !!cond, detail: detail || '' });
   console.log((cond ? '  PASS' : '  FAIL') + ' ' + name + (detail ? '  — ' + detail : ''));
+}
+
+/* ★[2026-12-15・宿の縮尺] 宿 (眠れる猪亭) と銀の鹿亭を **同じ画面サイズで並べて**縮尺を測る (項目1 の受入)。
+ *   silver = 銀の鹿亭 (__TAVERN_TV.zoom() + 静的 #tavernHero の実寸 getBoundingClientRect) /
+ *   inn    = 宿 (map-walk の .mwStage の transform scale + .mwHero の実寸)。
+ *   ⚠ 両者は同じ #title / #questBoard / body.compact を読む (= 同じ insets) ので、insets が揃えば zoom も揃う。
+ *   ⚠ compact の枝は setViewport の isMobile/hasTouch が決める (hasTouch=true → hover:none → compact)。
+ *      390×844 は compact (= 計画窓と同条件)、1280×800 は desktop (= 非 compact = insets が zoom を左右する枝)。
+ *   開いた宿へ resize を 1 発送って銀の鹿亭→宿 の順に layout を走らせ、body.compact を揃えてから読む。 */
+async function measureScaleAt(page, W, Hh, mobile) {
+  await page.setViewport({ width: W, height: Hh, isMobile: !!mobile, hasTouch: !!mobile });
+  await sleep(150);
+  return await page.evaluate(async () => {
+    const sleep2 = (ms) => new Promise(r => setTimeout(r, ms));
+    try { window.__haiganeTV.openInn(); } catch (e) {}
+    await sleep2(90);
+    window.dispatchEvent(new Event('resize'));
+    await sleep2(140);
+    const silverZoom = (window.__TAVERN_TV && typeof window.__TAVERN_TV.zoom === 'function') ? window.__TAVERN_TV.zoom() : null;
+    const compact = (window.__TAVERN_TV && typeof window.__TAVERN_TV.compact === 'function') ? window.__TAVERN_TV.compact() : null;
+    const sh = document.getElementById('tavernHero');
+    const silverHeroW = sh ? Math.round(sh.getBoundingClientRect().width * 1000) / 1000 : null;
+    const stage = document.querySelector('#haiganeInnViewport .mwStage');
+    let innZoom = null;
+    if (stage) { const m = /scale\(([-\d.]+)\)/.exec(stage.style.transform || ''); innZoom = m ? parseFloat(m[1]) : null; }
+    const ih = document.querySelector('#haiganeInnViewport .mwHero');
+    const innHeroW = ih ? Math.round(ih.getBoundingClientRect().width * 1000) / 1000 : null;
+    const spriteScale = ih ? (parseFloat(ih.style.width) / 96) : null;
+    try { window.__haiganeTV.closeInn(); } catch (e) {}
+    return { silverZoom, innZoom, silverHeroW, innHeroW, spriteScale, compact };
+  });
 }
 
 /* 廃坑クリア済み + 闇市解放 + 夜固定 (御者が出る・プラザのフック検算が開ける) のセーブ。Lv3 (xp 3000)。 */
@@ -454,8 +489,24 @@ async function runPass(puppeteer, browserPath) {
     check('(3-innmap) 宿 map-walk が v2 縮尺 (COLS 15 / ROWS 10 / TILE 96 = 1 マス=人 1 人)', !!c3.mapDims && c3.mapDims.COLS === 15 && c3.mapDims.ROWS === 10 && c3.mapDims.TILE === 96, JSON.stringify(c3.mapDims));
     check('(3-innbfs) 宿 MASK v2 を 4 近傍 BFS = 歩ける床が全連結 (孤立 0)', !!c3.innBfs && c3.innBfs.total > 0 && c3.innBfs.isolated === 0, JSON.stringify(c3.innBfs));
     check('(3-innnpc) 村人 3 人がすべて歩ける床に隣接 (NPC_CROWD.validate I1/I2/I3 合格)', !!c3.innVal && c3.innVal.ok === true && c3.npcKeys.length === 3, 'ok=' + (c3.innVal && c3.innVal.ok) + ' problems=' + JSON.stringify(c3.innVal && c3.innVal.problems) + ' keys=' + JSON.stringify(c3.npcKeys));
-    // ★[2026-12-14・項目5] 既定 v2 では宿の人を 2 倍 (spriteScale=2 → 主人公/村人の描画幅 192px = 96×2)。?innbig=0 の腕は (5b) で測る。
-    check('(3-innbig) 宿の人が既定で 2 倍 (spriteScale=2 → 主人公/村人の描画が 192px)', !!c3.innEntry && c3.innEntry.spriteScale === 2 && c3.heroW === 192 && c3.npcW === 192, 'scale=' + (c3.innEntry && c3.innEntry.spriteScale) + ' heroW=' + c3.heroW + ' npcW=' + c3.npcW);
+    // ★[2026-12-15・宿の縮尺] 既定で宿 (眠れる猪亭) を銀の鹿亭と「完全に同じ縮尺」に。2 つの画面サイズで
+    //   「人の倍率 1」「宿 zoom と銀の鹿亭 zoom の差 < 0.001」「主人公の描画の差 ≤ 1px」を測る。
+    //   ⚠ 計画窓の実測と同条件: 390×844 (isMobile・hasTouch = compact) と 1280×800 (desktop = 非 compact)。
+    //   ⚠ 測り終えたら縦画面 420×820 (他フェーズの前提) へ戻す。
+    const sc390 = await measureScaleAt(page, 390, 844, true);
+    check('(3-innbig-390) 既定で宿が銀の鹿亭と同縮尺 (390×844 compact): 人 1 倍 / zoom 差<0.001 / 主人公の描画差≤1px',
+      sc390.spriteScale === 1 && sc390.silverZoom != null && sc390.innZoom != null &&
+      Math.abs(sc390.innZoom - sc390.silverZoom) < 0.001 &&
+      sc390.silverHeroW != null && sc390.innHeroW != null && Math.abs(sc390.innHeroW - sc390.silverHeroW) <= 1,
+      JSON.stringify(sc390));
+    const sc1280 = await measureScaleAt(page, 1280, 800, false);
+    check('(3-innbig-1280) 既定で宿が銀の鹿亭と同縮尺 (1280×800 desktop): 人 1 倍 / zoom 差<0.001 / 主人公の描画差≤1px',
+      sc1280.spriteScale === 1 && sc1280.silverZoom != null && sc1280.innZoom != null &&
+      Math.abs(sc1280.innZoom - sc1280.silverZoom) < 0.001 &&
+      sc1280.silverHeroW != null && sc1280.innHeroW != null && Math.abs(sc1280.innHeroW - sc1280.silverHeroW) <= 1,
+      JSON.stringify(sc1280));
+    await page.setViewport({ width: 420, height: 820 });
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
 
     // §3b 御者: goblin-mine クリアで出る / 未クリアで出ない (フラグの反転)
     const c3b = await page.evaluate(() => {
@@ -817,6 +868,26 @@ async function runPass(puppeteer, browserPath) {
     });
     check('(5b-innbig0) ?innbig=0 で宿は v2 (15×10・TILE96) のまま人は 1 倍 (96px) へ戻る',
       c5b.opened === true && c5b.heroW === 96 && c5b.npcW === 96 && !!c5b.dims && c5b.dims.COLS === 15 && c5b.dims.ROWS === 10 && c5b.dims.TILE === 96, JSON.stringify(c5b));
+
+    /* ══════════ Phase 5c: ?innfit=0 で 12/14 の姿へ戻る (撤退スイッチ・項目2) ══════════
+     *   既定は人 1 倍・insets あり (銀の鹿亭と同縮尺) だが、?innfit=0 では 12/14 の中身 =
+     *   spriteScale=2 (主人公/村人の描画 192px) + insets 無しの広い倍率へ 1 バイトも変えず戻る。
+     *   ⚠ Phase 4 の ?haigane=0 が sessionStorage に焼くので ?haigane=1 で開き直す。 */
+    await page.goto('http://localhost:' + PORT + '/' + TAV('&haigane=1&innfit=0'), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForFunction("window.__haiganeTV && window.MAP_WALK && window.NPC_CROWD", { timeout: 20000 });
+    const c5c = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      let opened = false; try { opened = !!window.__haiganeTV.openInn(); } catch (e) {}
+      await sleep(250);
+      let heroW = null, npcW = null, dims = null;
+      try { const h = document.querySelector('#haiganeInnViewport .mwHero'); heroW = h ? parseFloat(h.style.width) : null; } catch (e) {}
+      try { const nn = document.querySelector('#haiganeInnViewport .mwNpc'); npcW = nn ? parseFloat(nn.style.width) : null; } catch (e) {}
+      try { const m = window.__haiganeTV.map; dims = { COLS: m.COLS, ROWS: m.ROWS, TILE: m.TILE }; } catch (e) {}
+      try { window.__haiganeTV.closeInn(); } catch (e) {}
+      return { opened, heroW, npcW, dims };
+    });
+    check('(5c-innfit0) ?innfit=0 で 12/14 の姿 (spriteScale=2 → 主人公/村人の描画 192px・v2 のまま)',
+      c5c.opened === true && c5c.heroW === 192 && c5c.npcW === 192 && !!c5c.dims && c5c.dims.COLS === 15 && c5c.dims.ROWS === 10 && c5c.dims.TILE === 96, JSON.stringify(c5c));
 
   } catch (e) {
     check('(FATAL) 例外なく通し', false, String((e && e.message) || e));
