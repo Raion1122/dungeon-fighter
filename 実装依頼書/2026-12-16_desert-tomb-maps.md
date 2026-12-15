@@ -1,0 +1,143 @@
+# 砂漠の忘れられた墳墓のマップを廃坑の縮尺へ — 3 部屋(24×16 ×3)を 2 枚(道中 33×22・地下 39×23)に
+
+- **起草**: 2026-12-16(計画窓) / **ステータス**: **承認済 2026-12-16**(判断点はおすすめのまま)
+- **依頼者の決定(2026-12-15)**: 戦闘マップ描き直しの 4 回目。絵は **道中 v3(`desert-tomb-approach-v3`)と地下 v2(`desert-tomb-depths-v2`)で採用**。3 部屋を 2 枚にまとめる(依頼者の選択)。
+- **前例(写す元)**: 3 部屋 → 2 枚は灰鐘 第1話 `実装依頼書/2026-12-13_haigane-ch1-maps.md`(`HAIGANE_MAP_OFF`)。2 枚の作り・検証は霜の砦 `2026-12-15_frost-hold-maps.md` / 霧の館 `2026-12-15_misty-manor-maps.md`。⭐ 迷ったら霧の館(いちばん新しい)の実装と検証の直し方(ボス戦の駆動・`--part`・変異アンカーの一意性・(6a) 基準の前倒し)を読んで同じ形にする。
+- **今の墳墓**: `buildDesertTombRun` の 3 ノード・`ROOM_PAINTINGS_DEF["desert-tomb"]` の `n0big/n1big/n2big`。本件は**部屋の作りだけ**を差し替える。敵の数値・報酬・台詞・A2(封印の碑文)の文面・遺物は変えない。
+- ⭐ 行番号は書かない(ずれる)。実装窓は着手前に**名前で**測り直す。
+
+---
+
+## 0. 項目の割り方(裏実行 2 回)
+
+| 項目 | 中身 | 終わりの印 |
+|---|---|---|
+| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `DESERT_MAP_OFF`(`?desertmap=0`)+ `buildDesertTombRun` の新しい 2 ノード / A2 の位置・石段の情景文(§6)/ 旧 3 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(推奨レベル・4 人(既存の smoke と同じ値)・autoplay)・`?desertmap=0` で今の 3 ノード |
+| 2 受入 | `smoke_desert_tomb.js` の言い直し + 新しい check と負のコントロール(§8)/ (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9)/ 強さ(assert しない) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+
+---
+
+## 1. 目的
+
+1. 砂漠の墳墓の戦闘マップを、廃坑・灰鐘・巣穴・小屋・墓所・積み荷・霜の砦・霧の館と同じ縮尺・描き込みにする。
+2. 話の流れ「砂丘の参道 → 封印の碑文の石碑 → 崩れた地上神殿の前庭(砂の落とし穴)→ 内陣 → 地下へ下る石段」「前室 → 壁龕の通廊 / 副葬品の間 → さらに下る石段 → 最奥の埋葬室(石棺・呪いの紋)」を、**道中 1 枚 + 地下 1 枚**で見せる。「下るほど古い」は地下の絵の中の石段で出す。
+3. 旧 3 部屋はスイッチで戻せるように残す。
+
+---
+
+## 2. 着手前に名前で測ること(計画窓が main `c4362e0` で見た目安)
+
+- `buildDesertTombRun`: n0 崩れた地上神殿 / n1 地下第一層 / n2 最奥の埋葬室(boss)。どれも `[6,16,21,39]`(24×16)・`p6Node` 型・start (18,13)。出口は n0→n1・n1→n2 とも `at:[39,13]`・hint `always:true`。
+  - n0 slots: skeleton ×3 + zombie ×2(2 群)。n1 slots: skeleton ×3 + zombie ×2(2 群)。n2 slots: skeleton ×2 + zombie ×1 + boss `[35,13,"tombWarden"]`。**合計 13 体 + 墓守**。
+- `ROOM_PAINTINGS_DEF["desert-tomb"]` = `n0big/n1big/n2big`(どれも `sealRing`・`outdoor` 無し)。新版は **`a0big` に `outdoor: true`(砂丘の参道)、`a1big` には付けない**。テーマ `desert-tomb`(⛔ FIELD_THEMES に入れない)。
+- `SCENARIOS["desert-tomb"]`: `trapCount:1`・`trapTypeByNode:{n0:"sandfall",n1:"dart",n2:"tombCurse"}`・`hiddenChestCount:3`・`spawns`(`?graph=0` 用)。`NODE_EXTRA_SPAWN_KINDS` = `t["desert-tomb"] = { n0:["search","loot"], n1:["search","loot"], n2:["search"] }`。⇒ 2 ノードでは n0/n1 の宣言がそのまま効き、n2 は使われなくなるだけ(灰鐘と同じ・害なし)。**この表は変えない**(§6 J1)。
+- A2(`A2_EVENTS["desert-tomb"]`・key `a2_desert_tomb_seal`・謎解き history DC14)は `registerNodeEvent` で入口ノードの `nodeEventSpot(2,0)` に出る。新版の spot は §6。
+- `ROAD_CHEST_GOLD["desert-tomb"]`・`SCENARIO_AMBIENT`・`SCENARIO_TEX`・`THEMES`・音(18942 行あたりの表)・`checkDungeonClear` = 変えない。
+- ほかの行き先が desert-tomb の絵・マスクを借りていないか(計画窓の grep では `p6Node(..., "desert-tomb", ...)` は `buildDesertTombRun` の 3 つだけ。灰鐘 第1話は「desert-tomb を写した」だが自分の絵を持つ)を名前で確かめる。
+- `desert-tomb` を参照する tools(計画窓の grep): `smoke_desert_tomb` / `driver_mapeditor_painting` / `make_grid_map.py` / `probe_phase2_live_narration` / `verify_clear_narration` / `verify_clear_voice` / `verify_dragon_fold` / `verify_party_four` / `verify_quest_draw` / `verify_quest_visibility` / `verify_quest_walk` / `verify_world_map` / `verify_plaza_map` / `verify_tavern_map` / `verify_frost_hold` / `verify_silent_tomb` / `verify_lost_cargo` / `verify_witch_hut` / `verify_kobold_warren` / `verify_swamp_novice` / `verify_tower_mother`。⭐ このうち**座標・rect・n0big〜n2big・ノード数(3)**を握っているものだけが言い直しの対象。
+
+---
+
+## 3. 変更範囲
+
+| ファイル | 変更 |
+|---|---|
+| `tools/make_grid_map.py` | `GRIDS` に 2 行: `"desert-approach"`(src `r"..\assets\maps\desert-tomb-approach-v3.png"`・out `"room_desert-tomb_a0_map"`・cells (33,22))/ `"desert-depths"`(src `r"..\assets\maps\desert-tomb-depths-v2.png"`・out `"room_desert-tomb_a1_map"`・cells (39,23))。phase (0,0)・period (64.000,64.000)・tile 64。霧の館の 2 行の書き方に合わせる。⛔ 既存の行は変えない |
+| `assets/` | 焼き上がり `room_desert-tomb_a0_map.jpg` / `room_desert-tomb_a1_map.jpg`(旧 3 枚は消さない) |
+| `index.html` | `DESERT_MAP_OFF` 1 本 / `ROOM_PAINTINGS_DEF["desert-tomb"]` に `a0big`・`a1big` を足す(旧 3 キーはそのまま)/ `buildDesertTombRun` の頭で `if (!DESERT_MAP_OFF) { …新しい 2 ノード… }`、その下は今の 3 ノードのまま / A2 の spot と石段の情景文(§6)/ changelog |
+| `tools/smoke_desert_tomb.js` ほか | §8・§9 |
+
+⛔ **触らない**: 旧 3 ノードの中身・旧 `n0big/n1big/n2big` と旧 jpg 3 枚・`buildScenarioRun` の振り分け行・`ENEMY_TYPES` の数値・`SCENARIOS["desert-tomb"]`(罠・宝箱・報酬・台詞・spawns)・`NODE_EXTRA_SPAWN_KINDS`・A2 の文面・遺物・`checkDungeonClear`・`tavern.html`・`world.html`・`audio.js`・`js/map-walk.js`・`js/npc-crowd.js`・`js/handout-cards.js`・`js/df-mapdef.js`。
+
+---
+
+## 4. 地図 — 格子の検算 → 焼き付け → MASK
+
+- **元の絵**(読むだけ・codex1 から): `assets/maps/desert-tomb-approach-v3.png`(2112×1408・33×22)/ `desert-tomb-depths-v2.png`(2496×1472・39×23)。どちらも `-nogrid` 版あり。格子は原点 (0,0)・64.000px。
+- **焼き**: 3 指標(drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%・⛔ 閾値を緩めない)。
+- **MASK の下書き**(計画窓の通り抜け確認の表・厳しめ): `C:\Users\PC_User\AppData\Local\df-duet\notes\desert-tomb-maps\approach-v3.walk.txt` / `depths-v2.walk.txt`。2×2 の駒で入口 → 出口・開けた場所まで届くことは確認済み。5 規則(霧の館と同じ)でゆるめて書き直す。
+  - 道中: 西の端 (0,10)〜(0,11) が入口。砂丘の参道(行 9〜11)→ 封印の碑文の石碑(列 7・行 7〜8 = 塞ぐ)→ 崩れた外壁の口(列 9〜11)→ 前庭(列 11〜21・行 4〜16。列柱 7 本・砂の落とし穴の窪み (18,9) は絵の飾り = 落とし穴は塞がない)→ 内陣の門(列 22〜23・行 9〜11)→ 内陣(列 23〜30)→ 東の下り石段 (29〜32,9〜11) が出口。列柱・門柱・祭壇 2 つ・火鉢 4 つ・崩れた石塊・外の岩と骨は塞ぐ。⚠ v2 の山犬の像(12〜13,9〜11)は v3 で消した = 床。
+  - 地下: 西の上り石段 (0,10)〜(0,12) が入口。前室(列 3〜9・行 7〜13)→ 中央の広間(列 10〜22・行 9〜13)/ 北の壁龕の通廊(列 11〜23・行 4〜8)/ 南の副葬品の間(列 10〜22・行 13〜20)→ さらに下る石段(列 22〜25・行 9〜12)→ 最奥の埋葬室(列 25〜37・行 4〜20)。石棺(列 34〜37・行 8〜13)・山犬の像 2 つ・火鉢 4 つ・壺・木箱・倒れた石像・壁龕は塞ぐ。呪いの紋(中心 (29,11))は床。
+- **gates**(絵ローカル): 道中 `a0big` = 右の出口(行 10 のあたり)/ 地下 `a1big` = `left:[0,11]` のあたり。⚠ lint(`graph-gate-not-floor` / `graph-dir-mismatch`)を通る値に合わせる。
+
+---
+
+## 5. 2 ノードの組み方(既定 = 新版)
+
+rect は霜の砦・霧の館と同じ: **n0 道中 = `[3,20,24,52]`(global = 絵ローカル + (20,3))/ n1 地下 = `[2,17,24,55]`(global = 絵ローカル + (17,2))**。
+
+| | n0「崩れた地上神殿」(start) | n1「地下の墓道と埋葬室」(boss) |
+|---|---|---|
+| 絵 | `a0big`(道中 v3・`outdoor: true`) | `a1big`(地下 v2) |
+| 起点 | 西の端 絵ローカル (2,10) → global (22,13)(`start` を明示) | 左ゲート (0,11) → global (17,13)、`NODE_ENTRY_INSET` で (19,13) |
+| 敵 | 前庭の群れ = 旧 n0 の 1 群目(skeleton ×2 + zombie ×1)を前庭の中央(絵ローカル (15,9)・(15,11)・(16,10) 付近)/ 内陣の群れ = 旧 n0 の 2 群目(skeleton ×1 + zombie ×1)を内陣の石段の手前((28,8)・(28,12) 付近) | 中央の広間の群れ = 旧 n1 の 5 体(skeleton ×3 + zombie ×2・§6 J2)を広間の中央(絵ローカル (14〜16, 10〜12))/ 埋葬室 = 旧 n2(skeleton ×2 + zombie ×1)を呪いの紋のまわり((28,10)・(28,12)・(29,11) 付近)+ 墓守 `tombWarden` を石棺の前((31,11) 付近) |
+| 出口 | 東の下り石段 → n1(`dir:"right"`・at = gate の global・hint は今の n0→n1 の文のまま) | `[]` |
+
+- 敵の数と顔ぶれは今と同じ(合計 skeleton 8 + zombie 5 + tombWarden 1)。
+- ⭐ 距離の決まり:
+  - n0: 起点から最初の群れまで 5 タイル以上 / A2 の spot(§6)から最初の群れまで近接の交戦距離(4.17)より遠い = A2 が先に開く / 前庭と内陣の 2 群は**別の戦闘**(合流半径 12.5 タイルより離す・実測で別戦闘になること)。
+  - n1: 入場から全員 13 タイル以上(ボスノードの入場の語りの最中に戦闘が始まらない)/ 広間の群れと埋葬室の群れは別の戦闘 / 埋葬室の 3 体 + 墓守は 1 つの戦闘。墓守は入場から約 29 タイルと遠い = 霧の館・霜の砦と同じ「遠いボスに戦闘が届かない」の駆動の直しが要る。
+- ⚠ 座標は目安。MASK の `.` に乗ること・距離を実測で合わせる。墓守の体のマス(`unitBodyTiles`)が全部 `.` であること。`p6Node` は rect・`paint`・`density:0`・`start` を全部明示する。
+
+---
+
+## 6. イベントと判断点
+
+- **A2(封印の碑文)の spot**: 新版の道中では石碑が絵ローカル (7,7〜8) にあるので、spot を **石碑の前 = `nodeEventSpot(6,0)`(絵ローカル (6,10))** にする(灰鐘 第1話の `(scenarioId === "haigane-ch1" && !HAIGANE_MAP_OFF) ? nodeEventSpot(5,1) : nodeEventSpot(2,0)` と同じ形で 1 行足す)。`?desertmap=0` と他シナリオは従来どおり `nodeEventSpot(2,0)`。
+- **石段の情景文**: 旧 n1→n2 の出口 hint の文(「さらに下る石段の底から、乾いた砂のにおいと古代の気配が濃くなる。最奥の埋葬室が——墓守の眠る間が近い」)を、新版の地下で**さらに下る石段の手前(絵ローカル (21,11) 付近)に近づいたとき 1 回だけ** `showDMMessage` で出す(`registerNodeEvent`・判定なし・⛔ `Math.random` を引かない・戦闘中は出さない = 既存の tick のガードに従う)。旧版では今の出口 hint のまま。
+- **判断点(おすすめ)**:
+  - **J1 罠**: 2 ノードになると罠は n0 = 砂の落とし穴・n1 = 壁龕の矢の 2 つになり、「墓所の呪い」(n2)は語られなくなる。**おすすめ = 表を変えない**(灰鐘と同じ。呪いの紋は絵で見せる)。
+  - **J2 旧 n1 の 2 群目**: 地下の広さでは「広間・石段の上・埋葬室」の 3 つを別の戦闘にできない(合流半径 12.5 タイル)。**おすすめ = 旧 n1 の 5 体を広間の 1 つの戦闘にまとめる**(数値は変えず、強さは §8 で測って報告)。ほかの案 = 埋葬室の戦闘に足す(墓守戦が重くなる)/ 2 体を減らす(敵の数が変わる)。
+- 宝箱・罠の置き場は `NODE_EXTRA_SPAWN_KINDS` の n0/n1 宣言で決まる(座標を握っていない見込み)。握っていれば報告に書く(今回は付け替えない)。
+
+---
+
+## 7. 撤退スイッチ
+
+- **`?desertmap=0`** — 今の 3 ノード(24×16 ×3)に戻す。`DESERT_MAP_OFF` を `MANOR_MAP_OFF` の隣に同じ形で宣言(RUN の即時評価より前)。分岐は `buildDesertTombRun` の頭と、A2 の spot・石段の情景文だけ。旧経路は 1 バイトも書き換えない。
+- ⚠ 宿から入るので、URL のスイッチは index.html へは自動で渡らない。テストは index 直起動で両腕を当てる。
+
+---
+
+## 8. 受入 — `tools/smoke_desert_tomb.js` の言い直しと追加
+
+- **言い直し**: ノード数(3)・rect・ノードの絵(n0big〜n2big)・敵のタイル・出口の at・ボス戦の駆動を握っている check を、既定 = 新版の値へ。`?desertmap=0` の腕では今の値のまま緑。変異アンカーは行を変えずに残し、**原本で 1 か所だけに一致する**ことを確かめる。
+- **追加(既定 = 新版)**:
+  1. 2 ノード・entry n0・boss n1・bossKind `tombWarden`。n0 の絵が `a0big`(33×22・`outdoor` 付き)・n1 が `a1big`(39×23・`outdoor` 無し)で、`largeRoomSize()` が両方で非 null。
+  2. MASK を 4 近傍 BFS: 起点 → 出口、n1 の入場 → 全敵のタイルに届く。孤立 0。墓守の体のマスが全部 '.'。
+  3. 敵の内訳が合計で今と同じ(skeleton 8・zombie 5・tombWarden 1)で、§5 の距離の決まりを満たす。
+  4. A2 が最初の戦闘より先に開く(霧の館の (8c) と同じ縛り方)/ 石段の情景文が 1 回だけ出る。
+  5. `?desertmap=0` で 3 ノード・旧 `n0big/n1big/n2big`・A2 の spot (2,0) に戻る(両腕の反転で測る)。
+  6. 起動時 lint error 0。
+- **負のコントロール**(`--negative`・予告の赤が欠けたら exit 1): 例 = a1big の MASK で入口の列を塞ぐ / `DESERT_MAP_OFF` を常に真にする / 墓守のタイルを壁のマスにする。罠E の自己検査を入れる。
+- **強さ**(assert しない): 1 周クリア(推奨レベル・4 人(既存の smoke と同じ値)・autoplay)を N=4 で流し、クリア率・所要時間・倒れた人数を、旧 3 ノードの値と並べて報告する(J2 で広間の戦闘が 5 体になるため)。
+- 1 本が 10 分を超えるなら、霧の館と同じ `--part` で分けて流せるようにする。
+
+---
+
+## 9. (6a) の基準・言い直しが要る既存の検証・非退行(名指しで前景で流す)
+
+- ⚠ **(6a)(spawnTraps 基準の横断比較)を持つ検証**(`verify_lost_cargo` ほか)で desert-tomb が正当に drift したら、霧の館と同じ形で**基準を本体コミットへ前倒し**する(閾値は緩めない・check は消さない・他の行き先の基準はそのまま)。霧の館では項目2 で先回りして入れた = 今回も項目2 で先に入れる。
+- `smoke_desert_tomb` / `driver_mapeditor_painting` / `driver_graph_p6` / `verify_clear_narration` / `verify_quest_walk` / `verify_lost_cargo` / `verify_silent_tomb` / `verify_frost_hold` / `smoke_misty_manor` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1`(ほかの行き先を壊していないこと)。
+- `driver_mapeditor_painting` の golden が変わるなら同期して理由を報告に書く。
+- 全数走査はしない。
+
+---
+
+## 10. 実機/実感の確認(依頼者)
+
+- PC とスマホで砂漠の墳墓を通しで遊び、廃坑・灰鐘と同じ縮尺に見えるか。石碑の前で碑文の場面が開くか。地下の「さらに下る石段」で古さの手触りが伝わるか。
+
+---
+
+## 11. changelog(index.html を触るので必須)
+
+例:「砂漠の忘れられた墳墓の戦場を、廃坑と同じ大きな 2 枚(砂丘と地上神殿・地下の墓道と埋葬室)に描き直しました」。
+
+---
+
+## 12. やらないこと
+
+- 敵の数値・報酬・台詞・A2 の文面・遺物・罠と宝箱の表の変更。
+- 火口の社(別の依頼書 `2026-12-16_crater-shrine-maps.md`。同じ 4 回目。実装は墳墓の後)。
+- Codex への新しい絵の依頼(2 枚は決定済み)。
