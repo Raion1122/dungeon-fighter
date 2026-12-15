@@ -117,3 +117,12 @@ var HAIGANE_INN_SPRITE_SCALE = HAIGANE_INN_FIT ? 1
 
 - 実機(PC / iPhone)での目視。縦横の回転で一致が保たれるかの体感確認。
 - `verify_plaza_map` の (5b) `js/npc-crowd.js` 既存ドリフトは本件と無関係(別途ベースライン更新で解消)。
+
+---
+
+## 1b. 仕上げ — `verify_plaza_map` (5b) の基準前倒し(`f92960b`)
+
+(5b) の赤は宿の縮尺作業(`6247cd1`/`731f2c0`/`702fd2d`)が `js/npc-crowd.js` の
+眠れる猪亭 (`HAIGANE_INN`) ブロックだけを v1→v2 へ正当に書き換えたドリフト。`NPC_REV=702fd2d`
+を新設し npc-crowd.js の照合基準だけを last-touch へ前倒し(tavern.html(5a)/town.html は `5a588b5`・
+BASE `c310d8c` は不動・check/閾値はそのまま)。**`verify_plaza_map` 43/43 PASS**(前 42/43)。
