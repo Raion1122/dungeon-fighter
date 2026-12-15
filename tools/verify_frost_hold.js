@@ -217,6 +217,25 @@ const BASE_INDEX = gitShow(F_INDEX);
 const BASE_WMAP = gitShow(F_WMAP);
 if (BASE_INDEX.indexOf('giantRockThrow') >= 0 || BASE_WMAP.indexOf('frost_peak') >= 0) vetFail('BASE_REV ' + BASE_REV + ' に霜の巨人の砦が在る (着手前でない)');
 
+/* ★[2026-12-15 項目2・2a] (6a) の基準をシナリオ別に前倒し (既定 = BASE_REV 0298eca)。
+ *   廃坑縮尺化 (2 大部屋化) で spawnTraps の RNG が正当に drift した 4 シナリオを、それぞれの縮尺化 commit へ前倒しする
+ *   (墓所 verify_silent_tomb の ?__base=N と同型)。⛔ 閾値は緩めない・check も消さない・frost-hold 自身の比較は変えない。
+ *   各 commit 以降 HEAD まで、そのシナリオの spawnTraps 関連の index.html は byte 不変 (後続の縮尺化は別シナリオだけを触る)
+ *   = ?__base=N = 現在の配信と一致 = (6a) 緑。arm 2..5 を ?__base=2..5 で配る (BASE_REV は ?__base=1・frost-hold 自身は除外)。
+ *   ⚠ これらの基準は本件より後の commit なので frost-hold を含むが、(6a) の spawnTraps 比較にだけ使う = 起動時の
+ *     「BASE_REV に霜の巨人が在れば止める」番人 (BASE_REV のみ) とは無関係。 */
+const WARREN = 'kobold-warren', WITCH = 'witch-hut', TOMB = 'silent-tomb', CARGO = 'lost-cargo';
+const SPAWN_BASE = { [WARREN]: '67cbacf', [WITCH]: '276e792', [TOMB]: '4574425', [CARGO]: '606abde' };   // 各シナリオの 2 大部屋化 commit
+const SPAWN_BASE_ARM = { [WARREN]: 2, [WITCH]: 3, [TOMB]: 4, [CARGO]: 5 };                                // ?__base=N の N
+const SPAWN_BASE_FLAG = { [WARREN]: 'WARREN_MAP_OFF', [WITCH]: 'HAG_MAP_OFF', [TOMB]: 'TOMB_MAP_OFF', [CARGO]: 'CARGO_MAP_OFF' };   // 縮尺化の後であることの印
+const SPAWN_BASE_INDEX = {};   // arm (2..5) → その縮尺化 commit の index.html (文字列)
+for (const sid of Object.keys(SPAWN_BASE)) {
+  const rev = SPAWN_BASE[sid], s = gitShowAt(rev, F_INDEX);
+  if (s === null) { console.error('[vet] git show ' + rev + ':index.html に失敗 (' + sid + ' 用の (6a) 基準)'); process.exit(2); }
+  if (s.indexOf(SPAWN_BASE_FLAG[sid]) < 0) vetFail('(6a) の ' + sid + ' 用の基準 ' + rev + ':index.html に ' + SPAWN_BASE_FLAG[sid] + ' が無い (2 大部屋化の後でない)');
+  SPAWN_BASE_INDEX[SPAWN_BASE_ARM[sid]] = s;
+}
+
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 15 本)。逐語は HEAD 5cfdf10 (項目2 の後) の行で取った。
  * ⚠ どれも 1 行 → 1 行 (行数不変)。n = 原本に出る回数 (既定 1)。⚠ 他ドライバのアンカーと重ならない行を選んだ (罠E・起動時に検査)。
@@ -473,6 +492,7 @@ function keepBaseFacts() {
 console.log('[vet] 装置: 変異 ' + MUT_ORDER.length + ' 本の注入点はすべて原本で所定の数 (配信 5 ファイル合算)・行数不変・他ドライバとアンカーの重なり 0'
   + ' / 基準 = git ' + BASE_REV + ' (index.html ' + BASE_INDEX.length + ' 文字・js/world-map.js 点 ' + BASE_COUNTS.nodes + ' 道 ' + BASE_COUNTS.edges + ' 刻み点 ' + BASE_COUNTS.steps + ')'
   + ' / 関数ごとの基準 KEEP_BASE = ' + J(KEEP_BASE)
+  + ' / (6a) のシナリオ別基準 SPAWN_BASE = ' + J(SPAWN_BASE)
   + ' / 配信バイトの place = "' + PLACE_OF(PRISTINE[F_TAVERN]) + '"');
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -502,6 +522,9 @@ function startServer(port, mutKey) {
   for (const f of SERVED) frozen[f] = Buffer.from(servedFile(f, mutKey), 'utf8');
   const BS = baseSetOf(mutKey);   // ★[#110] basemove だけ別の版
   const baseBuf = { [F_INDEX]: Buffer.from(BS.index, 'utf8'), [F_WMAP]: Buffer.from(BS.wmap, 'utf8') };
+  /* ★[2026-12-15 項目2・2a] (6a) のシナリオ別の基準 (?__base=2..5 = 各縮尺化 commit の index.html)。mutKey に依らず固定 */
+  const spawnBaseBuf = {};
+  for (const arm of Object.keys(SPAWN_BASE_INDEX)) spawnBaseBuf[arm] = Buffer.from(SPAWN_BASE_INDEX[arm], 'utf8');
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
@@ -512,6 +535,8 @@ function startServer(port, mutKey) {
         res.setHeader('Cache-Control', 'no-store');
         if (rel === 'favicon.ico') { res.statusCode = 204; res.end(); return; }
         if (baseBuf[rel] && /[?&]__base=1(&|$)/.test(q)) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(baseBuf[rel]); return; }
+        const mBaseN = /[?&]__base=([2-5])(&|$)/.exec(q);   /* ★[2026-12-15 項目2・2a] (6a) のシナリオ別の基準 (index.html のみ) */
+        if (rel === F_INDEX && mBaseN && spawnBaseBuf[mBaseN[1]]) { res.setHeader('Content-Type', MIME['.html']); res.end(spawnBaseBuf[mBaseN[1]]); return; }
         if (frozen[rel]) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(frozen[rel]); return; }
         if (rel === '__blank.html') { res.setHeader('Content-Type', MIME['.html']); res.end('<!doctype html><title>blank</title>'); return; }
         const fp = path.join(ROOT, rel);
@@ -638,6 +663,9 @@ const NODE_SNAP = (GIANT) => {
     loaded: !!p.loaded, tw: p.tw, th: p.th, nw: p.img ? p.img.naturalWidth : null, nh: p.img ? p.img.naturalHeight : null,
     bakeTile: (p.img && p.tw && p.th && p.img.naturalWidth / p.tw === p.img.naturalHeight / p.th) ? p.img.naturalWidth / p.tw : null }));
   try { const D = ROOM_PAINTINGS_DEF['frost-hold']; o.outdoorFlags = D ? Object.keys(D).map((k) => [k, !!D[k].outdoor]) : null; } catch (e) { o.outdoorFlags = null; }
+  /* ★[2026-12-15 項目2・2a] いま使われているノードの paint キー (既定 = a0big/a1big・?frostmap=0 = n0big/n1big)。
+   *   (2d) が固定キー ['n0big','n1big'] をやめ、実際に貼られたキーの outdoor フラグを縛る (両腕で緑) 用。 */
+  try { o.paintKey = (MAPDEF && MAPDEF.rooms && MAPDEF.rooms[0] && MAPDEF.rooms[0].painting) ? MAPDEF.rooms[0].painting.key : null; } catch (e) { o.paintKey = null; }
   o.traps = window.__frostHoldTV ? window.__frostHoldTV.traps() : traps.map((t) => ({ tx: t.tx, ty: t.ty, type: t.type }));
   o.rockLen = Array.isArray(window.__giantRockProbe) ? window.__giantRockProbe.length : null;
   o.breathLen = Array.isArray(window.__coldBreathProbe) ? window.__coldBreathProbe.length : null;
@@ -1255,18 +1283,19 @@ async function runSuite(browser, port, mutKey, label) {
       o.keys = Object.keys(SCENARIOS);
       return o;
     };
-    const runSpawn = async (sid, isBase, seed) => {
-      await gotoIndex(sp, sid, '?diag=1' + (isBase ? '&__base=1' : ''));
+    /* baseN: 0 = 現在の配信 / 1 = BASE_REV / 2..5 = 各縮尺化 commit (★[2026-12-15 項目2・2a] 縮尺化した 4 本だけ各自の commit) */
+    const runSpawn = async (sid, baseN, seed) => {
+      await gotoIndex(sp, sid, '?diag=1' + (baseN ? '&__base=' + baseN : ''));
       await sleep(800);
       return sp.evaluate(SPAWN, seed);
     };
-    const probeBase = await runSpawn(mainIds[0] || 'goblin-mine', true, 1);
+    const probeBase = await runSpawn(mainIds[0] || 'goblin-mine', 1, 1);
     const EXIST = (probeBase.keys || []).filter((k) => k !== FH);
     const ten = [];
     for (let i = 0; i < EXIST.length; i++) {
       const sid = EXIST[i], seed = 107000 + i * 7919;
-      const b = await runSpawn(sid, true, seed);
-      const c = await runSpawn(sid, false, seed);
+      const b = await runSpawn(sid, SPAWN_BASE_ARM[sid] || 1, seed);   // ★[項目2・2a] 縮尺化した 4 本 (巣穴/小屋/墓所/積み荷) は各自の commit (?__base=2..5)・他は BASE_REV (?__base=1)
+      const c = await runSpawn(sid, 0, seed);
       ten.push({ sid, base: b, cur: c });
     }
     await sp.close().catch(() => {});
@@ -1311,11 +1340,18 @@ async function runSuite(browser, port, mutKey, label) {
         && J(s0.player) === J([avText]) && J(s0.ally) === J([avText]) && J(s0.arg) === J(['引数の語り(検証)']) && J(s1.player) === J([iceText]),
       { n0: N0.traps, n1: N1.traps, av: avText, ice: iceText, say0: { player: s0.player, ally: s0.ally, arg: s0.arg, spawned: s0.spawned }, say1: { player: s1.player, spawned: s1.spawned } });
     const area0 = (p0.tw || 0) * (p0.th || 0), area1 = (p1.tw || 0) * (p1.th || 0);
-    const flags = N0.outdoorFlags || [];
-    R.check('(2d)', '霧: n0 (雪の峠道) は outdoor (ROOM_PAINTINGS_DEF の n0big・屋外の開放が 1 部屋以上) / n1 (大広間) は屋内 (n1big に outdoor なし・屋外の開放 0・探索済み < 絵の範囲 = 暗幕が効く)・どちらも isCustom (テーマ ' + FH + ')',
-      J(flags) === J([['n0big', true], ['n1big', false]]) && N0.custom && N0.themeId === FH && N1.custom && N1.themeId === FH && !!p0.loaded && !!p1.loaded
+    /* ★[2026-12-15 項目2・2a] (2d) 霧: 旧 n0big/n1big の固定一致を廃し、いま使われているノードの paint キー
+     *   (既定 = a0big/a1big・?frostmap=0 = n0big/n1big) を ROOM_PAINTINGS_DEF の outdoor フラグで縛る (両腕で緑)。
+     *   n0 (雪の峠道) の paint は outdoor:true・n1 (大広間) の paint は outdoor なし。閾値・live の暗幕判定
+     *   (屋外の開放が 1 部屋以上 / 屋外の開放 0・探索済み < 絵の範囲) は不変。 */
+    const outMap = {}; for (const kv of (N0.outdoorFlags || [])) outMap[kv[0]] = kv[1];
+    const paint0 = N0.paintKey, paint1 = N1.paintKey;
+    const paint0Outdoor = !!paint0 && Object.prototype.hasOwnProperty.call(outMap, paint0) && outMap[paint0] === true;
+    const paint1Indoor = !!paint1 && Object.prototype.hasOwnProperty.call(outMap, paint1) && outMap[paint1] === false;
+    R.check('(2d)', '霧: いま使われている n0 (雪の峠道) の paint (' + paint0 + ') は outdoor (ROOM_PAINTINGS_DEF・屋外の開放が 1 部屋以上) / n1 (大広間) の paint (' + paint1 + ') は屋内 (outdoor なし・屋外の開放 0・探索済み < 絵の範囲 = 暗幕が効く)・どちらも isCustom (テーマ ' + FH + ')',
+      paint0Outdoor && paint1Indoor && N0.custom && N0.themeId === FH && N1.custom && N1.themeId === FH && !!p0.loaded && !!p1.loaded
         && !!N0.outdoor && N0.outdoor.rooms >= 1 && !!N1.outdoor && N1.outdoor.rooms === 0 && N1.outdoor.exploredNow < area1 && area0 > 0,
-      { flags, theme: [N0.themeId, N1.themeId], out0: N0.outdoor && { rooms: N0.outdoor.rooms, explored: N0.outdoor.exploredNow, area: area0 },
+      { paint: [paint0, paint1], outdoorFlags: N0.outdoorFlags, theme: [N0.themeId, N1.themeId], out0: N0.outdoor && { rooms: N0.outdoor.rooms, explored: N0.outdoor.exploredNow, area: area0 },
         out1: N1.outdoor && { rooms: N1.outdoor.rooms, explored: N1.outdoor.exploredNow, area: area1 } });
 
     /* ── §3 ── */
@@ -1466,8 +1502,8 @@ async function runSuite(browser, port, mutKey, label) {
       { narr: NARR && { scen: NARR.scen, paras: paras.length, seen: (NARR.seen || []).length, all: seenAll }, hall: H.hall, hallMs: H.hallMs, dragon: dragonSaid, afterBattle: B && B.hall,
         exist: ten.map((x) => ({ sid: x.sid, same: J(x.base.said) === J(x.cur.said) })) });
     /* ── §6 ── */
-    const tenRows = ten.map((x) => ({ sid: x.sid, traps: x.cur.traps.length, same: J(x.base.traps) === J(x.cur.traps), calls: [x.base.calls, x.cur.calls], next: x.base.next === x.cur.next }));
-    R.check('(6a)', '既存 ' + ten.length + ' シナリオ (' + BSET.rev + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が ' + BSET.rev + ' と同じ',
+    const tenRows = ten.map((x) => ({ sid: x.sid, baseRev: SPAWN_BASE[x.sid] || BSET.rev, traps: x.cur.traps.length, same: J(x.base.traps) === J(x.cur.traps), calls: [x.base.calls, x.cur.calls], next: x.base.next === x.cur.next }));
+    R.check('(6a)', '既存 ' + ten.length + ' シナリオ (' + BSET.rev + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数がそれぞれの基準の版と同じ (既定 ' + BSET.rev + '・縮尺化した ' + Object.keys(SPAWN_BASE).map((s) => s + ' だけ ' + SPAWN_BASE[s]).join('・') + ' = 各 2 大部屋化で正当に drift)',
       ten.length === 11 && EXIST.indexOf(FH) < 0 && ten.some((x) => x.cur.traps.length > 0)
         && ten.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: tenRows });
