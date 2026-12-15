@@ -150,7 +150,12 @@ const SARC_OLD = { c1: 32, c2: 36, r1: 11, r2: 15 };   // ?tombmap=0 の旧 n1bi
  *   landed した 67cbacf で kobold-warren の spawnTraps の RNG が正当に drift した (calls 102→190) ための前倒し。
  *   理由の分かる drift だけ基準を上げる・閾値は緩めない・check も消さない。?__base=2 で WARREN_BASE_REV を配る。 */
 const WARREN_BASE_REV = '67cbacf';
-const SPAWN_BASE = { [WARREN]: WARREN_BASE_REV };
+/* ★[2026-12-15 項目2・2c] 倉庫 (lost-cargo) も 606abde = 積み荷の 2 大部屋化 (CARGO_MAP_OFF・新 a0big/a1big) の commit へ前倒し
+ *   (巣穴と同型の第 3 基準)。606abde 以降 HEAD まで index.html は byte 不変 (以後は test/docs のみ) = 現在の配信と一致 = (6a) 緑。
+ *   606abde で lost-cargo の spawnTraps の RNG が正当に drift した (calls [168,243]) ための前倒し。閾値は緩めない・check も消さない。?__base=3 で CARGO_BASE_REV を配る。 */
+const CARGO_BASE_REV = '606abde';
+const SPAWN_BASE = { [WARREN]: WARREN_BASE_REV, [CARGO]: CARGO_BASE_REV };
+const SPAWN_BASE_ARM = { [WARREN]: 2, [CARGO]: 3 };   // それぞれの基準を配る腕 (?__base=N)
 /* (4c) 撤退の各段の地図の sha1 (先頭 16)。
  *   ★[#106 項目4] 魔女の小屋 (lakeside) が足されたので、その前にもう 1 段 retireHag() を挟む
  *     (= 6213fcb (#105 完了) の既定の地図 3dd5550782057025・verify_quest_walk (5a) の WANT_H0)。以後の 4 値は 1 文字も変えない。
@@ -199,6 +204,12 @@ let BASE_INDEX_WARREN = null;
 try { BASE_INDEX_WARREN = execFileSync('git', ['-C', ROOT, 'show', WARREN_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
 catch (e) { console.error('[vet] git show ' + WARREN_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
 if (BASE_INDEX_WARREN.indexOf('WARREN_MAP_OFF') < 0) vetFail('WARREN_BASE_REV ' + WARREN_BASE_REV + ' の index.html に WARREN_MAP_OFF が無い (巣穴の 2 大部屋化の後でない)');
+/* ★[2026-12-15 項目2・2c] (6a) の倉庫用の第 3 基準 (?__base=3 で配る)。CARGO_MAP_OFF が在る版 = 積み荷の 2 大部屋化の後であることを検算
+ *   (⛔ ここは glareDC の有無では縛らない。606abde は墓所 #105 より後なので glareDC を既に含む)。 */
+let BASE_INDEX_CARGO = null;
+try { BASE_INDEX_CARGO = execFileSync('git', ['-C', ROOT, 'show', CARGO_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+catch (e) { console.error('[vet] git show ' + CARGO_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
+if (BASE_INDEX_CARGO.indexOf('CARGO_MAP_OFF') < 0) vetFail('CARGO_BASE_REV ' + CARGO_BASE_REV + ' の index.html に CARGO_MAP_OFF が無い (積み荷の 2 大部屋化の後でない)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 11 本 + signclash)。逐語は HEAD f1b0d6b (項目2 の実装後) の行で取った。
@@ -420,6 +431,7 @@ function startServer(port, mutKey) {
   }
   const baseBuf = Buffer.from(BASE_INDEX, 'utf8');
   const baseBuf2 = Buffer.from(BASE_INDEX_WARREN, 'utf8');   /* ★[2026-12-15 項目2] (6a) の巣穴用の第 2 基準 (?__base=2) */
+  const baseBuf3 = Buffer.from(BASE_INDEX_CARGO, 'utf8');    /* ★[2026-12-15 項目2・2c] (6a) の倉庫用の第 3 基準 (?__base=3) */
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
@@ -431,6 +443,7 @@ function startServer(port, mutKey) {
         if (rel === 'favicon.ico') { res.statusCode = 204; res.end(); return; }
         if (rel === F_INDEX && /[?&]__base=1(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf); return; }
         if (rel === F_INDEX && /[?&]__base=2(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf2); return; }
+        if (rel === F_INDEX && /[?&]__base=3(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf3); return; }
         if (frozen[rel]) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(frozen[rel]); return; }
         if (rel === '__blank.html') { res.setHeader('Content-Type', MIME['.html']); res.end('<!doctype html><title>blank</title>'); return; }
         const fp = path.join(ROOT, rel);
@@ -1255,7 +1268,7 @@ async function runSuite(browser, port, mutKey, label) {
       o.keys = Object.keys(SCENARIOS);
       return o;
     };
-    /* baseN: 0/false = 現在の配信 / 1 = BASE_REV / 2 = WARREN_BASE_REV (★[2026-12-15 項目2] 巣穴だけ基準を前倒し) */
+    /* baseN: 0/false = 現在の配信 / 1 = BASE_REV / 2 = WARREN_BASE_REV / 3 = CARGO_BASE_REV (★[2026-12-15 項目2・2c] 巣穴・倉庫だけ基準を前倒し) */
     const runSpawn = async (sid, baseN, seed) => {
       await gotoIndex(sp, sid, '?diag=1' + (baseN ? '&__base=' + baseN : ''));
       await sleep(800);
@@ -1266,7 +1279,7 @@ async function runSuite(browser, port, mutKey, label) {
     const nine = [];
     for (let i = 0; i < EXIST.length; i++) {
       const sid = EXIST[i], seed = 105000 + i * 7919;
-      const b = await runSpawn(sid, SPAWN_BASE[sid] ? 2 : 1, seed);   // ★[項目2] 巣穴 (kobold-warren) は ?__base=2 (67cbacf)
+      const b = await runSpawn(sid, SPAWN_BASE_ARM[sid] || 1, seed);   // ★[項目2/2c] 巣穴 ?__base=2 (67cbacf)・倉庫 ?__base=3 (606abde)・他 1 (BASE_REV)
       const c = await runSpawn(sid, false, seed);
       nine.push({ sid, base: b, cur: c });
     }
@@ -1420,7 +1433,7 @@ async function runSuite(browser, port, mutKey, label) {
     /* ── §6 ── */
     const nineRows = nine.map((x) => ({ sid: x.sid, traps: x.cur.traps.length, same: J(x.base.traps) === J(x.cur.traps), calls: [x.base.calls, x.cur.calls], next: x.base.next === x.cur.next,
       types: Array.from(new Set(x.cur.traps.map((t) => t[2]))) }));
-    R.check('(6a)', '既存 ' + nine.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が ' + BASE_REV + ' と同じ',
+    R.check('(6a)', '既存 ' + nine.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数がそれぞれの基準の版と同じ (既定 ' + BASE_REV + '・' + WARREN + ' だけ ' + WARREN_BASE_REV + '・' + CARGO + ' だけ ' + CARGO_BASE_REV + ' = 各 2 大部屋化で正当に drift)',
       nine.length === 9 && EXIST.indexOf(ST) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(CARGO) >= 0 && nine.some((x) => x.cur.traps.length > 0)
         && nine.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: nineRows });
