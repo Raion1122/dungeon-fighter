@@ -118,12 +118,19 @@ for (const rel of ['tavern.html', 'js/tavern-map.js', 'js/town-map.js', 'town.ht
    と同じ「基準を last-touch へ移す」手当て)。
    5a588b5 = 全数走査 (sweep1213) の複製元・= 現在の HEAD。tavern.html / town.html / js/npc-crowd.js とも作業ツリーと
    LF 正規化でバイト一致を確認済み (= 将来この 3 範囲が動けば (5a)(5b) はまた赤 = 退行検知は生きている)。
-   ⛔ c310d8c (BASE) は (5c) と闇市由来 JS 2 本 (tavern-map / town-map) の基準なので動かさない (= 闇市が変わっていないことの確かめは残す)。 */
+   ⛔ c310d8c (BASE) は (5c) と闇市由来 JS 2 本 (tavern-map / town-map) の基準なので動かさない (= 闇市が変わっていないことの確かめは残す)。
+   ★[2026-12-15・1b] このあと 12/14 の宿の作業 (6247cd1 / 731f2c0 / 702fd2d) が npc-crowd.js の 眠れる猪亭 (HAIGANE_INN) の
+   ブロックだけを正当に書き換えた (v1→v2 座標・女将の床)。差分は HAIGANE_INN 内だけで TAVERN / TOWN / REUNION / PLAZA /
+   validate / NPC_CROWD export に触れない (git diff 5a588b5..702fd2d で確認)。⇒ npc-crowd.js の照合基準だけを last-touch の
+   702fd2d (= NPC_REV・HEAD と LF 一致 sha 4bfba03) へさらに前倒しし、tavern.html (5a initTavernMap) / town.html は 5a588b5 据え置き。 */
 const SHELL_REV = '5a588b5';
+const NPC_REV   = '702fd2d';   /* ★[2026-12-15・1b] js/npc-crowd.js だけ基準を宿 v2 の last-touch へ前倒し (上のコメント) */
+const SHELL_REVS = { 'tavern.html': SHELL_REV, 'town.html': SHELL_REV, 'js/npc-crowd.js': NPC_REV };
 const SHELL = {};
 for (const rel of ['tavern.html', 'town.html', 'js/npc-crowd.js']) {
-  try { SHELL[rel] = execFileSync('git', ['show', SHELL_REV + ':' + rel], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }); }
-  catch (e) { console.error('[driver] git show ' + SHELL_REV + ':' + rel + ' が読めません: ' + String(e.message || e).slice(0, 200)); process.exit(2); }
+  const rev = SHELL_REVS[rel];
+  try { SHELL[rel] = execFileSync('git', ['show', rev + ':' + rel], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }); }
+  catch (e) { console.error('[driver] git show ' + rev + ':' + rel + ' が読めません: ' + String(e.message || e).slice(0, 200)); process.exit(2); }
 }
 
 /* 変異 (依頼書 §8 の表)。edits = [[file, anchor, patch], ...]。⚠ アンカーも置換も 1 行に収める */
@@ -828,16 +835,16 @@ async function mainFlow(browser, vpName) {
     const b5 = ['js/tavern-map.js', 'js/town-map.js', 'town.html', 'js/npc-crowd.js'].map((rel) => {
       const now = frozen(rel);
       if (rel === 'town.html' || rel === 'js/npc-crowd.js') {
-        /* ★[2026-12-07] town.html / ★[2026-12-13] js/npc-crowd.js は SHELL_REV (現在の正当な姿) と直に比べる
-           (town.html = c310d8c 以降の UI 重厚感 Phase1-3 等 / npc-crowd.js = 灰鐘の御者ブロックの追加 を、正当な差として拾わないため)。
+        /* ★[2026-12-07] town.html は SHELL_REV / ★[2026-12-15・1b] js/npc-crowd.js は NPC_REV (702fd2d) と直に比べる
+           (town.html = c310d8c 以降の UI 重厚感 Phase1-3 等 / npc-crowd.js = 灰鐘の御者・宿 v2 ブロックの追加・書き換え を、正当な差として拾わないため)。
            SHELL は既に #100 PLAZA / #101 / #102 / 灰鐘を含むので drop100 / drop101 / undo102 は当てない。
            残る闇市由来の JS 2 本 (tavern-map / town-map) は従来どおり c310d8c (BASE) とバイト一致 = 闇市側は無傷。 */
-        return { rel, same: lf(now) === lf(SHELL[rel]), raw: Buffer.compare(now, SHELL[rel]) === 0, bytes: now.length, base: SHELL_REV };
+        return { rel, same: lf(now) === lf(SHELL[rel]), raw: Buffer.compare(now, SHELL[rel]) === 0, bytes: now.length, base: SHELL_REVS[rel] };
       }
       const base = BASE[rel];
       return { rel, same: drop100(rel, lf(now)) === lf(base), raw: Buffer.compare(now, base) === 0, bytes: now.length, base: BASE_REV };
     });
-    check('(5b) js/tavern-map.js / js/town-map.js は ' + BASE_REV + ' (闇市側・バイト一致)・town.html / js/npc-crowd.js は ' + SHELL_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
+    check('(5b) js/tavern-map.js / js/town-map.js は ' + BASE_REV + ' (闇市側・バイト一致)・town.html は ' + SHELL_REV + '・js/npc-crowd.js は ' + NPC_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
     const parts5c = [['const PLAZA_ITEMS_TV = {', '\n  };'], ['const PLAZA_ITEMS_COMMON_TV = {', '\n  };'], ['function refreshPlazaStock(', '\n  }\n']].map(([a, z]) => {
       const n = sliceTo(tvNow, a, z), bb = sliceTo(tvBase, a, z);
       return { from: a, len: n && n.length, same: !!n && n.length > 200 && n === bb };
