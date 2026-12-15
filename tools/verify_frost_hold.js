@@ -4,8 +4,8 @@
  *   (依頼書 実装依頼書/2026-11-04_frost-hold.md §8 = 受入条件の唯一の正。型 = tools/verify_witch_hut.js)
  * ════════════════════════════════════════════════════════════════════════════════
  *   node tools/verify_frost_hold.js                          # 素
- *   node tools/verify_frost_hold.js --negative               # 先に素の基準 → 変異 17 本 (port 10691〜10705 + 10730〜10731)
- *   node tools/verify_frost_hold.js --negative --only rockall,nocooldown
+ *   node tools/verify_frost_hold.js --negative               # 先に素の基準 → 変異 20 本 (port 10691〜10705 + 10730〜10734)
+ *   node tools/verify_frost_hold.js --negative --only maskblock,frostmapoff,giantwall   # ★[項目2・2b] §8 の 3 本だけ
  *   node tools/verify_frost_hold.js --mutate keepsteps       # 変異 1 本を載せて手回し (担当表を実走で決める用)
  *   node tools/verify_frost_hold.js --verbose                # 緑の節の詳細も全部出す
  * exit 0=期待どおり / 1=FAIL あり・変異の空振り・担当が絞れていない・注入行が実行されていない
@@ -95,8 +95,18 @@
  *   - ⛔ timeout コマンドで包まない。⛔ 8765 (試遊サーバ) に触らない。
  *   - 判定行は `  ✓ (1a) …` / `  ✗ (1a) …`、総括行は `  N/N PASSED   FAILED 0   PENDING 0`。
  *
- * ■ ポート = **10690** (素) / 変異 **10691〜10705** (15 本・MUTATIONS の並び順) + #110 の 2 本 **10730〜10731** (--port-ext)。
+ * ■ ポート = **10690** (素) / 変異 **10691〜10705** (15 本・MUTATIONS の並び順) + #110 の 2 本 **10730〜10731** +
+ *   ★[項目2・2b] §8 の 3 本 **10732〜10734** (maskblock / frostmapoff / giantwall・--port-ext 既定 10730〜)。
  *   (10706〜 = verify_clear_chests・10720〜 = verify_world_autowalk)
+ *
+ * ■ ★[2026-12-15 項目2・2b] §8 の追加 check (依頼書 §8・積み荷 verify_lost_cargo / 墓所 verify_silent_tomb の §8 と同型)
+ *   §8 (8a) n0 の絵 = a0big (33×22・outdoor) / n1 = a1big (39×23・outdoor 無し)・__largeRoomSize が両ノードで非 null
+ *      (8b) 本番の MASK (ROOM_PAINTINGS_DEF の blocked を paintingBlockedTilesFor で解く) を 4 近傍 BFS:
+ *           n0 宣言起点 (MAPDEF.start) → 出口の手前・各敵、n1 入場 → 巨人・冬狼・各敵に届く・巨人の体の上下が床 (両ノードとも孤立 0)
+ *      (8c) n0 = orcGrunt×2 + orcArcher×2 / n1 = winterWolf×1 + frostGiant×1 (鍵 ⊆ HOLD_TYPES)・宣言起点→最寄り ≥5・n0 4 体の最大ペア <12.5 (1 戦闘)・n1 入場→巨人/冬狼 ≥13
+ *      (8d) ?frostmap=0 で砦が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)
+ *      (8e) 起動時 lint error 0 (buildFrostHoldRun の run を DFMapDef.lintRun・[graph] の aspect/gate/dir 警告も 0)
+ *   負のコントロール 3 本: maskblock (a1big 入場の列を壁 ⇒ (8b)) / frostmapoff (FROST_MAP_OFF 常真 ⇒ (8a)(8d)) / giantwall (巨人の上を壁 ⇒ (8b))。罠E の自己検査は起動時に通す。
  */
 'use strict';
 
@@ -315,6 +325,21 @@ const MUTATIONS = {
   keepdrift: [
     { file: F_INDEX, from: '    function checkDungeonClear() {', blankAfter: true },
     { file: F_INDEX, from: A_SEAM, to: A_SEAM + ' ' + HIT('keepdrift') + ';   /* ★変異keepdrift */' }],
+  /* ★[2026-12-15 項目2・2b] a1big (砦の中) の入場の行 (local col0-15・起点 local (2,11) = global (19,13)) を壁で塞ぐ。
+   *   アンカーは row 11 の行コメント付きで一意 (row 10・11 は盤面文字列 "...................................###." が同一なので、
+   *   コメントが無いと二重一致する = 積み荷 maskblock / 墓所 maskblock と同型・§13-6 (B) の申し送り)。 */
+  maskblock: [
+    { file: F_INDEX, from: '               "...................................###.",   // 11  ★入場の行 (col0 = 西の門・起点 col2) / 霜の巨人 frostGiant の床 (col33)',
+      to: '               (' + HIT('maskblock') + ', "################...................###."),   // 11 ★変異maskblock a1big 入場の列(col0-15)を壁に' }],
+  /* ★[2026-12-15 項目2・2b] FROST_MAP_OFF を常に真にする (= 既定でも旧 n0big/n1big の 2 ノードになる = 積み荷 cargomapoff と同型)。 */
+  frostmapoff: [
+    { file: F_INDEX, from: '      try { return new URLSearchParams(window.location.search).get("frostmap") === "0"; }',
+      to: '      try { ' + HIT('frostmapoff') + '; return new URLSearchParams(window.location.search).get("frostmap") !== "__never__"; }   /* ★変異frostmapoff */' }],
+  /* ★[2026-12-15 項目2・2b] 霜の巨人の新座標 (global (50,13) = a1big local (33,11)) の**上のタイル** (global (50,12) =
+   *   local (33,10) = 巨人の縦 1x3 の体の上端) を MASK の壁マスへ。アンカーは row 10 の行コメント付きで一意。 */
+  giantwall: [
+    { file: F_INDEX, from: '               "...................................###.",   // 10  ★霜の巨人の上 (col33)',
+      to: '               (' + HIT('giantwall') + ', ".................................#.###."),   // 10 ★変異giantwall 巨人の上(col33)を壁に' }],
 };
 /* 変異 → 基準の差し替え (本番ファイルではなくドライバ自身の基準を動かす変異)。⛔ ここに無い変異は BASE_REV + KEEP_BASE */
 /* ★[2026-12-07] basemove は既定版を 614270e へ丸ごと動かすが、上の 4 関数 (defeatEnemy / checkDungeonClear /
@@ -355,11 +380,23 @@ const NEG_EXPECT = {
      「既存の点」に吸い込んで素通り)。⚠ 起動時の番人 (BASE_REV に giantRockThrow / frost_peak が在れば exit 3) も罠 A を捕まえる。 */
   basemove:       ['(0b)', '(4b)'],
   keepdrift:      ['(6b)'],
+  /* ★[2026-12-15 項目2・2b] 入場の行を壁に = n1 起点が MASK の壁で 4 近傍 BFS が届かない ⇒ (8b) 必ず赤 (積み荷/墓所 maskblock と同型) */
+  maskblock:      ['(8b)'],
+  /* FROST_MAP_OFF 常真 = 既定でも旧 n0big/n1big へ ⇒ 絵の鍵 (8a) と ?frostmap=0 反転 (8d) が必ず赤 (旧幾何で他も崩れ得る) */
+  frostmapoff:    ['(8a)', '(8d)'],
+  /* 巨人の上のタイルを MASK の壁へ = 巨人の縦 1x3 の体の上端が壁 ⇒ (8b) の巨人の体の上下が床の縛りが必ず赤 */
+  giantwall:      ['(8b)'],
 };
 /* 変異 → 乱数の引きしだいで赤くなり得る節 (緑でも赤でも可) */
 const NEG_MAYBE = {
   keepsteps: [], keepedge: [], noedge: [], unlockfree: [], rockall: [], rocknear: [], nocooldown: [], nobreath: [], alwaysbreath: [],
   breathfull: [], breathboss: [], firebreathedit: [], nocoldimmune: [], noretire: [], shortcut: [], basemove: [], keepdrift: [],
+  /* ★[2026-12-15 項目2・2b] 入場が壁で live プレイヤーが隣へ退避 → 本番 aStar の (2b) が影響を受け得る (積み荷 maskblock の MAYBE と同型) */
+  maskblock: ['(2b)'],
+  /* 旧幾何で焼き検査・敵の距離・戦闘駆動・霧がずれ得る (絵の鍵 (8a)・反転 (8d) 以外) */
+  frostmapoff: ['(0a)', '(2a)', '(2b)', '(2c)', '(2d)', '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(3g)', '(3h)', '(3i)', '(4a)', '(8b)', '(8c)', '(8e)', '(0c)'],
+  /* 巨人の体の上が壁 = carved mapData 次第で本番 aStar の巨人体タイル (2b) も赤になり得る (門番が埋めれば緑) */
+  giantwall: ['(2b)'],
 };
 /* 依頼書 §8 の予想 (記録。⛔ 合否には使わない = 担当は実走で決める) */
 const NEG_PREDICTED = {
@@ -367,13 +404,15 @@ const NEG_PREDICTED = {
   nocooldown: ['(3b)'], nobreath: ['(3e)'], alwaysbreath: ['(3f)'], breathfull: ['(3e)'], breathboss: ['(3h)'], firebreathedit: ['(3h)'],
   nocoldimmune: ['(3d)'], noretire: ['(4b)'], shortcut: ['(1d)'],
   basemove: ['(6a)'], keepdrift: ['(6b)'],   // #110 依頼書 §8 (basemove は「(6a) など他の節」)
+  /* ★[2026-12-15 項目2・2b] 依頼書 §8 の負のコントロールの予想 (記録・合否には使わない) */
+  maskblock: ['(8b)'], frostmapoff: ['(8a)', '(8d)'], giantwall: ['(8b)'],
 };
 const MUT_ORDER = Object.keys(MUTATIONS);
 /* ポート: 先頭 15 本 = PORT+1〜PORT+15 (10691〜10705)。16 本目から = PORT_EXT〜 (10706〜 は verify_clear_chests・10720〜 は
    verify_world_autowalk の割当なので、#110 で足した 2 本は 10730〜10731) */
 const PORT_EXT = parseInt(arg('port-ext', '10730'), 10);
 const mutPort = (key) => { const i = MUT_ORDER.indexOf(key); return i < 15 ? PORT + 1 + i : PORT_EXT + (i - 15); };
-if (MUT_ORDER.length > 17) vetFail('変異は 17 本まで (ポート 10691〜10705 + 10730〜10731)');
+if (MUT_ORDER.length > 20) vetFail('変異は 20 本まで (ポート 10691〜10705 + 10730〜10734)');
 if (MUT_ORDER.some((k) => !NEG_EXPECT[k] || !NEG_MAYBE[k] || !NEG_PREDICTED[k])) vetFail('NEG_EXPECT / NEG_MAYBE / NEG_PREDICTED と MUTATIONS が揃っていない');
 for (const k of MUT_ORDER) {
   if (!NEG_EXPECT[k].length) vetFail('変異 ' + k + ' に必ず赤の節が無い');
@@ -561,7 +600,8 @@ function stopServer(srv) {
  * 結果
  * ══════════════════════════════════════════════════════════════════════════════ */
 const ALL_IDS = ['(0a)', '(0b)', '(0c)', '(0e)', '(1a)', '(1b)', '(1c)', '(1d)', '(1e)', '(1f)', '(2a)', '(2b)', '(2c)', '(2d)',
-  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(3g)', '(3h)', '(3i)', '(4a)', '(4b)', '(4c)', '(6a)', '(6b)'];
+  '(3a)', '(3b)', '(3c)', '(3d)', '(3e)', '(3f)', '(3g)', '(3h)', '(3i)', '(4a)', '(4b)', '(4c)', '(6a)', '(6b)',
+  '(8a)', '(8b)', '(8c)', '(8d)', '(8e)'];   /* ★[2026-12-15 項目2・2b] §8 の追加 check 5 本 (絵と大部屋ズーム / MASK 4 近傍 BFS / 敵の内訳と §5 距離 / ?frostmap=0 反転 / lint) */
 function mkResults() {
   const R = [];
   R.check = (id, name, ok, detail) => {
@@ -688,6 +728,53 @@ const NODE_SNAP = (GIANT) => {
     o.exitInner = [ex.at[0] - d[0], ex.at[1] - d[1]];
     const p = aStar(o.player.tx, o.player.ty, o.exitInner[0], o.exitInner[1]);
     o.pathToExit = p ? p.length : null;
+  }
+  /* ★[2026-12-15 項目2・2b] (8a) 大部屋ズーム / (8b) MASK 4 近傍 BFS (墓所 verify_silent_tomb (8b) と同型)。
+   *   largeRoom = 現在のノードの大部屋サイズ (__largeRoomSize・非 null = 大部屋ズームが効いている)。
+   *   ⚠⚠ (8b) は**本番の MASK そのもの** (ROOM_PAINTINGS_DEF の blocked) を本番と同じ 1 本
+   *   DFMapDef.paintingBlockedTilesFor で貼り先 rect へ解いて壁集合を作り、外周 (sealRing) と絵の外を壁にして
+   *   「絵の中だけ」を BFS する (carved mapData は門番 startKey/doorKeys/spawnKeys が穴を埋めるので使わない =
+   *   「入場の列を塞ぐ (maskblock)」「巨人の上を壁へ (giantwall)」の負のコントロールが空振りするのを防ぐ)。
+   *   起点は**宣言された入場タイル** (MAPDEF.start = 門 + NODE_ENTRY_INSET)。live の playerX/Y は入場が壁だと隣へ
+   *   退避するため使わない。巨人 (縦 1x3 マス) は立つタイルの上下 (絵ローカルで ±1 行) が MASK の床かつ到達、を併せて縛る。 */
+  o.largeRoom = (typeof window.__largeRoomSize === 'function') ? window.__largeRoomSize() : null;
+  {
+    const H = mapData.length, Wd = (mapData[0] || []).length;
+    const maskWall = new Set(); let bigRect = null;
+    try {
+      for (const p of roomPaintings) {
+        if (!p.blocked || !window.DFMapDef || typeof window.DFMapDef.paintingBlockedTilesFor !== 'function') continue;
+        const rect = [p.ty, p.tx, p.ty + p.th - 1, p.tx + p.tw - 1];
+        bigRect = rect;
+        for (const k of window.DFMapDef.paintingBlockedTilesFor(p.blocked, rect, Wd, H)) maskWall.add(k);
+        if (p.sealRing) {
+          for (let c = Math.max(0, rect[1]); c <= Math.min(Wd - 1, rect[3]); c++) { if (rect[0] >= 0 && rect[0] < H) maskWall.add(rect[0] * Wd + c); if (rect[2] >= 0 && rect[2] < H) maskWall.add(rect[2] * Wd + c); }
+          for (let r = Math.max(0, rect[0]); r <= Math.min(H - 1, rect[2]); r++) { if (rect[1] >= 0 && rect[1] < Wd) maskWall.add(r * Wd + rect[1]); if (rect[3] >= 0 && rect[3] < Wd) maskWall.add(r * Wd + rect[3]); }
+        }
+      }
+    } catch (e) { bigRect = null; }
+    const inRect = (x, y) => !!bigRect && y >= bigRect[0] && y <= bigRect[2] && x >= bigRect[1] && x <= bigRect[3];
+    const isMaskWall = (x, y) => (x < 0 || y < 0 || x >= Wd || y >= H || !inRect(x, y)) ? true : maskWall.has(y * Wd + x);
+    const st = (typeof MAPDEF !== 'undefined' && MAPDEF && MAPDEF.start && typeof MAPDEF.start.tx === 'number') ? MAPDEF.start : o.player;
+    const seen = new Set(); const sx = st.tx, sy = st.ty;
+    const startFloor = !isMaskWall(sx, sy);
+    if (startFloor) { seen.add(sx + ',' + sy); const q = [[sx, sy]];
+      while (q.length) { const cur = q.shift(), x = cur[0], y = cur[1];
+        for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny;
+          if (seen.has(k) || isMaskWall(nx, ny)) continue; seen.add(k); q.push([nx, ny]); } } }
+    /* ⚠ N1 のスナップは語りを待つため enemies.inactive=true の最中に撮る (line ~1244) ので inactive では絞らない (= 盤面に居る生きた敵すべて) */
+    const tgt = o.enemies.filter((e) => e.alive).map((e) => ({ t: e.type, tx: e.tx, ty: e.ty, ok: seen.has(e.tx + ',' + e.ty) }));
+    const exitOk = o.exitInner ? seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;
+    /* 巨人の縦 1x3 の体 = 立つタイルの上下 (絵ローカルで ±1 行) が MASK の床かつ到達か */
+    let giantBodyMask = null;
+    const gg = o.enemies.find((e) => e.alive && e.type === GIANT);
+    if (gg) {
+      const ax = gg.tx, ay = gg.ty;
+      giantBodyMask = { self: { tx: ax, ty: ay }, above: { tx: ax, ty: ay - 1, wall: isMaskWall(ax, ay - 1), reached: seen.has(ax + ',' + (ay - 1)) },
+        below: { tx: ax, ty: ay + 1, wall: isMaskWall(ax, ay + 1), reached: seen.has(ax + ',' + (ay + 1)) } };
+    }
+    o.bfs4 = { startFloor, start: { tx: sx, ty: sy }, livePlayer: o.player, reached: seen.size, exitOk, enemies: tgt, maskWalls: maskWall.size, rect: bigRect,
+      giantBodyMask, isolated: tgt.filter((e) => !e.ok).length + (o.exitInner && !exitOk ? 1 : 0) };
   }
   o.encActive = !!encounterActive;
   return o;
@@ -1300,6 +1387,27 @@ async function runSuite(browser, port, mutKey, label) {
     }
     await sp.close().catch(() => {});
 
+    /* ══════════ ★[2026-12-15 項目2・2b] §8 の構造読み: 既定 (新 a0big/a1big) と ?frostmap=0 (旧 n0big/n1big) の 2 腕で
+     *   buildFrostHoldRun のノードの絵の鍵・rect・boss・slots・宣言起点 (mapDef.start) と DFMapDef.lintRun を読む
+     *   (絵の鍵 = node.mapDef.rooms[0].painting.key・墓所 verify_silent_tomb の STRUCT と同型)。 */
+    const STRUCT = () => {
+      const read = (run) => ({ n: run.nodes.length, entry: run.entry, nodes: run.nodes.map((nd) => { const rm = nd.mapDef.rooms[0], p = rm.painting;
+        const st = (nd.mapDef && nd.mapDef.start) || rm.start || null;   /* 宣言された起点タイル (MAPDEF.start.tx/ty・入場の語りの距離の基準) */
+        return { id: nd.id, kind: nd.kind, paint: p ? p.key : null, theme: p ? p.theme : null, rect: rm.rect,
+          start: st ? { tx: st.tx, ty: st.ty } : null,
+          boss: rm.bossSlot ? rm.bossSlot[2] : null, slots: (rm.enemySlots || []).map((s) => s[2]) }; }) });
+      const o = {};
+      try { o.hold = read(buildFrostHoldRun()); } catch (e) { o.hold = null; o.holdErr = String(e.message); }
+      try { const run = buildFrostHoldRun(); const L = window.DFMapDef.lintRun({ entry: run.entry, nodes: run.nodes }); o.lint = { e: L.errors.map((x) => x.code), w: L.warnings.map((x) => x.code) }; } catch (e) { o.lint = null; o.lintErr = String(e.message); }
+      return o;
+    };
+    const g8 = await newPage();
+    await gotoIndex(g8, FH, '?diag=1');
+    const STRUCT_DEF = await g8.evaluate(STRUCT);
+    await gotoIndex(g8, FH, '?diag=1&frostmap=0');
+    const STRUCT_OFF = await g8.evaluate(STRUCT);
+    await g8.close().catch(() => {});
+
     /* ── §0 ── */
     const led = Array.isArray(N0.ledger) ? N0.ledger : [];
     const l0 = led.find((n) => n.id === 'n0') || {}, l1 = led.find((n) => n.id === 'n1') || {};
@@ -1522,6 +1630,51 @@ async function runSuite(browser, port, mutKey, label) {
       + (KEEP_BASE.defeatEnemy || '?') + ') の defeatEnemy が markHiddenFoeSlain を含む',
       kb.length > 0 && kb.every((r) => r.shown && r.inKeep && r.len > 100) && kb.some((r) => r.n === 'defeatEnemy' && r.mark),
       kb);
+    /* ══════════ ★[2026-12-15 項目2・2b] §8 の追加 check (8a)〜(8e) ══════════ */
+    const sd8 = STRUCT_DEF || {}, so8 = STRUCT_OFF || {};
+    const hd = sd8.hold, hdOff = so8.hold;
+    const p8_0 = (N0.paintings || [])[0] || {}, p8_1 = (N1.paintings || [])[0] || {};
+    const lr0 = N0.largeRoom, lr1 = N1.largeRoom;
+    const ofMap = {}; for (const kv of (N0.outdoorFlags || [])) ofMap[kv[0]] = kv[1];
+    R.check('(8a)', 'n0 の絵 = a0big (33×22・outdoor) / n1 = a1big (39×23・outdoor 無し)・__largeRoomSize が両ノードで非 null',
+      !!hd && hd.n === 2 && hd.nodes[0].paint === 'a0big' && hd.nodes[1].paint === 'a1big'
+        && /room_frost-hold_a0_map/.test(p8_0.src || '') && /room_frost-hold_a1_map/.test(p8_1.src || '')
+        && !!lr0 && lr0.w === 33 && lr0.h === 22 && !!lr1 && lr1.w === 39 && lr1.h === 23
+        && ofMap['a0big'] === true && ofMap['a1big'] === false,
+      { paint: hd && hd.nodes.map((n) => n.paint), lr: [lr0, lr1], src: [p8_0.src, p8_1.src], outdoorFlags: N0.outdoorFlags });
+    const gbm = N1.bfs4 && N1.bfs4.giantBodyMask;
+    R.check('(8b)', 'MASK を 4 近傍 BFS: n0 宣言起点 → 出口の手前・各敵、n1 入場 → 巨人・冬狼・各敵に届く・巨人の体の上下が床 (両ノードとも孤立 0)',
+      !!N0.bfs4 && N0.bfs4.startFloor && N0.bfs4.exitOk === true && N0.bfs4.isolated === 0
+        && !!N1.bfs4 && N1.bfs4.startFloor && N1.bfs4.isolated === 0
+        && (N1.bfs4.enemies || []).some((e) => e.t === GIANT && e.ok) && (N1.bfs4.enemies || []).some((e) => e.t === WOLF && e.ok)
+        && !!gbm && gbm.above.reached && !gbm.above.wall && gbm.below.reached && !gbm.below.wall,
+      { n0: N0.bfs4, n1: N1.bfs4 });
+    const dist = (a, b) => Math.hypot(a.tx - b.tx, a.ty - b.ty);
+    const n0e = (N0.enemies || []).filter((e) => e.alive), n1e = (N1.enemies || []).filter((e) => e.alive);
+    const n0grunt = n0e.filter((e) => e.type === 'orcGrunt'), n0arch = n0e.filter((e) => e.type === 'orcArcher');
+    /* 距離の基準は宣言された起点 (hd.nodes[].start = MAPDEF.start)。live の player はスプライト半幅の丸めで過小評価し得るので使わない (墓所 (8c) と同じ) */
+    const n0start = (hd && hd.nodes[0] && hd.nodes[0].start) || N0.player;
+    const n1start = (hd && hd.nodes[1] && hd.nodes[1].start) || N1.player;
+    const n0near = n0e.length ? Math.min.apply(null, n0e.map((e) => dist(n0start, e))) : null;
+    let n0pairMax = 0; for (const a of n0e) for (const b of n0e) n0pairMax = Math.max(n0pairMax, dist(a, b));
+    const giant1 = n1e.find((e) => e.type === GIANT), wolf1 = n1e.find((e) => e.type === WOLF);
+    const n1ToGiant = giant1 ? dist(n1start, giant1) : null, n1ToWolf = wolf1 ? dist(n1start, wolf1) : null;
+    const keysOK = n0e.concat(n1e).every((e) => HOLD_TYPES.indexOf(e.type) >= 0);
+    R.check('(8c)', 'n0 = orcGrunt×2 + orcArcher×2 / n1 = ' + WOLF + '×' + HALL_WOLVES + ' + ' + GIANT + '×1 (鍵 ⊆ ' + HOLD_TYPES.join('・') + ')・宣言起点→最寄り ≥5・n0 4 体の最大ペア <12.5 (1 戦闘)・n1 入場→巨人/冬狼 ≥13',
+      keysOK && n0grunt.length === 2 && n0arch.length === 2
+        && n1e.filter((e) => e.type === WOLF).length === HALL_WOLVES && n1e.filter((e) => e.type === GIANT).length === 1
+        && n0near !== null && n0near >= 5 && n0pairMax > 0 && n0pairMax < 12.5
+        && n1ToGiant !== null && n1ToGiant >= 13 && n1ToWolf !== null && n1ToWolf >= 13,
+      { n0near: n0near === null ? null : +n0near.toFixed(2), n0pairMax: +n0pairMax.toFixed(2), n1ToGiant: n1ToGiant === null ? null : +n1ToGiant.toFixed(2), n1ToWolf: n1ToWolf === null ? null : +n1ToWolf.toFixed(2),
+        keysOK, starts: [n0start, n1start], n0: n0e.map((e) => e.type), n1: n1e.map((e) => e.type) });
+    R.check('(8d)', '?frostmap=0 で砦が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)',
+      !!hdOff && hdOff.n === 2 && hdOff.nodes[0].paint === 'n0big' && hdOff.nodes[1].paint === 'n1big'
+        && !!hd && hd.nodes[0].paint === 'a0big' && hd.nodes[1].paint === 'a1big',
+      { def: hd && hd.nodes.map((n) => n.paint), off: hdOff && hdOff.nodes.map((n) => n.paint) });
+    R.check('(8e)', '起動時 lint error 0 (buildFrostHoldRun の run を DFMapDef.lintRun に掛けて errors 0・[graph] の aspect/gate/dir 警告も 0)',
+      !!sd8.lint && Array.isArray(sd8.lint.e) && sd8.lint.e.length === 0
+        && (!Array.isArray(sd8.lint.w) || !sd8.lint.w.some((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w))),
+      { lint: sd8.lint, off: so8.lint });
     /* ══════════ (0c) ══════════ */
     R.check('(0c)', '[装置] 全ページで pageerror 0 件 (段の例外は記録だけ: 例外の出た段の節が赤になる)', ctx.booted > 0 && ctx.errs.length === 0,
       '起動 ' + ctx.booted + ' 回 / pageerror ' + J(ctx.errs.slice(0, 3)) + ' / 段の例外 ' + J(STAGE_ERRS) + ' / 直接呼びの例外 ' + J((D || {}).err || null));
