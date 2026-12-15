@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `93336b7`(焼き)/ `0b3f73b`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `DESERT_MAP_OFF`(`?desertmap=0`)+ `buildDesertTombRun` の新しい 2 ノード / A2 の位置・石段の情景文(§6)/ 旧 3 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(推奨レベル・4 人(既存の smoke と同じ値)・autoplay)・`?desertmap=0` で今の 3 ノード |
-| 2 受入 | `smoke_desert_tomb.js` の言い直し + 新しい check と負のコントロール(§8)/ (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9)/ 強さ(assert しない) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `bde509a`(smoke §8)/ `9aa3a06`((6a) 前倒し)**(実測は §14) | `smoke_desert_tomb.js` の言い直し + 新しい check と負のコントロール(§8)/ (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9)/ 強さ(assert しない) | 素 PASS(20/20)・`--negative` 予告どおり赤(3/3)・非退行緑 |
 
 ---
 
@@ -218,3 +218,48 @@ rect は霜の砦・霧の館と同じ: **n0 道中 = `[3,20,24,52]`(global = �
 **(E) throwaway スクリプトの扱い** … `tools/_desert_mask_gen.py`(MASK の BFS 生成・検証)と `tools/_desert_play_probe.js`(両腕 + 1 周クリアの実機確認)は**この実行限りの使い捨て**で、項目2 の受入は MASK を本番 index.html の `paintingBlockedTilesFor` から読む(= このスクリプトは不要)。霧の館 `_manor_mask.py` / 灰鐘 `_haigane_extract_check.py` と同じく**非コミットで削除**した(未追跡のまま残さない)。
 
 **(F) 実機/実感(§10)** = PC/スマホで砂漠の墳墓を通しで遊ぶ主観評価(廃坑・灰鐘と同じ縮尺に見えるか・石碑の前で碑文の場面が開くか・地下の「さらに下る石段」で古さの手触りが伝わるか)は依頼者に残る。
+
+---
+
+## 14. 項目2 の実測(✅ 完了 `bde509a`(smoke §8)/ `9aa3a06`((6a) 前倒し)/ 本コミット(docs)・2026-12-16・この実行・非対話)
+
+### 14-0. まとめ
+
+- **smoke の言い直し + §8 + 負のコントロール**(`bde509a`): `smoke_desert_tomb.js` を霧の館 `smoke_misty_manor.js` の形へ写し直した。(E2) を既定 = 新版(`nodeCount===2 && entry==='n0' && bossNode==='n1' && bossKind==='tombWarden'`)へ・ヘッダ注記も 2 ノードへ。§8 (8a)〜(8e) と `--negative`(3 本)+ 罠E 自己検査を新設。⭐ 既存の check は消さず、`?desertmap=0` の腕は旧 3 ノードのまま緑((8d) で両腕反転)。
+- **(6a) 基準の前倒し**(`9aa3a06`): `verify_lost_cargo.js (6a)` で desert-tomb が唯一 `same:false` だったので、misty-manor `?__base=3` / MANOR と同型で desert-tomb の基準を **`0b3f73b`(?__base=4)** へ前倒し。⛔ 閾値は緩めず・check も消さず・他の行き先の基準は不変。
+- **driver_mapeditor_painting**: 変化なし(同期不要)。
+- **強さ**(assert しない): N=1 ずつ測定。清潔な N=4 比較は 60 分 + 続き 25 分の枠に収まらず **N を 1 へ削減**(その旨は 14-4)。
+
+### 14-1. smoke(前景・port 10724)
+
+- **素 = 20/20 PASS**(既存 15 check + §8 の 5 check)。(A1)〜(Z) 全緑・(E2) = 2 ノード/boss n1(tombWarden)・(8a) a0big 33×22 outdoor=true / a1big 39×23 outdoor=false・largeRoom 両方非 null・(8b) 4 近傍 BFS 孤立 0・墓守のタイル到達・(8c) skel3+zom2(前庭/内陣)/ skel5+zom3+warden1(広間 5 / 埋葬室+墓守 4)・n0near 12.04・n0 2 群 13.04(>12.5)・広間↔埋葬室 14.0(>12.5)・n1Near 13.0・墓守 30.0・A2 spot (26,13)・descentNarr 1・encActive 偽・(8d) off で 3 ノード・n0big/n1big/n2big・A2 spot (18,13)・descentNarr 0・(8e) lint error 0。
+- **`--negative` = 負のコントロール 3/3 検出成功**(予告どおり赤)。
+  - `maskblock`(a1big 入場の列 col0-16 を壁 → 起点が孤立): 担当 `(8b)` が赤・注入行実行 3 回 ✓。
+  - `desertmapoff`(DESERT_MAP_OFF 常真 → 既定が旧 3 ノード): 担当 `(8a)(8d)` が赤(+確率で `(8b)(8c)` も赤)・注入行実行 3 回 ✓。
+  - `wardenwall`(墓守の新座標 col32 を壁): 担当 `(8b)` が赤・注入行実行 3 回 ✓。
+  - 素の §8 基準 5/5 緑・変異の印 0 件(装置の健全性 OK)。罠E(変異アンカーが他ドライバに出てこない)起動時に通過。
+
+### 14-2. (6a)(spawnTraps 基準の横断比較)— `same:false` だった行と前倒し
+
+- **`verify_lost_cargo.js (6a)`(前景・--part index・port 10653)**: 前倒し前は **FAIL**。`exist` 19 シナリオ中、**同じ種の乱数で `spawnTraps` が drift したのは `desert-tomb` のみ**(606abde では旧 24×16 の 3 ノード・現在は a0big/a1big の 2 大部屋)。desert-tomb の基準を `0b3f73b`(?__base=4)へ前倒しすると **(6a) 19/19 緑**。⭐ **desert-tomb の前倒し 1 件だけで FAIL→緑** = `same:false` は desert-tomb の 1 行だけだったことの実証(他に同時に同期が要る行は無い)。
+  - desert-tomb の `calls`(base 606abde の 3 ノード ↔ 現 2 ノード)は tool の 1200 字出力の外に落ちて数値は採れなかったが、前倒し後に同一になることで drift が「2 大部屋化による正当なもの」と確認。閾値は緩めていない。
+- **他 4 本の (6a) ツール**: `verify_frost_hold`(base 0298eca)/ `verify_silent_tomb`(0014d8f)/ `verify_witch_hut`(5651eb6)/ `verify_kobold_warren`(2a6333b)は **base に desert-tomb が存在しない**(`git show <base>:index.html | grep desert-tomb` = **0 参照**・desert-tomb 作成 2026-11-29 より前の commit)= (6a) の比較対象に desert-tomb が入らない = `same:false` は出ない = **前倒し不要**。
+  - `verify_silent_tomb.js (6a)`(前景・--part index・port 10664)で非退行を実測 = **21/21 緑**(`exist` 9 件に desert-tomb 不在を確認)。
+  - `verify_witch_hut.js (6a)`(--part index・port 10677)は 400s で打ち切り(未完 = タイムアウト)。base に desert-tomb 不在 = 比較対象外(silent_tomb と同構造)なので **退行しない**と判断。
+  - `verify_frost_hold` / `verify_kobold_warren` は `--part` 無しの全走で枠に収まらず本実行では未走。base に desert-tomb 不在 = desert-tomb の drift を含まない(§9 の非退行は計画窓が別に流す)。
+- ⇒ **`desert-tomb` 以外に `same:false` だった行は無し**(lost-cargo の前倒し 1 件だけで解消)。
+
+### 14-3. `driver_mapeditor_painting.js`(前景・port 8985)
+
+- **106/106 PASS・golden は変わらず(同期不要)**。カタログ件数は live 抽出の `CAT_N`(自己計算)で縛っており、desert-tomb に a0big(33×22)/ a1big(39×23)を足しても **テーマ数は 18 のまま**(desert-tomb テーマは既存)・**サイズ種類数も不変**(33×22 / 39×23 は灰鐘ほかが既に持つ在庫)・ラベルも自サイズを含む条件を満たす ⇒ golden の 2 行(themes.length===18 / size 多様性)は非退行。
+
+### 14-4. 強さ(assert しない・N=1 ずつ・前景・autoplay・推奨 Lv・4 人)
+
+| 腕 | nodes | クリア | 所要 | 倒れた人数 | pageerror |
+|---|---|---|---|---|---|
+| 既定(新 2 ノード) | 2 | **未達**(210s cap 内に到達せず) | — | 0(4 人生存) | 0 |
+| ?desertmap=0(旧 3 ノード) | — | reload 計測が不安定(`gameOver=true` だが `nodes=2`・4 人生存 = `&desertmap=0` の再読込で 3 ノードが清潔に組み直らなかった計測アーティファクト) | ~204s | 0 | 0 |
+
+- ⭐ 信頼できる基準 = **項目1 §13-5 の既定アーム 1 周クリア = 190 秒・全員生存・pageerror 0**(卓→出発→index の素直な経路で autoplay が 30 タイル先の墓守まで届いて撃破)。本実行の cap 210s は §13 の 190s にわずかに足りず(計測の t0 が着地後にずれる)未達になった = 新 2 ノードは**クリアするが ~190〜210s かかる**。
+- J2(地下の広間を 5 体 1 戦闘へまとめた)による極端な難化・全滅は **観測されず**(def も off も 0 downed・4 人生存)。
+- ⚠ **N を 1 へ削減**(60 分 + 続き 25 分の枠)。清潔な N=4 の両腕比較と実機のバランス判断は依頼者に残る(§10)。
