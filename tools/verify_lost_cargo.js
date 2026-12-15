@@ -148,6 +148,14 @@ const CARGO_TYPES = ['rat', 'zombie', 'plagueFrog', 'plaguePriest'];   // ★[20
  *   = 既存シナリオの spawnTraps RNG が総崩れ (地図の欠陥でなく基準の腐敗)。606abde..HEAD の index.html は byte 不変
  *   (6fa32b5 は docs のみ) なので ?__base=1 = 現在の配信 = 既存シナリオは同一 (閾値は不変・項目2 は index.html を触らない)。 */
 const BASE_REV = '606abde';
+/* ★[2026-12-15 項目2・2c] (6a) の基準をシナリオ別に前倒し (既定 = BASE_REV)。霜の砦 (frost-hold) だけ 2fd0511 =
+ *   霜の砦の 2 大部屋化 (FROST_MAP_OFF) の commit へ (墓所 verify_silent_tomb の巣穴/倉庫基準と同型)。BASE_REV (606abde) 以降に
+ *   landed した 2fd0511 で frost-hold の spawnTraps の RNG が正当に drift した (calls 100→161・罠は雪崩 avalanche 1 つ) ための前倒し。
+ *   理由の分かる drift だけ基準を上げる・閾値は緩めない・check も消さない・他の行き先の基準は BASE_REV のまま。?__base=2 で FROST_BASE_REV を配る。 */
+const FROST = 'frost-hold';
+const FROST_BASE_REV = '2fd0511';
+const SPAWN_BASE = { [FROST]: FROST_BASE_REV };
+const SPAWN_BASE_ARM = { [FROST]: 2 };   // frost-hold だけ基準を前倒し (?__base=2 = FROST_BASE_REV)・他は 1 (BASE_REV)
 /* ★[2026-12-15 項目2・2b] 祭壇の台座 = 新 a1big の東の '#' ブロック (絵ローカル col33-37 / row8-13) を global (+17, +2) へ。
  *   旧 n1big 前提の { c1:37, c2:38, r1:12, r2:14 } (= 絵ローカル col21-22 / row6-8 + (16,6)) は廃止 (?cargomap=0 は index 区で測らない)。 */
 const ALTAR = { c1: 50, c2: 54, r1: 10, r2: 15 };
@@ -195,6 +203,12 @@ let BASE_INDEX = null;
 try { BASE_INDEX = execFileSync('git', ['-C', ROOT, 'show', BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
 catch (e) { console.error('[vet] git show ' + BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
 if (BASE_INDEX.indexOf('CARGO_MAP_OFF') < 0) vetFail('BASE_REV ' + BASE_REV + ' の index.html に CARGO_MAP_OFF が無い (廃坑縮尺 2 大部屋化の後でない = 基準が古すぎる)');
+/* ★[2026-12-15 項目2・2c] (6a) の霜の砦用の第 2 基準 (?__base=2 で配る)。FROST_MAP_OFF が在る版 = 霜の砦の 2 大部屋化の後であることを検算
+ *   (⛔ ここは CARGO_MAP_OFF の有無では縛らない。2fd0511 は積み荷 606abde より後なので CARGO_MAP_OFF を既に含む)。 */
+let BASE_INDEX_FROST = null;
+try { BASE_INDEX_FROST = execFileSync('git', ['-C', ROOT, 'show', FROST_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+catch (e) { console.error('[vet] git show ' + FROST_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
+if (BASE_INDEX_FROST.indexOf('FROST_MAP_OFF') < 0) vetFail('FROST_BASE_REV ' + FROST_BASE_REV + ' の index.html に FROST_MAP_OFF が無い (霜の砦の 2 大部屋化の後でない)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 13 本・★[項目2・2b] で maskblock/cargomapoff/priestwall を追加)。逐語は HEAD の行で取った。
@@ -383,6 +397,7 @@ function startServer(port, mutKey) {
   const frozen = {};
   for (const f of SERVED) frozen[f] = Buffer.from(servedFile(f, mutKey), 'utf8');
   const baseBuf = Buffer.from(BASE_INDEX, 'utf8');
+  const baseBuf2 = Buffer.from(BASE_INDEX_FROST, 'utf8');   /* ★[2026-12-15 項目2・2c] (6a) の霜の砦用の第 2 基準 (?__base=2) */
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
@@ -393,6 +408,7 @@ function startServer(port, mutKey) {
         res.setHeader('Cache-Control', 'no-store');
         if (rel === 'favicon.ico') { res.statusCode = 204; res.end(); return; }
         if (rel === F_INDEX && /[?&]__base=1(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf); return; }
+        if (rel === F_INDEX && /[?&]__base=2(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf2); return; }
         if (frozen[rel]) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(frozen[rel]); return; }
         if (rel === '__blank.html') { res.setHeader('Content-Type', MIME['.html']); res.end('<!doctype html><title>blank</title>'); return; }
         const fp = path.join(ROOT, rel);
@@ -1131,17 +1147,18 @@ async function runSuite(browser, port, mutKey, label) {
       o.keys = Object.keys(SCENARIOS);
       return o;
     };
-    const runSpawn = async (sid, isBase, seed) => {
-      await gotoIndex(sp, sid, '?diag=1' + (isBase ? '&__base=1' : ''));
+    /* baseN: 0/false = 現在の配信 / 1 = BASE_REV / 2 = FROST_BASE_REV (★[2026-12-15 項目2・2c] 霜の砦だけ基準を前倒し) */
+    const runSpawn = async (sid, baseN, seed) => {
+      await gotoIndex(sp, sid, '?diag=1' + (baseN ? '&__base=' + baseN : ''));
       await sleep(800);
       return sp.evaluate(SPAWN, seed);
     };
-    const probeBase = await runSpawn(MINE || 'goblin-mine', true, 1);
+    const probeBase = await runSpawn(MINE || 'goblin-mine', 1, 1);
     const EXIST = (probeBase.keys || []).filter((k) => k !== LC);
     const six = [];
     for (let i = 0; i < EXIST.length; i++) {
       const sid = EXIST[i], seed = 104000 + i * 7919;
-      const b = await runSpawn(sid, true, seed);
+      const b = await runSpawn(sid, SPAWN_BASE_ARM[sid] || 1, seed);   // ★[項目2/2c] frost-hold ?__base=2 (2fd0511)・他 1 (BASE_REV)
       const c = await runSpawn(sid, false, seed);
       six.push({ sid, base: b, cur: c });
     }
@@ -1291,10 +1308,12 @@ async function runSuite(browser, port, mutKey, label) {
       types: Array.from(new Set(x.cur.traps.map((t) => t[2]))) }));
     /* ★[2026-12-15 項目2・6a] 既存シナリオの本数は固定値 8 を廃し、live の SCENARIOS から導く (lost-cargo を除く全件)。
      *   行き先が増え続けるため (今は 20 鍵 = 本件除く 19)。巣穴 (WARREN) が居ることと最低 9 本は残す (超集合の sanity)。
-     *   基準は BASE_REV = 606abde (= 現在の配信・項目2 は index.html を触らない) なので既存全件が同一になるはず。 */
-    R.check('(6a)', '既存 ' + six.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS・lost-cargo を除く全件) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数が ' + BASE_REV + ' と同じ',
+     *   ★[2026-12-15 項目2・2c] 基準は既定 BASE_REV = 606abde だが、霜の砦 (FROST) だけ FROST_BASE_REV = 2fd0511 (霜の砦の 2 大部屋化・
+     *   FROST_MAP_OFF) へ前倒し = 2fd0511 で frost-hold の spawnTraps RNG が正当に drift した (calls 100→161) ため。各シナリオを
+     *   自分の基準の版と比べる (SPAWN_BASE_ARM) ので既存全件が同一になるはず。閾値は緩めず・check も消さず・他の行き先の基準は BASE_REV のまま。 */
+    R.check('(6a)', '既存 ' + six.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS・lost-cargo を除く全件) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数がそれぞれの基準の版と同じ (既定 ' + BASE_REV + '・' + FROST + ' だけ ' + FROST_BASE_REV + ' = 2 大部屋化で正当に drift)',
       six.length === EXIST.length && EXIST.length === (probeBase.keys || []).length - 1 && EXIST.length >= 9
-        && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && six.some((x) => x.cur.traps.length > 0)
+        && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(FROST) >= 0 && six.some((x) => x.cur.traps.length > 0)
         && six.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: sixRows });
     /* ══════════ ★[2026-12-15 項目2・2b] §8 の追加 check (8a)〜(8f) ══════════ */
