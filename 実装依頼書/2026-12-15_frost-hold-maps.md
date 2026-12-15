@@ -205,3 +205,68 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所・積み荷と同じ: **n0 �
 **(D) §9 の名指し非退行**(`driver_mapeditor_painting` / `driver_graph_p6` / `verify_clear_narration` / `verify_quest_walk` / `verify_lost_cargo` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1`)= 本実行では未走(時間)= 項目2 で前景で流す。
 
 **(E) end-to-end の Lv3・4 人・autoplay 1 周クリア** = 未実施(§13-4 の「遠いボス」懸念の実地確認)。
+
+---
+
+## 14. 項目2(2a)の実測(✅ 完了 `738f269`・2026-12-15・この実行・非対話)
+
+> 今回の範囲 = 申し送り (E) の 1 周クリア実測 + §8 の **言い直し**(§13-6 (A) の (2d)/(6a))だけ。§8 の
+> **追加 check 3 本+負のコントロール 3 本+罠E**(§13-6 (C))と §9 の残りの名指し非退行は次の実行(2b)。
+> ⭐ やり方は積み荷 §14・墓所 §15 を写した。本番コード(index.html ほか)は 1 バイトも触っていない
+> (`738f269` は `tools/verify_frost_hold.js` のみ)= changelog 対象外。
+
+### 14-0. 項目1 の積み残し = 1 周クリア実測(申し送り (E))= ⭐ 巨人に届く・駆動の言い直しは不要
+
+- **非コミットの autoplay スモーク**(`tools/_frost_clear_smoke.js`・port 10709・使用後に削除・サーバは自前で停止)で
+  Lv3/Lv8・4 人・`?autoplay=20&diag=1` の実機 1 周を流した(起点 → n0 → n1)。
+- **Lv3(依頼書指定・xp=3000)**:n0 でオーク群れを倒し → n1 へ入場 → **巨人に届いて交戦に入った**
+  (`giantEngaged=true`・冬狼と巨人が 1 つの戦闘)が、**敗北(gameOver・188 秒)**。= 推奨 Lv8 の砦に Lv3 は力不足
+  (= **強さの話で、地図・駆動の欠陥ではない**。依頼書 §8「強さは assert にしない」どおり範囲外)。
+- **Lv8(推奨・xp=28000)**:同じ経路で **1 周クリア(`dungeonCleared=true`・205 秒)**。巨人に届き、冬狼+巨人を倒して制覇。
+- ⭐⭐ **結論 = autoplay は入場から 31 タイル先の巨人まで歩いて交戦し切る(両 Lv とも到達・Lv8 は撃破)。**
+  墓所 `8842a2d`/`5de1769`・積み荷 (3a)〜(3d) の「見張る型 W の脇へワープ+間違った戦闘を畳む」駆動の**言い直しは不要**
+  (= 「届くなら言い直さずに報告に書く」に該当)。ちなみに `verify_frost_hold` の `battle()` は元々
+  **巨人の 3 マス左へワープ**して冬狼+巨人を 1 戦闘へ入れており(`encIdx:["winterWolf","frostGiant"]`)、
+  遠いボスの駆動は既に手当て済み = (3a)〜(3i) が緑(§13-5 と今回の再走の両方で確認)。
+
+### 14-1. §8 の言い直し(`738f269`・`tools/verify_frost_hold.js` のみ)
+
+- **(2d) 霧**:旧 `n0big/n1big` の **固定一致**(`J(flags) === J([['n0big',true],['n1big',false]])`)を廃止。
+  item1 で `ROOM_PAINTINGS_DEF['frost-hold']` が 4 鍵(旧 `n0big/n1big` + 新 `a0big/a1big`)になり固定一致が崩れていた。
+  → NODE_SNAP に **いま使われているノードの paint 鍵**(`MAPDEF.rooms[0].painting.key`)= `paintKey` を追加し、
+  その鍵の outdoor フラグを縛る(**n0 の paint は outdoor:true・n1 の paint は outdoor なし**)。既定 = `a0big`(outdoor)/`a1big`(屋内)、
+  `?frostmap=0` = `n0big`(outdoor)/`n1big`(屋内)の**両腕で緑**。live の暗幕判定(屋外の開放 1 部屋以上 / 屋外の開放 0・探索済み < 絵の範囲)と閾値は不変。
+  - 実測(素):`paint:["a0big","a1big"]`・a0big `out0 rooms:1`(屋外)・a1big `out1 rooms:0 explored 49 < area 897`(暗幕が効く)= ✓。
+- **(6a) spawnTraps 基準**:基準をシナリオ別に前倒し(墓所 `verify_silent_tomb` の `?__base=N` と同型)。
+  赤 4 本(縮尺化で RNG が正当に drift)をそれぞれの **2 大部屋化 commit** へ(`?__base=2..5` で配信・index.html のみ):
+  - `kobold-warren` → **`67cbacf`**(WARREN_MAP_OFF)・`witch-hut` → **`276e792`**(HAG_MAP_OFF)・
+    `silent-tomb` → **`4574425`**(TOMB_MAP_OFF)・`lost-cargo` → **`606abde`**(CARGO_MAP_OFF)。
+  - `SPAWN_BASE`/`SPAWN_BASE_ARM`/`SPAWN_BASE_FLAG`/`SPAWN_BASE_INDEX` を追加、各版を `gitShowAt` し **その印(`*_MAP_OFF`)在りを vet**、
+    サーバに `?__base=2..5` の配信、`runSpawn(sid, baseN, seed)` が `SPAWN_BASE_ARM[sid] || 1` で腕を選ぶ。
+  - ⛔ **check は消していない・閾値は緩めていない・frost-hold 自身の比較(base vs cur の完全一致)は不変**。
+    各 commit 以降 HEAD まで、そのシナリオの index.html は byte 不変(後続の縮尺化は別シナリオだけを触る・`2fd0511..HEAD` の
+    index.html diff = 0 行で実測)= `?__base=N` = 現在の配信 = (6a) 緑。本数は固定値でなく live SCENARIOS から導いたまま(11 本)。
+  - 実測(素):11 シナリオすべて `same:true`(4 本は各自の commit 基準・7 本は BASE_REV 基準)= ✓。
+- **`--part` 分割**:**不要**。素 1 本 = **122.8 秒**(< 10 分)。積み荷/墓所の `--part` は司祭/マミーの戦闘駆動を速く回す都合で入れたが、
+  霜の砦は素で 2 分なので入れない(足すと既定の動きは不変でも維持コストが増えるため、閾値内の今は見送り)。
+
+### 14-2. 検証(前景・1 本ずつ)
+
+- **`verify_frost_hold.js`(素)= 28/28 PASSED**(exit 0・**122.8 秒**・port 10690)。
+  旧 26/28 の赤 2 本((2d)/(6a))が緑に。肝の再確認:**(2b)** n1 入場 (19,13) から aStar で巨人・冬狼とも到達(`toEnemies:[31,31]`)・
+  巨人の体 3 タイル `wall:0` / **(3a)(3b)** 戦闘で `encIdx:["winterWolf","frostGiant"]`(1 戦闘)・岩投げ・冷却 / **(0c)** 38 起動 pageerror 0。
+- **`driver_graph_p6.js` = 250/250 PASS**(非退行・ページ例外/console.error 0)。index.html を触っていないので p6 の 5 本は無傷。
+
+### 14-3. 判断・残り
+
+- 2 本とも素 PASS・各 10 分以内。**申し送り (E) の 1 周クリアと §13-6 (A) の (2d)/(6a) 言い直しは完了**。
+- ⚠ **残り(2b・次の実行)** = §13-6 (C) の **§8 追加 check 3 本 + 負のコントロール 3 本 + 罠E**、および §9 の残りの名指し非退行
+  (`driver_mapeditor_painting` / `verify_clear_narration` / `verify_quest_walk` / `verify_lost_cargo` / `verify_silent_tomb` /
+  `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1`)。⚠ 積み荷 §14-2/墓所 §15-2 のとおり、追加 check を足したら
+  `--negative` で予告どおり赤になるかを 2 回に分けて実測すること。本変更は index.html を触らないので他ドライバへの退行面は無い
+  (`verify_frost_hold` を require するものは無い = comment 参照のみ)ため、§9 は 2b でまとめて流して差し支えない。
+- ⚠ **実機/実感(§10)** = PC/スマホで霜の砦を通しで遊ぶ確認は依頼者に残る(§13-6 (E) の自動確認は今回で済んだが、
+  道の白い四角・巨人(縦 3 マス)の見え方の主観評価は依頼者判断)。
+- ⭐ 教訓 = (2d) は固定キーをやめ **live の paint 鍵を読む**ことで両腕を同じ論理で緑にできた(墓所 (2d) が屋内 2 枚で
+  同様に固定キーを使っていない流儀に合わせた)。(6a) は積み荷が単一 BASE_REV の前倒しで済んだのと違い、霜の砦の BASE_REV は
+  **frost-hold 自身より前**(= 全体移動すると番人と frost-hold 固有の節が壊れる)ので、墓所と同じ **シナリオ別 `?__base`** が正解。
