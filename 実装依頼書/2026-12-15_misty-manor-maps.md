@@ -12,7 +12,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `MANOR_MAP_OFF`(`?manormap=0`)+ `buildMistyManorRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?manormap=0` で今の 2 ノード・入口の A2 が今どおり開く |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `4245140`(依頼書)/`eda8487`(焼き)/`1ee8265`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `MANOR_MAP_OFF`(`?manormap=0`)+ `buildMistyManorRun` の新しい 2 ノード / 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(Lv3・4 人・autoplay)・`?manormap=0` で今の 2 ノード・入口の A2 が今どおり開く |
 | 2 受入 | `smoke_misty_manor.js` ほかの言い直し + 新しい check(§8)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
@@ -129,3 +129,81 @@ rect は霜の砦と同じ: **n0 道中 = `[3,20,24,52]`(global = 絵ローカ�
 
 - 敵の数値・報酬・台詞・語り・A2・遺物の変更。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `4245140`(依頼書)/`eda8487`(焼き)/`1ee8265`(本体 + changelog)・2026-12-15・この実行・非対話)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`manor-approach` → `room_misty-manor_a0_map`(33×22)/ `manor-ballroom-big` → `room_misty-manor_a1_map`(39×23))を追加し焼いた。旧 2 枚(`room_misty-manor_n0/n1_map.jpg`)は残した。元 PNG は codex1(`misty-manor-approach-v5.png` 2112×1408 / `misty-manor-ballroom-v3.png` 2496×1472・どちらも 64 の整数倍)で、`SRC_DIR` + `src`(`..\assets\maps\…`)が codex1 の assets へ解くので**コピー不要・コミットしない**。既存の行(frost-approach / frost-hall-big ほか)は変えていない。`LINT_PAINTING_ASPECTS` は足していない(33×22=3:2・39×23 は灰鐘で既に在庫)。
+- `index.html` に 3 か所: ① `MANOR_MAP_OFF`(`?manormap=0`)を `FROST_MAP_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["misty-manor"]` に `a0big`(道中 33×22・**outdoor 無し**・gates right 31,10)/ `a1big`(館の奥 39×23・**outdoor 無し**・gates left 0,11)を追加(旧 n0big/n1big 据置)/ ③ `buildMistyManorRun` の頭で `if (!MANOR_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)+ changelog 1 行。
+- ⭐ 判断点 J1 どおり **a0big も a1big も outdoor を付けない**(旧 n0big/n1big と同じ・霧の暗幕 + 青白い情景ティントを乗せる)。
+- 既定 = 新 2 ノード(**玄関広間** start → **水没した舞踏の間** boss)。ノード名・敵の顔ぶれ据置(n0 = 骸骨 3 + ゾンビ 2 を 2 群 / n1 = 骸骨 1 + ゾンビ 2 + manorWraith)。出口 hint は旧文そのまま(`always:true`)。
+- 他の行き先は misty-manor の絵・マスクを借りていない(grep で `p6Node("misty-manor", …)` は `buildMistyManorRun` の 2 つだけ・新 a0/a1 固有アンカーは各 count 1)= `MANOR_MAP_OFF` は 1 本道。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_misty-manor_a0_map.jpg`(道中・approach-v5) | 2112×1408 (0.60 MB) | 33×22 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+| `room_misty-manor_a1_map.jpg`(館の奥・ballroom-v3) | 2496×1472 (0.86 MB) | 39×23 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+
+- 2 枚とも格子線が強く、恒等焼きで縦横とも drift 0.00 / 位相 0.75 / score 100%(霜の砦 v4 と同じ・偽陰性なし)。
+
+### 13-2. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[31,10,"up"] }`:東の廊下の口(絵ローカル (31,10) = 行 10 の床・walk の X)。中心 (36,13) から |dx|=15 > |dy|=0 で right = `graph-dir-mismatch` 鳴らず。global = (20+31,3+10) = **(51,13)** を出口 `at` に合わせた。MASK で (31,10) は '.'(`graph-gate-not-floor` 通過)。
+- **a1big** `gates:{ left:[0,11] }`:西の扉(絵ローカル (0,11) = 外周に口・walk の E)。sealRing は gates を門番で素通し。global = (17,13)、入場は `NODE_ENTRY_INSET=2` で **(19,13)**。⚠ outdoor は付けない(館の中)。
+
+### 13-3. 最終 MASK(walk.txt v5/v3 を 5 規則で**大きくゆるめ**・`tools/_manor_mask.py`(非コミット)で 4 近傍 BFS 実測)
+
+- 道中 walk(`approach-v5.walk.txt`)は依頼書 §4 のとおり**とくに厳しい**(本線の行しか床でない)ので、焼いた絵を見て前庭の石畳・玄関広間の床を大きく '.' へ開け、湖(水 `~`)・崖・柵・生け垣・丸い噴水(col15-16)・枯れ木・館の外壁・階段・瓦礫を '#' にした。
+- **a0big(22 行 × 33 列)**:4 近傍 BFS で **床 '.' 267 / 到達 267 / 孤立 0**。起点 (2,10)・群れ1・群れ2・出口 (31,10)/(31,11) がすべて MASK の '.' かつ BFS 到達。
+- **a1big(23 行 × 39 列)**:同じく **床 '.' 539 / 到達 539 / 孤立 0**。入場 (2,11)・亡霊 (33,11)・手下 3 体・西の扉 (0,11) がすべて '.' かつ到達。北の肖像の回廊・東の水鏡(col34-37)・長卓(col14-16)・壁際を '#' にした。
+
+### 13-4. 敵の最終座標・起点/入場からの距離(実測。melee 交戦距離 ≈ 4.17 タイル / DETECTION_RANGE 12.5 タイル)
+
+写像: a0big = 絵ローカル + (20,3) / a1big = 絵ローカル + (17,2)。
+
+| ノード | 起点(global) | 敵・ボス(global) | 起点/入場からの距離 |
+|---|---|---|---|
+| n0 玄関広間 | (22,13) = 絵ローカル (2,10)(`start` 明示) | 群れ1 骸骨 ×2 = (32,11)(34,11) + ゾンビ ×1 = (33,10) = 絵ローカル (12,8)(14,8)(13,7) | 最寄り **10.20**(> 4.17・入場即交戦しない = **A2 が先に開く**) |
+| | | 群れ2 骸骨 ×1 = (48,13) + ゾンビ ×1 = (48,14) = 絵ローカル (28,10)(28,11)(廊下の口の手前) | 26.0(起点) |
+| | | **群れ1↔群れ2 の最短 = 14.14** > 12.5 = **別の戦闘** / 群れ内の最大ペアは 2.0(各 1 戦闘) | — |
+| | | 出口 = right ゲート (51,13) = 絵ローカル (31,10)(廊下の口) | — |
+| n1 水没した舞踏の間 | 入場 (19,13) = 絵ローカル (2,11)(左ゲート + INSET) | **boss manorWraith** = (50,13) = 絵ローカル (33,11)(水鏡の前) | **31.0** |
+| | | 骸骨 ×1 = (48,14) / ゾンビ ×2 = (47,11)(47,16) = 絵ローカル (31,12)(30,9)(30,14) | 29.02 / 28.07 / 28.16 |
+| | | **4 体の最大ペア距離 = 5.0** < 12.5 = 1 つの戦闘 | — |
+
+- n0 = 骸骨 3 + ゾンビ 2(旧と同数)を 2 群へ。入口の A2(亡霊との対話・history DC13)は最寄りの敵が 10.20 タイル(979px ≫ 400px melee 交戦)なので、入場で戦闘が latch せず node-event が先に発火する(旧 n0big の約 10 タイルの意図を保つ)。
+- n1 = 骸骨 1 + ゾンビ 2 + manorWraith(旧と同数)。亡霊は入場から 31 タイルと遠いが、**13-5 の 1 周クリアで autoplay が実際に届いて撃破**(= 墓所・積み荷の「遠いボスに戦闘が届かない」駆動の直しは**不要**。霜の砦 §14 と同じ結論)。manorWraith は displaySize 115 = 1 タイルの通常スプライト(霜の巨人のような縦 1×3 ではない)。
+
+### 13-5. 検証(前景・1 本ずつ)
+
+- **`tools/smoke_misty_manor.js`(素・port 10723)= 15/15 PASSED**。(Z) **pageerror 0 = 起動時 lint error 0** / (E2) RUN.entry=n0・**2 ノード** / (E3) ボス = manorWraith / (E4) A2 = history DC13 cleric,mage / (E5) 罠 pit/miasma / (E6) SCENARIO_TEX・ENEMY_TYPES 解決 / (C1) manorWraith は wraith/レイスと別型 / (C2) 情景 ambient 登録済。※ smoke の既存 check は**ノード数(=2・不変)とボス種(=manorWraith・不変)しか握らない**ので、幾何を替えても**赤は 1 本も出なかった**(= 言い直しでなく §8 の追加だけが項目2 の仕事)。
+- **`tools/_manor_clear_smoke.js`(非コミット・port 10725・使用後に削除・サーバは自前で停止)= 両腕 PASS**:
+  - **既定アーム**(卓→出発→index・autoplay=40・Lv4(xp7000)・4 人):n0 `paint=a0big`・`start (22,13)` / n1 `paint=a1big`・`start (19,13)`。autoplay で n0 突破 → n1 入場 → **入場から 31 タイル先の亡霊まで届いて 1 周クリア**(`reachedN1=true`・`cleared=true`・153 秒・pageerror 0)。
+  - **OFF アーム**(`?manormap=0`):n0 `paint=n0big`・`start (18,13)` / n1 `paint=n1big`・`start (18,13)` = **旧 2 ノードへ反転**(pageerror 0)。⚠ 宿から入ると URL が index へ渡らないので、卓で出発して index へ着いた URL に `&manormap=0` を足して直起動して当てた(依頼書 §7)。
+
+### 13-6. 項目2 への申し送り(⛔ 今回は直さない)
+
+**(A) `smoke_misty_manor.js` は素で 15/15 緑**(言い直し対象の赤は無い)= 判断点 J2 どおり **§8 の追加 check を足す**のが項目2 の仕事。追加(既定 = 新 a0big/a1big):
+1. n0 の絵 = a0big(33×22)・n1 = a1big(39×23)・`largeRoomSize` が両方非 null・どちらも outdoor 無し。
+2. 本番 MASK を 4 近傍 BFS(起点→出口・各敵/亡霊に届く・孤立 0)。
+3. 敵の内訳が旧と同数 + §5 の距離の決まり(起点→最寄り 10.20 / 2 群の最短 14.14 / n1 入場→亡霊 31.0)・入口の A2 が最初の戦闘より先に開く。
+4. `?manormap=0` で 2 ノード・旧 n0big/n1big に反転(両腕反転)。
+5. 起動時 lint error 0。
+負のコントロール(`--negative`)の例 = a1big の入場の列を塞ぐ / `MANOR_MAP_OFF` 常真 / 亡霊のタイルを壁へ。霜の砦 `verify_frost_hold` §15 の (8a)〜(8e) + neg 3 本の形で `verify_misty_manor.js` を新設してもよい(J2)。
+
+**(B) 変異アンカーの二重一致(⚠ 項目2 で verify に mutation を足すときに使ってはいけない共有行。原本 index.html での出現数):**
+- `paint: "a1big", density: 0, start: { tx: 19, ty: 13 },` … **5 か所**(lost-cargo / silent-tomb / witch-hut / frost-hold / **misty-manor**)。
+- `paint: "a0big", density: 0, start: { tx: 22, ty: 13 },` … **3 か所**(lost-cargo / frost-hold / **misty-manor**・tx:22 が同じ)。
+- ⭐ misty-manor 固有の一意アンカー(count 1)= `const a0 = p6Node("misty-manor", "misty-manor", "n0", "玄関広間", [3, 20, 24, 52]` / `const a1 = p6Node("misty-manor", "misty-manor", "n1", "水没した舞踏の間", [2, 17, 24, 55]` / `boss: [50, 13, "manorWraith"],`。
+
+**(C) §9 の名指し非退行で項目2 で前景で流す対象(本実行では未走 = 時間):**
+- ⚠ **`driver_mapeditor_painting.js`** … 絵の key / size の golden を握る(18 テーマ・`SIDE_THEMES` に misty-manor を含む)。misty-manor に `a0big`(33×22)/`a1big`(39×23)を足したので、label/size 種類数の golden が drift する見込み = **資やし直し**が要る(霜の砦の a0big/a1big が同型。線 498-499 の「label が key を含む」注記どおり)。
+- ⚠ **`verify_lost_cargo.js (6a)`**(spawnTraps 基準の横断比較)… 2 大部屋化で misty-manor の RNG が正当に drift する可能性 = 霜の砦 §15-5 と同型で **`?__base` を本体コミット `1ee8265` へ前倒し**が要る見込み。
+- その他の §9(`verify_clear_narration` / `verify_quest_walk` / `verify_frost_hold` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` / `shot_misty_manor` / `probe_display_check` / `probe_phase2_live_narration` / `verify_party_four`)は grep で misty-manor の**旧既定の座標(start tx:18 / boss [35,13] / rect [6,16,21,39])を握っていない**(quest / scenario-count レベル)= 退行面は小さい見込みだが、項目2 で前景で確認する。全数走査はしない。
+
+**(D) 実機/実感(§11)** = PC/スマホで霧の館を通しで遊ぶ主観評価(青白いティントと霧で絵が暗くなりすぎないか・廃坑と同じ縮尺に見えるか)は依頼者に残る。
