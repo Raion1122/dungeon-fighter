@@ -325,3 +325,8 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所と同じ: **n0 道中 = `[3,2
 - 残り = **§9 の名指し非退行は計画窓が別に流す**(`driver_mapeditor_painting` / `verify_swamp_novice` / `driver_graph_p6` /
   `verify_clear_narration` / `verify_quest_walk` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` /
   `verify_wreck_fixes` / `smoke_sea_wreck` ほか)。全数走査はしない。実機/実感(§10)は依頼者。
+
+### 15-3. 2c(§9 非退行の 2 本を同根として前倒し・✅ `c7b9489`・この実行)
+
+- 計画窓の §9 非退行で `verify_silent_tomb --part index` 20/21・`verify_witch_hut --part index` 25/26 の赤は、どちらも **(6a) の lost-cargo 1 行だけ**(same:false・calls [168,243])= 積み荷の 2 大部屋化 `606abde`(`CARGO_MAP_OFF` 導入)で罠の乱数が正当に drift したもの(巣穴 `67cbacf`・墓所 `4574425` と同根)。両ドライバの (6a) の lost-cargo の比べる基準を `?__base` 腕(silent_tomb = 3 / witch_hut = 4)で **606abde** へ前倒しした(巣穴・墓所でやった形と同型・CARGO_MAP_OFF の在不で版を検算・check は消さず閾値も緩めず・他の行き先の基準と既定 BASE_REV は不変)。`606abde` は HEAD の祖先で index.html が `606abde..HEAD` で byte 不変 = 配信と一致。
+- 検証(前景・1 本ずつ・各 10 分未満):**`verify_silent_tomb --part index` 21/21**(旧 20/21・190.8 秒)・**`verify_witch_hut --part index` 26/26**(旧 25/26・527.2 秒)。両方とも (6a) が緑へ回復。
