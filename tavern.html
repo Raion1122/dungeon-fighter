@@ -13056,14 +13056,46 @@
   var HAIGANE_INN_SPAWN_V1 = { c: 11, r: 13 };          /* ?innmap=0 専用 (旧 24x16)。1 バイトも変えない */
   var HAIGANE_INN_SPAWN_V2 = { c: 7, r: 8 };            /* 新 15x10・南中央の戸口の内側 (E) */
   var HAIGANE_INN_SPAWN = HAIGANE_INN_MAP_OFF ? HAIGANE_INN_SPAWN_V1 : HAIGANE_INN_SPAWN_V2;
-  /* ★[2026-12-14・項目5] 宿の人を 2 倍で描く (v2 は 96px マスに対し人の背が約 6 割で家具に負けるため)。
-     既定 (v2) = 2 倍。?innmap=0 (旧 v1・TILE 64) は今のまま 1 倍。撤退 ?innbig=0 で v2 のまま 1 倍へ。
+  /* ★[2026-12-14・項目5] 宿の人の倍率 (opts.spriteScale)。撤退 ?innbig=0 で 1 倍へ。
      ⛔ 倍率は map-walk の共有部品 (opts.spriteScale) に渡すだけ = 闇市・他の利用には影響しない。 */
   var HAIGANE_INN_BIG_OFF = (function () {
     try { return new URLSearchParams(window.location.search).get("innbig") === "0"; }
     catch (e) { return false; }
   })();
-  var HAIGANE_INN_SPRITE_SCALE = (!HAIGANE_INN_MAP_OFF && !HAIGANE_INN_BIG_OFF) ? 2 : 1;
+  /* ★[2026-12-15・宿の縮尺] 既定で眠れる猪亭を銀の鹿亭と「完全に同じ縮尺」にする:
+     ① 宿の人の倍率を 1 へ戻す (= 銀の鹿亭と同じ 96px の描画)。
+     ② 宿の地図の倍率 (zoom) を銀の鹿亭と一致させる = 銀の鹿亭の insets() を宿の map-walk にも渡す
+        (buildHaiganeInnWalk の insets 口 = haiganeInnInsets)。⛔ 式の写しは 2 つ作らない。
+     画面の回転・リサイズでも、両者が同じ #title / #questBoard / body.compact を読むので一致が保たれる。
+     撤退 ?innfit=0 で 12/14 の姿 (人 2 倍・insets 無しの広い倍率) へ 1 バイトも変えず戻る。
+     ⛔ ?innmap=0 (旧 v1・TILE 64) は fit の対象外 = 従来どおり 1 倍・insets 無し。
+        ?innbig=0 の意味 (v2 のまま 1 倍) は不変 (fit 既定が 1 倍なので結果も同じ)。 */
+  var HAIGANE_INN_FIT_OFF = (function () {
+    try { return new URLSearchParams(window.location.search).get("innfit") === "0"; }
+    catch (e) { return false; }
+  })();
+  var HAIGANE_INN_FIT = !HAIGANE_INN_FIT_OFF && !HAIGANE_INN_MAP_OFF;
+  var HAIGANE_INN_SPRITE_SCALE = HAIGANE_INN_FIT ? 1 : ((!HAIGANE_INN_MAP_OFF && !HAIGANE_INN_BIG_OFF) ? 2 : 1);
+  /* 宿の map-walk に渡す帯。fit のときは銀の鹿亭 (initTavernMap の insets) と **同じ DOM**
+     (#title の下端 +8 / compact のとき #questBoard / 高さは #tavernViewport / body.compact) を読んで
+     同じ帯を返す = 同じ倍率になる。⛔ initTavernMap のバイトは 1 つも触らない (闇市側の 5a 固定を守る)
+     ため式を写しているが、読む対象は銀の鹿亭と同一なので結果は常に一致する。
+     ?innfit=0 / ?innmap=0 では {0,0} = 12/14 の広い倍率。 */
+  function haiganeInnInsets() {
+    if (!HAIGANE_INN_FIT) return { top: 0, bottom: 0 };
+    var tvp = document.getElementById("tavernViewport");
+    var vh = (tvp && tvp.clientHeight) || window.innerHeight || 600;
+    var top = 0;
+    var t = document.getElementById("title");
+    if (t) { try { top = Math.max(0, t.getBoundingClientRect().bottom) + 8; } catch (e) {} }
+    var bottom = 0;
+    if (document.body.classList.contains("compact")) {
+      var qb = document.getElementById("questBoard");
+      if (qb) { try { bottom = Math.max(0, vh - qb.getBoundingClientRect().top) + 6; } catch (e) {} }
+      bottom = Math.min(bottom, vh * 0.35);   /* 引きすぎ防止 (銀の鹿亭と同じ上限) */
+    }
+    return { top: top, bottom: bottom };
+  }
   var haiganeInnWalk = null, haiganeInnWired = false;
   function cardOfVillager(key) { return ({ maren: 23, bram: 22, ilza: 17 })[key] || null; }
   function haiganeInnHeroSheet() {
@@ -13102,7 +13134,8 @@
       heroSheet: haiganeInnHeroSheet(),
       spawn: HAIGANE_INN_SPAWN,
       signPrefix: "haiganeInnSign_",
-      spriteScale: HAIGANE_INN_SPRITE_SCALE,   /* ★[項目5] 宿の人だけ 2 倍 (?innbig=0 / ?innmap=0 で 1) */
+      spriteScale: HAIGANE_INN_SPRITE_SCALE,   /* ★[2026-12-15] 既定 1 (銀の鹿亭と同じ) / ?innfit=0 で 12/14 の 2 倍・?innbig=0 / ?innmap=0 で 1 */
+      insets: haiganeInnInsets,   /* ★[2026-12-15] 銀の鹿亭と同じ帯を引いて同じ倍率に (fit のときだけ中身がある) */
       crowd: (window.NPC_CROWD && NPC_CROWD.HAIGANE_INN) || null,
       onNpcTap: haiganeInnOnNpcTap
     });
