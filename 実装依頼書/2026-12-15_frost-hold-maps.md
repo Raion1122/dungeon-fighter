@@ -335,3 +335,8 @@ rect は廃坑・灰鐘・巣穴・小屋・墓所・積み荷と同じ: **n0 �
 - ⚠ **残り(§9 の名指し非退行)** = 計画窓が別に流す(依頼どおり)。本変更は `tools/verify_frost_hold.js` のみで
   他ドライバは `verify_frost_hold` を require しない(comment 参照のみ)= 退行面は無い。
 - ⚠ **実機/実感(§10)** = PC/スマホで霜の砦を通しで遊ぶ主観評価(道の白い四角・巨人の見え方)は依頼者に残る。
+
+### 15-5. 項目2(2c)の実測(✅ 完了 `3db5c4e`・2026-12-15・この実行・非対話)
+
+- §9 の非退行で唯一赤だった **`verify_lost_cargo --part index` の (6a)** を実測 = `same:false` は **`frost-hold` の 1 行だけ**(`calls:[100,161]`・`next:false`・罠は雪崩 `avalanche` 1 つ)。他 18 シナリオは `same:true`。= 2fd0511 の 2 大部屋化(`FROST_MAP_OFF`)による正当な drift。
+- 言い直し = `verify_lost_cargo.js` の (6a) で **`frost-hold` だけ比べる基準を `2fd0511` へ前倒し**(`?__base=2` = `FROST_BASE_REV`・`SPAWN_BASE_ARM`。墓所 §15-2c で `verify_silent_tomb`/`verify_witch_hut` にやった形と同型)。他の行き先の基準は `606abde` のまま・閾値は緩めず・check も消さない。結果 **`--part index` 19/19・`--part world` 10/10(ともに exit 0)**。
