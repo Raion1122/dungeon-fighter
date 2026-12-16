@@ -21,7 +21,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `1674897`(焼き)/ `6731883`(本体 + changelog)/ `46e6ae4`(§8 言い直し)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4 の表を**そのまま写す**)/ `WRECK_MAP_OFF`(`?wreckmap=0`)+ `buildSeaWreckRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が表と全行一致・孤立 0・lint error 0・1 周クリア(推奨 Lv5・4 人・autoplay)・`?wreckmap=0` で今の 2 ノード |
-| 2 受入 | §8 の言い直し・新しい check・負のコントロール / (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` が予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `99316c3`(smoke §8 + 負のコントロール 3 本 + 罠E)/ `274e52b`((6a) 基準を `?__base=6` へ前倒し)**(実測は §14) | §8 の言い直し・新しい check・負のコントロール / (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` が予告どおり赤・非退行緑 |
 
 ---
 
@@ -270,3 +270,62 @@ rect は火口の社・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(global = �
 - **(C) (6a) の罠 RNG 基準の前倒し**(`verify_lost_cargo.js --part index`)= 2 大部屋化で sea-wreck が正当に drift するなら火口の社(`?__base=5`)と同型で基準を本体コミットへ前倒し(⛔ 閾値は緩めない)。項目2 で先回り。
 - **(D) 強さ/実機**(§10)= PC/スマホで通しで遊ぶ主観評価は依頼者に残る。
 - **(E) throwaway の扱い** … `tools/_wreck_mask_check.py`(全行一致)と `tools/_wreck_play_probe.js`(1 周クリア + 両腕 + スクショ)は**この実行限りの使い捨て**で**非コミットで削除**した。
+
+---
+
+## 14. 項目2 の実測(✅ 完了 `99316c3`(smoke §8 + 負のコントロール 3 本 + 罠E)/ `274e52b`((6a) 基準を `?__base=6` へ前倒し)・2026-12-17・この実行・非対話)
+
+### 14-0. まとめ
+
+- 本番 `index.html` は **1 バイトも触っていない**(マスクは確定済み・本件は受入のみ)。変えたのは `tools/smoke_sea_wreck.js`(§8 追加)と `tools/verify_lost_cargo.js`((6a) 第 6 基準)の 2 本だけ。
+- 項目1 で先に入った言い直し 3 本(`46e6ae4`)を**この実行で前景で流して緑を確認**した(下記)。使い捨て(`tools/_vlc_full.txt`・`tools/_wreck_pathlen_now.json`)は削除し、probe が上書きした `tools/_wreck_n0_ingame.png` は `git restore` で戻した(作業前と同じ)。
+
+### 14-1. 前の実行で流せなかった 3 本(先に前景で確認・すべて緑)
+
+| 道具 | 結果 | 備考 |
+|---|---|---|
+| `probe_wreck_map_art.js`(port 10763) | **8/8 PASS** | 旧 2 枚(n0big/n1big)を見る道具。`?wreckmap=0`(document-start 注入・`46e6ae4`)で旧の腕で緑のまま。img 200・pageerror 0 |
+| `probe_wreck_pathlen.js`(port 10771) | **3/3 PASS** | 旧座標の経路長。`?wreckmap=0` で旧の腕。全ゴール到達・n1 遷移 OK・pageerror 0 |
+| `verify_lost_cargo.js --part index` | **(8d) 緑**(他は 14-4) | (8d) = 難破船の絵が**自分の** a0big/a1big(既定)・`?cargomap=0` でも同じ・ボス sahuaginChieftain。`46e6ae4` の言い直しが効いている |
+
+### 14-2. `smoke_sea_wreck.js` へ §8 を追加(お手本 = `verify_crater_shrine.js` の §8)— 素 **18/18 PASS**
+
+`§A-§Z`(既存 12・1 バイトも消していない)+ §8 の 6 = **18/18**(port 10722・§8 は 10732)。
+
+| id | 内容 | 実測 |
+|---|---|---|
+| (8a) | n0 = a0big(33×22・**outdoor あり**)/ n1 = a1big(39×23・**outdoor 無し**)・`__largeRoomSize` が両ノードで非 null | paint `[a0big,a1big]`・lr `[33×22, 39×23]`・src `room_sea-wreck_a0/a1_map.jpg`・outdoor `{a0big:true, a1big:false}` |
+| (8b) | 本番 blocked == `approach-v5.mask.txt`(22×33)/ `cave-v3.mask.txt`(23×39)で**全行一致** + 4 近傍 BFS | maskDiff `null`(全行一致)。n0 起点(22,13)→出口(48,12)/全敵 到達・孤立 0・**渡し板を塞いでも砂州で/砂州を塞いでも渡し板で出口へ到達**。n1 入場→ボス到達・**頭目 5×5 が全部 '.'** |
+| (8c) | 内訳(n0 sahuagin3+plagueFrog2 の 2 群 / n1 sahuagin1+plagueFrog2+頭目1)+ §5 距離 + A2 spot(25,13)+ 入場 encActive 偽 | 距離は**宣言スロット**(§5・§13-4 と同じ測り方)= n0near **9.22**・2 群 groupMin **14.56**(>12.5)・n1 入場→各敵最寄り **27.02**・頭目 **30.02**。a2Spot **(25,13)**・encActive **false** |
+| (8d) ⭐⭐ | **A2(足跡)が最初の戦闘より先に開く**(別ページを `?autoplay=30` で**実際に歩かせ**て計測) | **A2 発火 t=1883ms(位置 (23,13))< 最初の戦闘 t=10391ms(位置 (25,13))**。→ §14-3 |
+| (8e) | `?wreckmap=0` で旧 n0big/n1big へ反転・A2 spot が (18,13) へ(既定 = a0big/a1big との両腕反転) | def `[a0big,a1big]`・off `[n0big,n1big]`・offA2 `(18,13)` |
+| (8f) | 起動時 lint error 0(`DFMapDef.lintRun` の errors 0・graph の aspect/gate/dir 警告も 0)+ pageerror 0 | lint `{e:[], w:[]}`・pageerror 0 |
+
+### 14-3. ⭐⭐ A2 が最初の戦闘より先に開く — 項目1 §13-5 の `beforeCombat=false` は**計器の不備**だったと確定
+
+- 項目1 §13-5 は「throwaway の実機計測で A2 の発火フラグをきれいに拾えず `beforeCombat=false`(false negative の可能性)」と申し送った。
+- 項目2 の (8d) は**別ページを `?autoplay=30` で起こして実際に歩かせ**、`nodeEventFired("a2_wreck_scout")`(A2 発火)と `encounterActive`(最初の戦闘)のどちらが先に立つかを 60ms 刻みで観測した。
+- 根拠(今回の実測): **A2 発火 = t=1883ms・そのとき主人公はタイル (23,13)**(起点 (22,13) から東へ 1〜3 タイル・A2 spot (25,13) の半径 240px=2.5 タイル内)。**最初の戦闘 = t=10391ms・そのとき (25,13)**。→ **A2 は戦闘より約 8.5 秒早く開く = beforeCombat=true**。
+- 設計の裏付け: A2 spot (25,13) は起点 (22,13) から 3 タイル・最寄りの群れ(宣言 (31,15))まで A2 spot から 6.3 タイル > 交戦 4.17 タイル。入場スナップでも encActive=false(§14-2 (8c))。⇒ §13-5 の `false` は計器の不備で、**本当は A2 が先**。本体コードは直していない(直す必要がなかった)。
+
+### 14-4. 負のコントロール(`--negative`)— **3 / 3 検出成功**・罠E も通過
+
+- アンカーは**原本 `index.html` に 1 箇所だけ**の mask 行 / WRECK_MAP_OFF の URL 読み(§13-6 の一意アンカー)。罠E(他の `tools/*.js` とアンカーの重なり 0)は起動時に通過。
+
+| 変異 | 予告の赤 | 実測の赤 | 判定 |
+|---|---|---|---|
+| `bridgesandblock`(渡し板 列14-18/行7-9 と砂州 行15-17 を両方 '#') | (8b) | (8b)(reached 124・exitOk false = 西と東が切れる) | ✓(印 4 回) |
+| `wreckmapoff`(WRECK_MAP_OFF を常に真) | (8a)(8e) | (8a)(8e)+(確率で)(8b)(8c) | ✓(印 4 回・漏れ無し) |
+| `bosswall`(頭目タイル a1big (32,10) を壁へ) | (8b) | (8b)(表と不一致 a1 row10 + ボス到達不可 + 頭目 5×5) | ✓(印 4 回) |
+
+### 14-5. (6a) 罠 RNG 基準の前倒し(§9)— sea-wreck **だけ** が同じ種で drift(正当)→ `?__base=6`
+
+- `verify_lost_cargo.js --part index` の (6a)(既存 19 シナリオの `spawnTraps` を同じ種で横断比較)で **`same:false` は `sea-wreck` ただ 1 本**(606abde 基準で calls **155→210**・罠は pit 1 つ・next も不一致)。他 18 本(desert-tomb 253/253 を含む)はすべて `same:true`。
+- これは 2 大部屋化(`6731883`・床のマスが増えた)で起きる**正当な drift**。火口の社(`?__base=5`)と同型で、基準を**項目1 本体 `6731883`(WRECK_MAP_OFF の在る版)** へ前倒し(`SPAWN_BASE_ARM[sea-wreck]=6`・`baseBuf6`・`?__base=6`)。`6731883..HEAD` は index.html byte 不変(`46e6ae4`/`b18f87b`/`99316c3`/`274e52b` は test/docs)なので sea-wreck は**同一 = same:true** に戻る。⛔ 閾値は緩めず・check も消さず・他の行き先の基準(frost `2fd0511` / manor `8268699` / desert `0b3f73b` / crater `d63642c`)は不変。
+- 結果: `verify_lost_cargo.js --part index` = **19/19 PASS**((6a) 緑・(8d) 緑)。⚠ `sea-wreck 以外に same:false は無かった`(§9 の「ほかにあれば報告」は該当なし)。
+
+### 14-6. そのほか流した検証(非退行)
+
+- `driver_mapeditor_painting.js` = **106/106 PASS**(golden の変化なし = 同期不要)。
+- §9 に並ぶほかの非退行(`smoke_fungal_cave` / `smoke_desert_tomb` / `smoke_misty_manor` / `verify_frost_hold` / `verify_silent_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1` / `driver_graph_p6` / `verify_clear_narration` / `verify_quest_walk`)は**計画窓が別に流す**(依頼どおり)。
+- **強さ**(assert しない)= 時間の都合で新旧 2 回ずつの 1 周クリアは**この実行では未計測**(項目1 §13-5 で既定アームの 1 周クリア 113 秒 CLEARED を実測済み・駆動の直し不要の結論は変わらない)。実機/実感(§10)は依頼者に残る。
