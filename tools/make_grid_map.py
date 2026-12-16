@@ -1098,6 +1098,31 @@ GRIDS = {
         "tile": 64,
         # ⚠ 39x23 = 1.6957 は灰鐘 a1big のときに在庫へ 1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = 足さない。
     },
+    # ★[2026-12-17 近海の難破船マップ廃坑縮尺化 項目1] 近海の難破船の戦場 2 枚 (道中 33x22 / 海蝕洞 39x23)。
+    #   codex1 の dnd-map-maker へ発注した 2 枚 (sea-wreck-approach-v5.png / sea-wreck-cave-v3.png)。
+    #   火口の社 (crater-approach / crater-sanctum) と同じ作り方 (格子の無い絵 + コードで重ねた原点 0・64px 丁度の線 + -nogrid)。
+    # ⚠ out 名は旧 room_sea-wreck_nN_map と衝突させない (a0/a1。旧 2 枚の jpg は消さない)。
+    #   ★貼り付け (ROOM_PAINTINGS_DEF の a0big/a1big) と buildSeaWreckRun の 2 ノード化は**項目1** (同じ実行)。
+    "wreck-approach": {
+        "src": r"..\assets\maps\sea-wreck-approach-v5.png",
+        "out": "room_sea-wreck_a0_map",         # ★貼り先 = 近海の難破船 道中ノード a0「浸水した甲板」(廃坑 n0 と同じ 33x22)
+        "desc": "甲板 (西の砂浜から乗り込み → 左の甲板 → 渡し板か南の砂州で海の割れ目を越え → 右の甲板 → 東の船倉への破孔まで途切れない道・row 10/11 付近 = 入口から破孔まで横断路が通る)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,               # 等倍 (2112x1408 をそのまま 33x22 マスに切る = 恒等の焼き)。
+        # ⚠ 33x22 = 3:2 = 既存 LINT_PAINTING_ASPECTS の在庫 (廃坑/灰鐘/霧の館/墳墓/火口の社 a0big と同サイズ) = 行は足さない。
+    },
+    "wreck-cave": {
+        "src": r"..\assets\maps\sea-wreck-cave-v3.png",
+        "out": "room_sea-wreck_a1_map",         # ★貼り先 = 近海の難破船 ボスノード a1「海蝕洞の祭壇」(廃坑 n1 と同じ 39x23)
+        "desc": "海蝕洞 (西の船倉 → 洞の北の道と南の道 → サメの顎の祭壇の前の広場まで貫く横断路・row 11 付近)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        # ⚠ 39x23 = 1.6957 は灰鐘 a1big のときに在庫へ 1 行足し済み (js/df-mapdef.js の「ノード大部屋 39×23」) = 足さない。
+    },
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
