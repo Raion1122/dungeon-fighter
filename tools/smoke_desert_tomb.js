@@ -7,7 +7,7 @@
  * D-1 の推奨表示 (★★★★ ・ Lv6) / pageerror 0 を確かめる (= 既存の 15 check)。
  *
  * ★[2026-12-16 項目2] 廃坑縮尺化 (0b3f73b) の受入 = 依頼書 実装依頼書/2026-12-16_desert-tomb-maps.md §8 の
- *   追加 check (8a)〜(8e) と負のコントロール (--negative) を足した。
+ *   追加 check (8a)〜(8e) と負のコントロール (--negative) を足した (2026-12-16 マスクの直しで (8f) を追加)。
  *   お手本 = 霧の館 tools/smoke_misty_manor.js §8 / 霜の砦 tools/verify_frost_hold.js (どちらも廃坑縮尺化の同じ受入)。
  *   ⭐ 既定 = 新 2 ノード (崩れた地上神殿 n0 → 地下の墓道と埋葬室 n1・boss)。旧 3 ノード (24×16 ×3) は ?desertmap=0。
  *   §8 (8a) n0 の絵 = a0big (33×22・outdoor **あり**・砂丘の参道) / n1 = a1big (39×23・outdoor **無し**・地の底)・
@@ -19,12 +19,13 @@
  *           入口の A2 (封印の碑文) が最初の戦闘より先に開く (入場で encActive 偽)・A2 の spot = 石碑の前 (26,13)・石段の情景文が 1 回だけ登録
  *      (8d) ?desertmap=0 で墳墓が 3 ノード・旧 n0big/n1big/n2big へ反転・A2 の spot が (2,0)=(18,13) へ・石段の情景文は登録されない
  *      (8e) 起動時 lint error 0 (buildDesertTombRun の run を DFMapDef.lintRun に掛けて errors 0・[graph] の aspect/gate/dir 警告も 0)
- *   負のコントロール 3 本: maskblock (a1big 入場の列 col0-16 を壁 ⇒ 起点が孤立 ⇒ (8b)) /
+ *      (8f) ★[2026-12-16 マスクの直し] a1big の本番 blocked が 実装依頼書/desert-tomb-maps/depths-v2.mask-fix.txt と全行一致 (23×39・再発防止)
+ *   負のコントロール 3 本: maskblock (a1big 入場の列 col0-16 を壁 ⇒ 起点が孤立 ⇒ (8b)(8f)) /
  *     desertmapoff (DESERT_MAP_OFF 常真 ⇒ 既定が旧 3 ノード ⇒ (8a)(8d)) /
- *     wardenwall (墓守の新座標 col32 を壁 ⇒ (8b))。罠E の自己検査は起動時に通す。
+ *     wardenwall (墓守の座標 col32 を壁 ⇒ (8b)(8f))。罠E の自己検査は起動時に通す。
  *
  * 使い方:
- *   node tools/smoke_desert_tomb.js                       # 素 (既存 15 check + §8 の 5 check = 20)
+ *   node tools/smoke_desert_tomb.js                       # 素 (既存 15 check + §8 の 6 check = 21)
  *   node tools/smoke_desert_tomb.js --negative            # 先に §8 の素 → 変異 3 本 (port 10725〜10727)
  *   node tools/smoke_desert_tomb.js --negative --only maskblock
  *   node tools/smoke_desert_tomb.js --headful --port 10724
@@ -73,9 +74,9 @@ function findLine(src, marker) {
 const HIT = (k) => 'console.log("__MUTHIT__' + k + '")';
 /* a1big の入場の行 (local row 11・col0=西の石段・起点 local col2 → global (19,13)・墓守 local col32 → global (49,13))。39 列。 */
 const L_ROW11 = findLine(PRISTINE_INDEX, '★入場の行 (col0=西の石段');
-const OLDMASK = '..................................#####';                 // a1big row 11 の原本 (39 列・先頭 34 '.' + 末尾 5 '#')
-const MASK_BLOCK = '#################.................#####';             // 入場の列 col0-16 を壁に (起点 col2 が壁 = 孤立)
-const MASK_WARDEN = '................................#.#####';            // 墓守の新座標 local (32,11) を壁に (col32 だけ '#')
+const OLDMASK = '.................................######';                 // a1big row 11 の原本 (39 列・先頭 33 '.' + 末尾 6 '#')。★[2026-12-16 マスクの直し] で旧 34+5 から更新
+const MASK_BLOCK = '#################................######';             // 入場の列 col0-16 を壁に (起点 col2 が壁 = 孤立)
+const MASK_WARDEN = '................................#######';            // 墓守の座標 local (32,11) を壁に (col32 だけ '.'→'#')
 if (L_ROW11.indexOf('"' + OLDMASK + '"') < 0) vetFail('a1big row11 の原本マスクが想定と違う: ' + L_ROW11.slice(0, 90));
 if (OLDMASK.length !== 39 || MASK_BLOCK.length !== 39 || MASK_WARDEN.length !== 39) vetFail('マスクの列数が 39 でない');
 if (MASK_WARDEN.charAt(32) !== '#' || OLDMASK.charAt(32) !== '.') vetFail('wardenwall の col32 の置き換えが違う');
@@ -84,6 +85,14 @@ const L_DESERT = findLine(PRISTINE_INDEX, 'get("desertmap") === "0"');
 const DESERT_FROM = 'return new URLSearchParams(window.location.search).get("desertmap") === "0";';
 if (L_DESERT.indexOf(DESERT_FROM) < 0) vetFail('DESERT_MAP_OFF の URL 読みが想定と違う: ' + L_DESERT.slice(0, 110));
 
+/* ★[2026-12-16 マスクの直し] (8f) の基準 = 実装依頼書の正本テーブル。本番 a1big.blocked が全行これと一致するか見る (再発防止)。 */
+const MASKFIX_PATH = path.join(ROOT, '実装依頼書', 'desert-tomb-maps', 'depths-v2.mask-fix.txt');
+let FILE_ROWS;
+try { FILE_ROWS = fs.readFileSync(MASKFIX_PATH, 'utf8').split('\n').map((s) => s.replace(/\r$/, '')); }
+catch (e) { vetFail('mask-fix が読めない: ' + MASKFIX_PATH); }
+while (FILE_ROWS.length && FILE_ROWS[FILE_ROWS.length - 1] === '') FILE_ROWS.pop();
+if (FILE_ROWS.length !== 23 || FILE_ROWS.some((r) => r.length !== 39)) vetFail('mask-fix が 23×39 でない: rows=' + FILE_ROWS.length);
+
 /* 変異 = 原本の 1 行を 1 行へ (行数不変)。maskblock と wardenwall は同じ row 11 を別の '#' 配置に差し替える。 */
 const MUTATIONS = {
   maskblock: [{ from: L_ROW11, to: L_ROW11.replace('"' + OLDMASK + '"', '(' + HIT('maskblock') + ', "' + MASK_BLOCK + '")') }],
@@ -91,7 +100,7 @@ const MUTATIONS = {
   wardenwall: [{ from: L_ROW11, to: L_ROW11.replace('"' + OLDMASK + '"', '(' + HIT('wardenwall') + ', "' + MASK_WARDEN + '")') }],
 };
 /* 変異 → 必ず赤くなる §8 の節 (担当)。 */
-const NEG_EXPECT = { maskblock: ['(8b)'], desertmapoff: ['(8a)', '(8d)'], wardenwall: ['(8b)'] };
+const NEG_EXPECT = { maskblock: ['(8b)', '(8f)'], desertmapoff: ['(8a)', '(8d)'], wardenwall: ['(8b)', '(8f)'] };
 /* 変異 → 乱数/旧幾何しだいで赤くなり得る節 (緑でも赤でも可)。 */
 const NEG_MAYBE = { maskblock: [], desertmapoff: ['(8b)', '(8c)', '(8e)'], wardenwall: [] };
 const MUT_ORDER = Object.keys(MUTATIONS);
@@ -274,6 +283,7 @@ const STRUCT = () => {
   const o = {};
   try { o.tomb = read(buildDesertTombRun()); } catch (e) { o.tomb = null; o.tombErr = String(e.message); }
   try { const D = ROOM_PAINTINGS_DEF['desert-tomb']; o.outdoor = D ? Object.keys(D).reduce((m, k) => (m[k] = !!D[k].outdoor, m), {}) : null; } catch (e) { o.outdoor = null; }
+  try { const D = ROOM_PAINTINGS_DEF['desert-tomb']; o.a1blocked = (D && D.a1big && Array.isArray(D.a1big.blocked)) ? D.a1big.blocked.slice() : null; } catch (e) { o.a1blocked = null; }   /* ★[2026-12-16 マスクの直し] (8f) 用 = 本番 a1big の blocked */
   try { const run = buildDesertTombRun(); const L = window.DFMapDef.lintRun({ entry: run.entry, nodes: run.nodes }); o.lint = { e: L.errors.map((x) => x.code), w: L.warnings.map((x) => x.code) }; } catch (e) { o.lint = null; o.lintErr = String(e.message); }
   return o;
 };
@@ -363,7 +373,7 @@ async function runBaseSmoke(browser, port) {
 /* ══════════════════════════════════════════════════════════════════════════════
  * ★[2026-12-16 項目2] §8 の受入 (8a)〜(8e)。pristine でも変異でも同じ形で走る。
  * ══════════════════════════════════════════════════════════════════════════════ */
-const EIGHT_IDS = ['(8a)', '(8b)', '(8c)', '(8d)', '(8e)'];
+const EIGHT_IDS = ['(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];
 async function run8(browser, port, mutKey) {
   const R = mkResults();
   const ctx = { errs: [], hits: {} };
@@ -485,6 +495,14 @@ async function run8(browser, port, mutKey) {
       !!sd.lint && Array.isArray(sd.lint.e) && sd.lint.e.length === 0
         && (!Array.isArray(sd.lint.w) || !sd.lint.w.some((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w))),
       { lint: sd.lint, off: so.lint });
+    /* ★[2026-12-16 マスクの直し] (8f) = 本番の a1big.blocked が 実装依頼書 の正本テーブルと全行一致 (再発防止)。
+     *   負のコントロール maskblock / wardenwall は row 11 を差し替えるので (8f) も必ず赤くなる (NEG_EXPECT)。 */
+    const prodA1 = sd.a1blocked;
+    let a1eq = Array.isArray(prodA1) && prodA1.length === FILE_ROWS.length, a1diff = null;
+    if (a1eq) { for (let i = 0; i < FILE_ROWS.length; i++) { if (prodA1[i] !== FILE_ROWS[i]) { a1eq = false; a1diff = 'row' + i + ' prod=' + J(prodA1[i]) + ' file=' + J(FILE_ROWS[i]); break; } } }
+    else a1diff = 'len prod=' + (prodA1 ? prodA1.length : null) + ' file=' + FILE_ROWS.length;
+    R.check('(8f)', 'a1big の本番 blocked が 実装依頼書/desert-tomb-maps/depths-v2.mask-fix.txt と全行一致 (マスクの直し・23×39)',
+      a1eq, a1diff || ('全 ' + FILE_ROWS.length + ' 行一致 (39 列)'));
   } catch (e) {
     console.log('  ⛔ §8 例外: ' + String((e && e.stack) || e).slice(0, 500));
     for (const id of EIGHT_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
