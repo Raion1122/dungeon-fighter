@@ -7,7 +7,7 @@
  * D-1 の推奨表示 (★★★ ・ Lv4) / pageerror 0 を確かめる (= 既存の 15 check)。
  *
  * ★[2026-12-15 項目2] 廃坑縮尺化 (1ee8265) の受入 = 依頼書 実装依頼書/2026-12-15_misty-manor-maps.md §8 の
- *   追加 check (8a)〜(8e) と負のコントロール (--negative) を足した (判断点 J2 = 今の smoke を言い直して足す)。
+ *   追加 check (8a)〜(8e) と負のコントロール (--negative) を足した (判断点 J2 = 今の smoke を言い直して足す。2026-12-16 マスクの直しで (8f) を追加)。
  *   型 = 霜の砦 tools/verify_frost_hold.js §8 / 墓所 tools/verify_silent_tomb.js §8 (どちらも廃坑縮尺化の同じ受入)。
  *   §8 (8a) n0 の絵 = a0big (33×22) / n1 = a1big (39×23)・__largeRoomSize が両ノードで非 null・どちらも outdoor 無し
  *      (8b) 本番の MASK (ROOM_PAINTINGS_DEF の blocked を paintingBlockedTilesFor で解く) を 4 近傍 BFS:
@@ -16,11 +16,12 @@
  *           宣言起点→最寄り ≥5・n0 の 2 群は 12.5 超で別の戦闘・n1 入場→亡霊/敵 ≥13・入口の A2 が最初の戦闘より先に開く (入場で encActive 偽)
  *      (8d) ?manormap=0 で館が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)
  *      (8e) 起動時 lint error 0 (buildMistyManorRun の run を DFMapDef.lintRun に掛けて errors 0・[graph] の aspect/gate/dir 警告も 0)
- *   負のコントロール 3 本: maskblock (a1big 入場の列を壁 ⇒ (8b)) / manormapoff (MANOR_MAP_OFF 常真 ⇒ (8a)(8d)) /
- *     wraithwall (亡霊の新座標を壁 ⇒ (8b))。罠E の自己検査は起動時に通す。
+ *      (8f) ★[2026-12-16 マスクの直し] a0big/a1big の本番 blocked が 実装依頼書/misty-manor-maps/ の表 2 枚 (approach-v5 22×33 / ballroom-v3 23×39) と全行一致 (再発防止)
+ *   負のコントロール 3 本: maskblock (a1big 入場の列を壁 ⇒ (8b)(8f)) / manormapoff (MANOR_MAP_OFF 常真 ⇒ (8a)(8d)) /
+ *     wraithwall (亡霊の座標を壁 ⇒ (8b)(8f))。罠E の自己検査は起動時に通す。
  *
  * 使い方:
- *   node tools/smoke_misty_manor.js                       # 素 (既存 15 check + §8 の 5 check = 20)
+ *   node tools/smoke_misty_manor.js                       # 素 (既存 15 check + §8 の 6 check = 21)
  *   node tools/smoke_misty_manor.js --negative            # 先に §8 の素 → 変異 3 本 (port 10724〜10726)
  *   node tools/smoke_misty_manor.js --negative --only maskblock
  *   node tools/smoke_misty_manor.js --headful --port 10723
@@ -66,17 +67,30 @@ function findLine(src, marker) {
   return src.slice(start, end);
 }
 const HIT = (k) => 'console.log("__MUTHIT__' + k + '")';
-/* a1big の入場の行 (row 11・col0=西の扉・起点 col2・長卓 col14-16・亡霊 col33)。39 列。 */
+/* a1big の入場の行 (row 11・col0=西の扉・起点 col2 → global (19,13)・亡霊 col33 → global (50,13))。39 列。★[2026-12-16 マスクの直し] で原本更新。 */
 const L_ROW11 = findLine(PRISTINE_INDEX, '// 11  ★入場 (col0=西の扉');
-const OLDMASK = '..............###.....................#';                 // a1big row 11 の原本 (39 列)
-const MASK_BLOCK = '#################.....................#';             // 入場の列 col0-16 を壁に (起点 col2 が壁 = 孤立)
-const MASK_WRAITH = '..............###................#....#';           // 亡霊の新座標 local (33,11) を壁に (col33 だけ '#')
+const OLDMASK = '....................................###';                 // a1big row 11 の原本 (39 列・先頭 36 '.' + 末尾 3 '#')
+const MASK_BLOCK = '#################...................###';             // 入場の列 col0-16 を壁に (起点 col2 が壁 = 孤立)
+const MASK_WRAITH = '.................................#..###';           // 亡霊の座標 local (33,11) を壁に (col33 だけ '.'→'#')
 if (L_ROW11.indexOf('"' + OLDMASK + '"') < 0) vetFail('a1big row11 の原本マスクが想定と違う: ' + L_ROW11.slice(0, 80));
 if (OLDMASK.length !== 39 || MASK_BLOCK.length !== 39 || MASK_WRAITH.length !== 39) vetFail('マスクの列数が 39 でない');
 if (MASK_WRAITH.charAt(33) !== '#' || OLDMASK.charAt(33) !== '.') vetFail('wraithwall の col33 の置き換えが違う');
 const L_MANOR = findLine(PRISTINE_INDEX, 'get("manormap") === "0"');
 const MANOR_FROM = 'return new URLSearchParams(window.location.search).get("manormap") === "0";';
 if (L_MANOR.indexOf(MANOR_FROM) < 0) vetFail('MANOR_MAP_OFF の URL 読みが想定と違う: ' + L_MANOR.slice(0, 100));
+
+/* ★[2026-12-16 マスクの直し] (8f) の基準 = 実装依頼書の正本テーブル 2 枚。本番の a0big/a1big.blocked が全行これと一致するか見る (再発防止)。 */
+function loadMaskFix(parts, rows, cols) {
+  const p = path.join(ROOT, ...parts);
+  let L;
+  try { L = fs.readFileSync(p, 'utf8').split('\n').map((s) => s.replace(/\r$/, '')); }
+  catch (e) { vetFail('mask-fix が読めない: ' + p); }
+  while (L.length && L[L.length - 1] === '') L.pop();
+  if (L.length !== rows || L.some((r) => r.length !== cols)) vetFail('mask-fix が ' + rows + '×' + cols + ' でない: ' + parts.join('/') + ' rows=' + L.length);
+  return L;
+}
+const FILE_A0 = loadMaskFix(['実装依頼書', 'misty-manor-maps', 'approach-v5.mask-fix.txt'], 22, 33);
+const FILE_A1 = loadMaskFix(['実装依頼書', 'misty-manor-maps', 'ballroom-v3.mask-fix.txt'], 23, 39);
 
 /* 変異 = 原本の 1 行を 1 行へ (行数不変)。maskblock と wraithwall は同じ row 11 を別の '#' 配置に差し替える。 */
 const MUTATIONS = {
@@ -85,7 +99,7 @@ const MUTATIONS = {
   wraithwall: [{ from: L_ROW11, to: L_ROW11.replace('"' + OLDMASK + '"', '(' + HIT('wraithwall') + ', "' + MASK_WRAITH + '")') }],
 };
 /* 変異 → 必ず赤くなる §8 の節 (担当)。 */
-const NEG_EXPECT = { maskblock: ['(8b)'], manormapoff: ['(8a)', '(8d)'], wraithwall: ['(8b)'] };
+const NEG_EXPECT = { maskblock: ['(8b)', '(8f)'], manormapoff: ['(8a)', '(8d)'], wraithwall: ['(8b)', '(8f)'] };
 /* 変異 → 乱数/旧幾何しだいで赤くなり得る節 (緑でも赤でも可)。 */
 const NEG_MAYBE = { maskblock: [], manormapoff: ['(8b)', '(8c)', '(8e)'], wraithwall: [] };
 const MUT_ORDER = Object.keys(MUTATIONS);
@@ -263,6 +277,9 @@ const STRUCT = () => {
   const o = {};
   try { o.manor = read(buildMistyManorRun()); } catch (e) { o.manor = null; o.manorErr = String(e.message); }
   try { const D = ROOM_PAINTINGS_DEF['misty-manor']; o.outdoor = D ? Object.keys(D).reduce((m, k) => (m[k] = !!D[k].outdoor, m), {}) : null; } catch (e) { o.outdoor = null; }
+  try { const D = ROOM_PAINTINGS_DEF['misty-manor'];   /* ★[2026-12-16 マスクの直し] (8f) 用 = 本番 a0big/a1big の blocked */
+    o.a0blocked = (D && D.a0big && Array.isArray(D.a0big.blocked)) ? D.a0big.blocked.slice() : null;
+    o.a1blocked = (D && D.a1big && Array.isArray(D.a1big.blocked)) ? D.a1big.blocked.slice() : null; } catch (e) { o.a0blocked = null; o.a1blocked = null; }
   try { const run = buildMistyManorRun(); const L = window.DFMapDef.lintRun({ entry: run.entry, nodes: run.nodes }); o.lint = { e: L.errors.map((x) => x.code), w: L.warnings.map((x) => x.code) }; } catch (e) { o.lint = null; o.lintErr = String(e.message); }
   return o;
 };
@@ -351,7 +368,7 @@ async function runBaseSmoke(browser, port) {
 /* ══════════════════════════════════════════════════════════════════════════════
  * ★[2026-12-15 項目2] §8 の受入 (8a)〜(8e)。pristine でも変異でも同じ形で走る。
  * ══════════════════════════════════════════════════════════════════════════════ */
-const EIGHT_IDS = ['(8a)', '(8b)', '(8c)', '(8d)', '(8e)'];
+const EIGHT_IDS = ['(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];
 async function run8(browser, port, mutKey) {
   const R = mkResults();
   const ctx = { errs: [], hits: {} };
@@ -457,6 +474,16 @@ async function run8(browser, port, mutKey) {
       !!sd.lint && Array.isArray(sd.lint.e) && sd.lint.e.length === 0
         && (!Array.isArray(sd.lint.w) || !sd.lint.w.some((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w))),
       { lint: sd.lint, off: so.lint });
+    /* ★[2026-12-16 マスクの直し] (8f) = 本番の a0big/a1big.blocked が 実装依頼書 の正本テーブル 2 枚と全行一致 (再発防止)。
+     *   負のコントロール maskblock / wraithwall は a1big row 11 を差し替えるので (8f) も必ず赤くなる (NEG_EXPECT)。 */
+    const cmpRows = (prod, file) => {
+      if (!Array.isArray(prod) || prod.length !== file.length) return 'len prod=' + (prod ? prod.length : null) + ' file=' + file.length;
+      for (let i = 0; i < file.length; i++) if (prod[i] !== file[i]) return 'row' + i + ' prod=' + J(prod[i]) + ' file=' + J(file[i]);
+      return null;
+    };
+    const d0 = cmpRows(sd.a0blocked, FILE_A0), d1 = cmpRows(sd.a1blocked, FILE_A1);
+    R.check('(8f)', 'a0big/a1big の本番 blocked が 実装依頼書/misty-manor-maps/ の表 2 枚 (approach-v5 22×33 / ballroom-v3 23×39) と全行一致 (マスクの直し)',
+      d0 === null && d1 === null, (d0 || d1) ? ('a0big:' + (d0 || 'OK') + ' / a1big:' + (d1 || 'OK')) : ('a0big 全 ' + FILE_A0.length + ' 行 / a1big 全 ' + FILE_A1.length + ' 行一致'));
   } catch (e) {
     console.log('  ⛔ §8 例外: ' + String((e && e.stack) || e).slice(0, 500));
     for (const id of EIGHT_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
@@ -484,7 +511,7 @@ function summarize(R, label) {
   let exitCode = 0;
   try {
     if (NEGATIVE) {
-      /* 素の §8 基準 (必ず 5/5 緑・印は 0 件)。赤いと変異の赤は意味を持たない。 */
+      /* 素の §8 基準 (必ず 6/6 緑・印は 0 件)。赤いと変異の赤は意味を持たない。 */
       const srv0 = await startServer(PORT, null);
       console.log('[drv] serving ' + ROOT + ' :' + PORT + ' (§8 素・基準)');
       const R0 = await run8(browser, PORT, null);
@@ -521,7 +548,7 @@ function summarize(R, label) {
         for (const r of report) console.log('   ' + (r.ok ? '・' : '⛔ ') + r.key.padEnd(12) + ' 担当 ' + r.want.join(',') + (r.maybe.length ? ' (+確率 ' + r.maybe.join(',') + ')' : '') + ' / 赤 ' + (r.red.join(',') || '(なし)') + ' / 印 ' + r.hit);
       }
     } else {
-      /* 素: 既存 15 check + §8 の 5 check */
+      /* 素: 既存 15 check + §8 の 6 check */
       const srv = await startServer(PORT, null);
       console.log('[drv] serving ' + ROOT + ' :' + PORT);
       const RB = await runBaseSmoke(browser, PORT);
