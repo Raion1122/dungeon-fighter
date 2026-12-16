@@ -20,7 +20,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4 の表を**そのまま写す**)/ `WRECK_MAP_OFF`(`?wreckmap=0`)+ `buildSeaWreckRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が表と全行一致・孤立 0・lint error 0・1 周クリア(推奨 Lv5・4 人・autoplay)・`?wreckmap=0` で今の 2 ノード |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `1674897`(焼き)/ `6731883`(本体 + changelog)/ `46e6ae4`(§8 言い直し)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4 の表を**そのまま写す**)/ `WRECK_MAP_OFF`(`?wreckmap=0`)+ `buildSeaWreckRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が表と全行一致・孤立 0・lint error 0・1 周クリア(推奨 Lv5・4 人・autoplay)・`?wreckmap=0` で今の 2 ノード |
 | 2 受入 | §8 の言い直し・新しい check・負のコントロール / (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` が予告どおり赤・非退行緑 |
 
 ---
@@ -207,3 +207,66 @@ rect は火口の社・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(global = �
 - 敵の数値・数・報酬・台詞・A2 の文面・罠と宝箱の表の変更。
 - 地底の菌糸洞(別の依頼書)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `1674897`(焼き)/ `6731883`(本体 + changelog)/ `46e6ae4`(§8 言い直し)・2026-12-17・この実行・非対話)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`wreck-approach` → `room_sea-wreck_a0_map`(33×22)/ `wreck-cave` → `room_sea-wreck_a1_map`(39×23))を追加し焼いた。旧 2 枚(`room_sea-wreck_n0/n1_map.jpg`)は残した。元 PNG は codex1(`sea-wreck-approach-v5.png` 2112×1408 / `sea-wreck-cave-v3.png` 2496×1472・どちらも 64 の整数倍・**非コミット**)。既存の行は変えていない。`LINT_PAINTING_ASPECTS` は足していない(33×22=3:2・39×23 は在庫)。
+- `index.html` に 4 か所: ① `WRECK_MAP_OFF`(`?wreckmap=0`)を `CRATER_MAP_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["sea-wreck"]` に `a0big`(道中 33×22・**outdoor: true**(J1)・gates right 29,9)/ `a1big`(海蝕洞 39×23・**outdoor 無し**・gates left 0,11)を追加(旧 n0big/n1big 据置)/ ③ `buildSeaWreckRun` の頭で `if (!WRECK_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)/ ④ A2(水掻きの足跡・知覚 DC14)の spot を `(scenarioId === "sea-wreck" && !WRECK_MAP_OFF) ? nodeEventSpot(5,0) : …` へ 1 行分岐(足跡の前)。+ changelog 1 行。
+- ⭐ 既定 = 新 2 ノード(**浸水した甲板** start → **海蝕洞の祭壇** boss)。敵の顔ぶれ据置(n0 = sahuagin 3 + plagueFrog 2 の 2 群 / n1 = sahuagin 1 + plagueFrog 2 + sahuaginChieftain)。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_sea-wreck_a0_map.jpg`(道中・approach-v5) | 2112×1408 (0.97 MB) | 33×22 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+| `room_sea-wreck_a1_map.jpg`(海蝕洞・cave-v3) | 2496×1472 (0.65 MB) | 39×23 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+
+- 2 枚とも格子線が強く、恒等焼きで縦横とも drift 0.00 / 位相 0.75 / score 100%(火口の社・墳墓と同じ)。
+
+### 13-2. MASK が表と全行一致(`tools/_wreck_mask_check.py`・throwaway で実測)
+
+- 本番 `index.html` の `a0big.blocked`(22 行 × 33 桁)= `実装依頼書/sea-wreck-maps/approach-v5.mask.txt` と**全行一致**。`a1big.blocked`(23 行 × 39 桁)= `cave-v3.mask.txt` と**全行一致**(RESULT: ALL MATCH)。表をそのまま写し、ゆるめ・作り直しはしていない。
+- **純粋な MASK 表の 4 近傍 BFS(sealRing 無し・起点 a0big local (2,10)・a1big local (2,11))= 孤立 0**(a0big 床 270/到達 270・a1big 床 349/到達 349)。表はそれ自体で完全連結。
+
+### 13-3. sealRing と外周の '.' のずれ(§4 の予告どおり・報告のみ・直さない)
+
+- 本番は MASK に加えて `sealRing: true` が外周 1 タイルを塞ぐ(fog/境界)。**ゲート(a0big right (29,9)・a1big left (0,11))は門番で素通し**するが、それ以外の外周の '.' は壁になる。
+- 実機の 4 近傍 BFS(起点から・`isTileWall` = sealRing 込み)= a0big 床 270/到達 268/**孤立 2**・a1big 床 348/到達 345/**孤立 3**。この孤立は **sealRing が外周(主に西/東の縁)の '.' を壁に変えて生まれた縁の小ポケット**で、起点・出口・全敵・ボスの通り道には乗らない(13-4 の 1 周クリアで全域を踏破)。純表は孤立 0(13-2)= **表の欠陥ではなく sealRing の既知の作用**(火口の社・霧の館と同じ)。ゲーム上は無害。
+
+### 13-4. 敵の最終座標・起点/入場からの距離(実機 BFS で実測。melee 交戦 ≈ 4.17 タイル / DETECTION 12.5 タイル)
+
+写像: a0big = 絵ローカル + (20,3) / a1big = 絵ローカル + (17,2)。
+
+| ノード | 起点/入場(global) | 敵・ボス(global) | 起点/入場からの距離(実測) |
+|---|---|---|---|
+| n0 浸水した甲板 | (22,13) = 絵ローカル (2,10)(`start` 明示) | 渡し板のたもと sahuagin (31,10)・sahuagin (32,11)・plagueFrog (31,15) | **9.49 / 10.20 / 9.22**(最寄り 9.22 > 4.17) |
+| | A2 spot = (25,13) = 絵ローカル (5,10)(`nodeEventSpot(5,0)` = 足跡の前) | 破孔の手前 sahuagin (47,12)・plagueFrog (46,15) | **25.02 / 24.08** |
+| | | **渡し板の群れ ↔ 破孔の手前 = 最短 14.0 超** > 12.5 = **別の戦闘**(各群れ内の最大ペア < 12.5 = 1 戦闘) | — |
+| | | 出口 = right ゲート (49,12) = 絵ローカル (29,9) の東の破孔 | — |
+| n1 海蝕洞の祭壇 | 入場 (19,13) = 絵ローカル (2,11)(左ゲート + INSET) | 手下 sahuagin (46,12)・plagueFrog (47,10)・plagueFrog (47,14) | **27.02 / 28.16 / 28.02** ≥ 13 |
+| | | **boss sahuaginChieftain** = (49,12) = 絵ローカル (32,10)(祭壇の前) | **30.02** ≥ 13 |
+| | | 4 体の最大ペア間 = 4.0 < 12.5 = **1 つの戦闘** / 頭目の体のマス(displaySize 248・bodyRatio あり)周り **5×5 が全部 '.'**(実測 `bossBody5x5=true`) | — |
+
+- 全敵・ボス・起点・出口が実機 BFS で到達可(`slotsReached` / `bossReached` すべて `ok:true` / `floor:true`)。
+
+### 13-5. 1 周クリア・両腕の反転(前景・port は 8765 不使用・`tools/_wreck_play_probe.js`(throwaway・削除済))
+
+- **既定アーム**(卓 forcequest → 出発 → index・autoplay=30・4 人・xp12000=推奨 Lv5):entry n0・**nodes 2**・boss n1・paints **[a0big,a1big]**・boss **sahuaginChieftain**・pageerror 0。autoplay で **1 周クリア(CLEARED・113 秒・全域踏破)**。⇒ サハギンの長(入場から 30 タイル)まで戦闘が届いて撃破 = 火口の社(29 タイル)と同じ結論で**駆動の直しは不要**。
+- **OFF アーム**(`?wreckmap=0`・depart で URL が渡らないので document-start で注入):`WRECK_MAP_OFF`=true・entry n0・**nodes 2**・paints **[n0big,n1big]**・boss sahuaginChieftain = **旧 2 ノードへ反転**(pageerror 0)。
+- `tools/smoke_sea_wreck.js`(素・port 10722)= **12/12 PASS**(E2 entry=n0/nodes=2・E3 boss sahuaginChieftain・E4 A2 perception DC14 rogue,elf・E5 罠 pit/miasma・Z pageerror 0 = **起動時 lint error 0**)。smoke は旧 rect/paint を握らないので言い直し不要(全緑)。
+- ⚠ **A2 が最初の戦闘より先に開く点は smoke で A2 の登録(知覚 DC14)を確認**したが、throwaway の実機計測では autoplay 下で A2 の発火フラグをきれいに拾えなかった(計器の不備・`beforeCombat=false` は false negative の可能性)。設計上は A2 spot (25,13) → 最寄り敵 9.22 で入場時に戦闘が latch しないので先に開くはず。**実機での A2-先開きの機械確認は項目2 の新 check((8c) 相当)で縛る**(申し送り)。
+
+### 13-6. 項目2 への申し送り(⛔ 今回は直さない)
+
+- **(A) 変異アンカーの二重一致**(⚠ 項目2 の mutation の `from` に使ってはいけない共有行。原本 `index.html` での出現数):
+  - `paint: "a1big", density: 0, start: { tx: 19, ty: 13 },` … 複数(lost-cargo / silent-tomb / witch-hut / frost-hold / misty-manor / desert-tomb / crater-shrine / **sea-wreck**)。
+  - `paint: "a0big", density: 0, start: { tx: 22, ty: 13 },` … 複数(frost-hold / misty-manor / desert-tomb / crater-shrine / **sea-wreck** ほか)。
+  - ⭐ sea-wreck 固有の一意アンカー = `const a0 = p6Node("sea-wreck", "sea-wreck", "n0", "浸水した甲板", [3, 20, 24, 52]` / `const a1 = p6Node("sea-wreck", "sea-wreck", "n1", "海蝕洞の祭壇", [2, 17, 24, 55]` / `boss: [49, 12, "sahuaginChieftain"],`。項目2 の mutation はこの一意行を使う。
+- **(B) §8 の新 check(`smoke_sea_wreck.js` へ・お手本 = `verify_crater_shrine.js` の §8)**:①a0big(33×22・outdoor)/a1big(39×23) で largeRoomSize 非 null ②本番 blocked == 表 2 枚で全行一致 + 4 近傍 BFS(孤立 0・渡し板/砂州の二本道・頭目 5×5 '.')③敵の内訳 + §5 距離 ④**A2 が最初の戦闘より先に開く**(13-5 の計器の不備をここで縛る)⑤`?wreckmap=0` で旧 n0big/n1big・A2 spot (2,0) へ反転 ⑥lint 0。+ `--negative`(渡し板と砂州の両方を塞ぐ / `WRECK_MAP_OFF` 常真 / 頭目タイルを壁へ)+ 罠E。
+- **(C) (6a) の罠 RNG 基準の前倒し**(`verify_lost_cargo.js --part index`)= 2 大部屋化で sea-wreck が正当に drift するなら火口の社(`?__base=5`)と同型で基準を本体コミットへ前倒し(⛔ 閾値は緩めない)。項目2 で先回り。
+- **(D) 強さ/実機**(§10)= PC/スマホで通しで遊ぶ主観評価は依頼者に残る。
+- **(E) throwaway の扱い** … `tools/_wreck_mask_check.py`(全行一致)と `tools/_wreck_play_probe.js`(1 周クリア + 両腕 + スクショ)は**この実行限りの使い捨て**で**非コミットで削除**した。
