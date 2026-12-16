@@ -252,3 +252,15 @@ rect は霜の砦と同じ: **n0 道中 = `[3,20,24,52]`(global = 絵ローカ�
 
 - **判断**: ①smoke に `--negative` の仕組みが無かったので verify_frost_hold / verify_silent_tomb と同型で新設(J2 どおり既存 smoke へ追加・新 verify は作らない)。②(8c) の「A2 が最初の戦闘より先に開く」は、距離(宣言起点→最寄り 10.20 > 近接 4.17)に加え **diag モード(自動進行なし)で入場直後 encActive が偽**であることで縛った(堅牢・幻のイベント発火タイミングに依らない)。③item3 は実測(git show)で drift するのは verify_lost_cargo だけと判明したので、そこだけ前倒し。
 - **残り**: §9 のほかの名指し非退行の前景走(計画窓)/ 実機・実感(§11・依頼者)/ push・合流(この窓では行わない)。
+
+## §15 マスクの直し(2026-12-16・公開済みの不具合の修正)
+
+⚠ **この節は項目1〜14「廃坑縮尺化」より後の追補**。公開済みの霧の館で、a0big(噴水・前庭の段差・館の外壁)と a1big(食卓・室内の壁・水鏡)の上を歩けてしまう不具合が残っていた(§4 の MASK は walk.txt を「大きくゆるめ」た下書きで、絵の壁を十分に塞いでいなかった)。
+
+- ⭐ **§4 以前に書いた MASK の下書きの説明(「walk.txt を 5 規則で大きくゆるめ」「床 267/267 到達」「床 539/539 到達」)は、この表で置き換えた**。本番と依頼書の正本は次の 2 枚:
+  - a0big ← `実装依頼書/misty-manor-maps/approach-v5.mask-fix.txt`(22 行 × 33 桁・床 245・4 近傍 BFS 孤立 0)
+  - a1big ← `実装依頼書/misty-manor-maps/ballroom-v3.mask-fix.txt`(23 行 × 39 桁・床 443・4 近傍 BFS 孤立 0)
+  - 計画窓が絵を拡大して作成。敵・亡霊・起点・gates・rect・tileBounds・絵の鍵は 1 つも変えていない(blocked の文字列だけ差し替え)。
+- **コミット**: `8268699`(index の a0big/a1big + 表 2 枚を 実装依頼書へ + changelog「霧の館の足場を修正」)/ `cec7b67`(smoke_misty_manor に (8f) = 本番 blocked == 表 2 枚 全行一致 を追加・行差し替えで外れた row11 の変異アンカー OLDMASK/MASK_BLOCK/MASK_WRAITH を同じ意味の変異へ直す)。
+- **検証(前景)**: `smoke_misty_manor` 素 **21/21**・`--negative` **3/3 検出**(maskblock/wraithwall が (8b)(8f)・manormapoff が (8a)(8d))。1 周クリア(autoplay・推奨 Lv4・4 人)= **CLEARED 207 秒・亡霊に戦闘が届いて撃破・全員生存・pageerror 0**。
+- **判断**: (8f) は a0big/a1big の両方を表と全行比較(墳墓の (8f) を 2 枚へ拡張)。罠・宝箱はマスクの床('.')からしか湧かない(`spawnTraps`/`spawnHiddenChests` が `mapData===0 && !isTileWall` のみ候補にする)ので、壁のマスに置かれることはない。
