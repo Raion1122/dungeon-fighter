@@ -12,7 +12,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `CRATER_MAP_OFF`(`?cratermap=0`)+ `buildCraterShrineRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(推奨レベル・4 人・autoplay)・`?cratermap=0` で今の 2 ノード |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `db2bcf6`(焼き)/ `cd5983f`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `CRATER_MAP_OFF`(`?cratermap=0`)+ `buildCraterShrineRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(推奨レベル・4 人・autoplay)・`?cratermap=0` で今の 2 ノード |
 | 2 受入 | `verify_crater_shrine.js` / `smoke_crater_shrine.js` の言い直し + 新しい check と負のコントロール(§8)/ (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
@@ -138,3 +138,81 @@ rect は霜の砦・霧の館・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(gl
 - 敵の数値・報酬・台詞・A2 の文面・遺物・罠と宝箱の表の変更。
 - 砂漠の墳墓(別の依頼書・先に実装)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `db2bcf6`(焼き)/ `cd5983f`(本体 + changelog)・2026-12-16・この実行・非対話)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`crater-approach` → `room_crater-shrine_a0_map`(33×22)/ `crater-sanctum` → `room_crater-shrine_a1_map`(39×23))を追加し焼いた。旧 2 枚(`room_crater-shrine_n0/n1_map.jpg`)は残した。元 PNG は codex1(`crater-shrine-approach-v5.png` 2112×1408 / `crater-shrine-sanctum-v5.png` 2496×1472・どちらも 64 の整数倍)。既存の行は変えていない。`LINT_PAINTING_ASPECTS` は足していない(33×22=3:2・39×23 は在庫)。
+- `index.html` に 4 か所: ① `CRATER_MAP_OFF`(`?cratermap=0`)を `DESERT_MAP_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["crater-shrine"]` に `a0big`(道中 33×22・**outdoor: true**・gates right 30,10)/ `a1big`(社の最奥 39×23・**outdoor 無し**・gates left 0,11)を追加(旧 n0big/n1big 据置)/ ③ `buildCraterShrineRun` の頭で `if (!CRATER_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)/ ④ A2(灼ける岩棚)の spot を `(scenarioId === "crater-shrine" && !CRATER_MAP_OFF) ? nodeEventSpot(4,0) : …` へ 1 行分岐(岩棚の手前)。+ changelog 1 行。
+- ⭐ 既定 = 新 2 ノード(**溶岩の罠回廊** start → **火口の社の最奥** boss)。敵の顔ぶれ据置(n0 = kobold 6 の 2 群 / n1 = kobold 3 + salamander)。
+- 他の行き先は crater-shrine の絵・マスクを借りていない(grep で `p6Node("crater-shrine", …)` は `buildCraterShrineRun` の 2 つだけ・菌糸洞は自分の絵を持つ)= `CRATER_MAP_OFF` は 1 本道。crater 固有アンカーは各 count 1。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_crater-shrine_a0_map.jpg`(道中・approach-v5) | 2112×1408 (0.81 MB) | 33×22 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+| `room_crater-shrine_a1_map.jpg`(社の最奥・sanctum-v5) | 2496×1472 (0.96 MB) | 39×23 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+
+- 2 枚とも格子線が強く、恒等焼きで縦横とも drift 0.00 / 位相 0.75 / score 100%(墳墓・霧の館と同じ)。
+
+### 13-2. gates(絵ローカル → global・lint 通過)
+
+- **a0big** `gates:{ right:[30,10,"up"] }`:東の下り口(絵ローカル (30,10) = 行 10 の床)。中心 (36,13) から |dx|=14 > |dy|=0 で right = `graph-dir-mismatch` 鳴らず。global = (20+30,3+10) = **(50,13)** を出口 `at` に合わせた。MASK で (30,10) は '.'(`graph-gate-not-floor` 通過)。
+- **a1big** `gates:{ left:[0,11] }`:西の社の入口(絵ローカル (0,11))。sealRing は gates を門番で素通し。global = (17,13)、入場は `NODE_ENTRY_INSET=2` で **(19,13)**。⚠ outdoor は付けない(社の最奥 = 赤熱の C-2 情景ティント)。
+
+### 13-3. 最終 MASK(walk.txt を 5 規則で**ゆるめ**・`tools/_crater_mask_gen.py`(throwaway・非コミット)で 4 近傍 BFS 実測)
+
+- **a0big(22 行 × 33 列)**:approach-v5 の通り抜け表を変換(溶岩 `~`・壁 `#` → '#' / '.'EOX → '.')し、**灼ける岩棚を 3 行(row 9-11)に揃え**(col 6-9・それ以外は溶岩の川 = '#')、残った孤立 '.' を '#' に埋めた。結果 = **床 '.' 228 / 到達 228 / 孤立 0**。起点 (2,10)・A2 spot (4,10)・鍛冶場の手前の群れ・東の広場の群れ・出口 (30,10) がすべて '.' かつ BFS 到達。中央の鍛冶場(col14-20)・壁沿いの噴気孔・溶岩の川は '#'。⭐ 岩棚(col6-9/row9-11)は '.'・その上(row8)下(row12)の溶岩は '#'(§8 の (8b) 相当)。
+- **a1big(23 行 × 39 列)**:計画窓の sanctum 表は厳しめ(北の炉・噴気孔・石橋がほぼ '#')なので、依頼書 §4 のとおり**絵を見て**中央の岩室の通り・北の炉の作業場・北東の噴気孔の間・社の台の前の広場を開け、塞ぐのは **東の溶岩と黒曜石の社の台(col33-38)・北の炉 2 基(col7-9,12-14)・作業台/道具棚(col17-21)・噴気孔の石輪(col24-25,28-29)**だけにした(⚠ 南の溶岩の池に架かる石橋は、池の縁取りを誤ると孤立を生むため**今回は塞いだまま**= 歩けない装飾として残す = 申し送り)。結果 = **床 '.' 346 / 到達 346 / 孤立 0**。入場 (2,11)・西の社の口 (0,11)・手下 3 体・サラマンダー (31,11) がすべて '.' かつ到達。
+
+### 13-4. 敵の最終座標・起点/入場からの距離(実測。melee 交戦距離 ≈ 4.17 タイル / DETECTION_RANGE 12.5 タイル)
+
+写像: a0big = 絵ローカル + (20,3) / a1big = 絵ローカル + (17,2)。
+
+| ノード | 起点(global) | 敵・ボス(global) | 起点/入場からの距離 |
+|---|---|---|---|
+| n0 溶岩の罠回廊 | (22,13) = 絵ローカル (2,10)(`start` 明示) | 鍛冶場の手前 kobold ×3 = (31,13)(32,11)(32,15) = 絵ローカル (11,10)(12,8)(12,12) | 最寄り **9.0**(> 4.17・≥ 5) |
+| | | A2 spot = (24,13) = 絵ローカル (4,10)(`nodeEventSpot(4,0)` = 岩棚の手前)。A2 spot → 鍛冶場の群れ = **7.0** > 4.17 = **A2 が先に開く** | — |
+| | | 東の広場 kobold ×3 = (45,11)(45,15)(46,13) = 絵ローカル (25,8)(25,12)(26,10) | — |
+| | | **鍛冶場↔東の広場 の最短 = 13.0** > 12.5 = **別の戦闘**(各群れ内の最大ペア 4.0 < 12.5 = 1 戦闘) | — |
+| | | 出口 = right ゲート (50,13) = 絵ローカル (30,10)(東の下り口) | — |
+| n1 火口の社の最奥 | 入場 (19,13) = 絵ローカル (2,11)(左ゲート + INSET) | 手下 kobold ×3 = (45,12)(45,14)(46,13) = 絵ローカル (28,10)(28,12)(29,11) | 最寄り **26.02** ≥ 13 |
+| | | **boss salamander** = (48,13) = 絵ローカル (31,11)(黒曜石の社の台の前) | **29.0** ≥ 13 |
+| | | **4 体の最大ペア間 = 3.16** < 12.5 = **1 つの戦闘** / サラマンダーの体のマス(bodyRatio 無し = 1 マス)は '.' | — |
+
+- n0 = kobold 6(旧と同数)を 2 群へ。入口の A2(灼ける岩棚・運動 DC15)は岩棚の手前(7.0 タイル先に最寄りの敵 = 入場で戦闘が latch せず)で先に発火する。
+- n1 = kobold 3 + salamander(旧 n1 の顔ぶれそのまま)。サラマンダーは入場から 29 タイルと遠いが、**13-5 の 1 周クリアで autoplay が実際に届いて撃破**(= 墳墓・霧の館 §13 と同じ結論。「遠いボスに戦闘が届かない」駆動の直しは**不要**)。
+
+### 13-5. 検証(前景・1 本ずつ・port は 8765 不使用)
+
+- **`tools/smoke_crater_shrine.js`(素・port 10725)= 17/17 PASS**。(A1)〜(Z) 全緑。(E2) RUN entry=n0 / **nodes=2**・(E3) boss salamander / bossNode n1・(E4) A2 athletics DC15 warrior,dwarf fumble・(E5) 罠 lavaJet/steamVent・(Z) **pageerror 0 = 起動時 lint error 0**。⭐ smoke はシナリオ水準(ボス種/A2/罠)だけ見て旧 rect/paint を握らないので**言い直し不要**(全緑のまま)。
+- **`tools/verify_crater_shrine.js`(素・port 10706)= 17/17 PASS**。(0b) index 着地 / 2 ノード / entry n0 / ボス salamander / 敵 6・(2a)(2b) 旧 n0/n1_map.jpg の 3 指標(旧 jpg は不触=緑)・(3a-3c) salamander bodyRatio 無し/displaySize 140/CR5・(5a) A2 DC15・(Z) **pageerror 0**。⭐ verify も旧 rect/paint/新座標を握らないので**言い直し不要**(全緑)。
+- **`tools/_crater_play_probe.js`(throwaway・非コミット・port 10729/10730・使用後に削除・サーバは自前で停止)= 両腕 OK**:
+  - **既定アーム**(卓 forcequest → 出発 → index・autoplay=30・4 人・xp21000=推奨 Lv7):entry n0・**nodes 2**・boss n1・paints **[a0big,a1big]**・pageerror 0。autoplay で **1 周クリア(175 秒・dungeonCleared=true・gameOver=false・全員生存)**。A2(`a2_crater_ledge`)が **fired=true**(= 岩棚の手前で発火)。⚠ 1 回目(port 10729)は 181 秒で gameOver=true(= 戦闘に届いて敗北 = **stall でなく balance 変動**。旧の強さ実測 70% クリア = 30% 敗北の範囲)。2 回目(port 10730)で clear=true を実測 ⇒ **ボス到達・撃破は確実**(駆動の直し不要)。
+  - **OFF アーム**(`?cratermap=0`):`CRATER_MAP_OFF`=true・entry n0・**nodes 2**・boss n1・paints **[n0big,n1big]** = **旧 2 ノードへ反転**(pageerror 0)。⚠ 宿から入ると URL が index へ渡らないので、卓で出発して index へ着いた URL に `&cratermap=0` を足して直起動して当てた(依頼書 §7)。
+
+### 13-6. 項目2 への申し送り(⛔ 今回は直さない)
+
+**(A) `verify_crater_shrine.js` / `smoke_crater_shrine.js` の言い直し = 不要(素で 17/17 緑)**。両ドライバはシナリオ水準(ボス種/A2/罠/タイトル)と旧 jpg の 3 指標しか握らず、新 rect/paint/新座標を assert しない ⇒ **赤くなった check は 0**。項目2 の作業は「言い直し」でなく **§8 の新しい check(1〜6)の追加** = ① a0big(33×22・outdoor)/ a1big(39×23) で `largeRoomSize` 非 null ② MASK 4 近傍 BFS(孤立 0・全敵のタイル到達・岩棚 col6-9/row9-11 が '.' でその上下が '#')③ 敵の内訳 + §5 の距離 ④ A2 が最初の戦闘より先に開く ⑤ `?cratermap=0` で旧 n0big/n1big・A2 spot (2,0) へ反転 ⑥ lint 0。+ `--negative`(a0big の岩棚を塞ぐ / `CRATER_MAP_OFF` 常真 / サラマンダーのタイルを壁へ)。罠E の自己検査を入れる。
+
+**(B) 変異アンカーの二重一致(⚠ 項目2 の mutation の `from` に使ってはいけない共有行。原本 index.html での出現数を grep で実測):**
+- `paint: "a1big", density: 0, start: { tx: 19, ty: 13 },` … **7 か所**(lost-cargo / silent-tomb / witch-hut / frost-hold / misty-manor / desert-tomb / **crater-shrine**)。
+- `paint: "a0big", density: 0, start: { tx: 22, ty: 13 },` … **5 か所**(lost-cargo / frost-hold / misty-manor / desert-tomb / **crater-shrine**)。
+- ⭐ crater-shrine 固有の一意アンカー(count 1)= `const a0 = p6Node("crater-shrine", "crater-shrine", "n0", "溶岩の罠回廊", [3, 20, 24, 52]` / `const a1 = p6Node("crater-shrine", "crater-shrine", "n1", "火口の社の最奥", [2, 17, 24, 55]` / `boss: [48, 13, "salamander"],`。
+
+**(C) §9 の名指し非退行で項目2 で前景で流す対象(本実行では未走 = 時間):**
+- ⚠ **`verify_lost_cargo.js (6a)`**(spawnTraps 基準の横断比較)… 2 大部屋化で crater-shrine の RNG が正当に drift する可能性 = 墳墓 §14 と同型で **基準を本体コミットへ前倒し**が要る見込み(⛔ 閾値は緩めない)。墳墓は `0b3f73b`(?__base=4)へ前倒した = crater は `cd5983f` へ前倒す形。
+- ⚠ **`driver_mapeditor_painting.js`** … crater-shrine に `a0big`(33×22)/`a1big`(39×23)をカタログに足したが、テーマ数は不変(crater-shrine テーマは既存)・サイズ種類も在庫(33×22 / 39×23)= 墳墓と同じく **golden は非退行の見込み**(要実走で判定)。
+- その他(`smoke_crater_shrine` / `driver_graph_p6` / `verify_clear_narration` / `verify_quest_walk` / `verify_silent_tomb` / `verify_frost_hold` / `smoke_misty_manor` / `smoke_desert_tomb` / `verify_witch_hut` / `verify_kobold_warren` / `verify_haigane_ch1`)は旧既定の座標(start tx:18 / boss [32,13] / rect [6,16,21,39])を握っていない見込み = 退行面は小さい見込みだが項目2 で前景確認。全数走査はしない。
+
+**(D) サラマンダーの駆動の直しは不要** … 13-5 の 1 周クリアで autoplay が入場から 29 タイル先のサラマンダーまで届いて撃破(墳墓・霧の館 §13 と同じ結論)。
+
+**(E) 南の石橋(sanctum)は歩けない装飾のまま** … 13-3 のとおり、溶岩の池の縁取りを誤ると孤立を生むので今回は塞いだ(絵には橋が描かれるが上は歩けない = 社の台や溶岩と同じ扱い)。項目2 か実機の feedback で開けるかを判断する(必要なら橋 col15-19/row16-17 を開け、池の縁を 4 近傍 BFS で孤立 0 を保って塞ぐ)。
+
+**(F) throwaway スクリプトの扱い** … `tools/_crater_mask_gen.py`(MASK の BFS 生成・検証)と `tools/_crater_play_probe.js`(両腕 + 1 周クリアの実機確認)は**この実行限りの使い捨て**で**非コミットで削除**した(未追跡のまま残さない)。
+
+**(G) 実機/実感(§10)** = PC/スマホで火口の社を通しで遊ぶ主観評価(廃坑・灰鐘と同じ縮尺に見えるか・岩棚の下のまっすぐな溶岩の縁が気にならないか・サラマンダーが社の台の前に収まって見えるか)は依頼者に残る。
