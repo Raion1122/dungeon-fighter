@@ -51,7 +51,9 @@
  *     以後の 4 値は 1 文字も変えない (verify_witch_hut (4c) と同じ 5 段)。
  *   - ★[項目2・6a] (6a) の基準は本体コミット 606abde (廃坑縮尺 2 大部屋化・CARGO_MAP_OFF を入れた項目1 本体) へ前倒し。
  *     旧 f80543c は廃坑縮尺化より遥か前で index.html が 6828 行 drift = 既存シナリオの RNG が総崩れ (基準の腐敗)。
- *     606abde..HEAD の index.html は byte 不変 (docs のみ) なので既存全件 (lost-cargo を除く live SCENARIOS 全鍵・今は 19 本) が同一になる。
+ *     既定 606abde に対し 2 大部屋化/マスクの直しで正当に drift した行き先だけ基準を前倒し: frost-hold ?__base=2 (2fd0511) /
+ *     misty-manor ?__base=3 (8268699) / desert-tomb ?__base=4 (0b3f73b) / crater-shrine ?__base=5 (d63642c) /
+ *     ★[2026-12-17 近海の難破船 項目2] sea-wreck ?__base=6 (6731883・難破船の 2 大部屋化)。6731883..HEAD は index.html byte 不変なので同一になる。
  *     ★[項目2・2a] --part world|index で節を分けて前景で流せる (墓所 verify_silent_tomb と同型・既定 = 両方)。
  *
  * ■ 測っているもの (依頼書 §8 の番号)
@@ -180,8 +182,15 @@ const DESERT_BASE_REV = '0b3f73b';
  *   理由の分かる drift だけ基準を上げる・閾値は緩めず・check も消さず・他の行き先の基準 (frost 2fd0511 / desert 0b3f73b) は変えない。 */
 const CRATER = 'crater-shrine';
 const CRATER_BASE_REV = 'd63642c';
-const SPAWN_BASE = { [FROST]: FROST_BASE_REV, [MANOR]: MANOR_BASE_REV, [DESERT]: DESERT_BASE_REV, [CRATER]: CRATER_BASE_REV };
-const SPAWN_BASE_ARM = { [FROST]: 2, [MANOR]: 3, [DESERT]: 4, [CRATER]: 5 };   // frost-hold ?__base=2・misty-manor ?__base=3・desert-tomb ?__base=4・crater-shrine ?__base=5・他は 1 (BASE_REV)
+/* ★[2026-12-17 近海の難破船 項目2] 近海の難破船 (sea-wreck) も BASE_REV 606abde 以降に 2 大部屋化 (6731883・WRECK_MAP_OFF) が
+ *   landed した = sea-wreck の spawnTraps の RNG が正当に drift する (606abde では旧 24×16 の 2 ノード・現在は a0big/a1big の 2 大部屋。
+ *   606abde 基準で calls 155→210・罠は落とし穴 pit 1 つ)。frost-hold / misty-manor / desert-tomb / crater-shrine と同型で基準を
+ *   項目1 本体 6731883 へ前倒し (?__base=6)。⭐ 6731883 = 難破船の 2 大部屋化の本体 (a0big/a1big + WRECK_MAP_OFF + changelog)。
+ *   6731883..HEAD で index.html を触った commit は無い (46e6ae4/b18f87b/99316c3 は test/docs) = 6731883:index.html = 現在の配信 =
+ *   sea-wreck は同一になる。理由の分かる drift だけ基準を上げる・閾値は緩めず・check も消さず・他の行き先の基準は変えない。 */
+const SEA_BASE_REV = '6731883';
+const SPAWN_BASE = { [FROST]: FROST_BASE_REV, [MANOR]: MANOR_BASE_REV, [DESERT]: DESERT_BASE_REV, [CRATER]: CRATER_BASE_REV, [SEA]: SEA_BASE_REV };
+const SPAWN_BASE_ARM = { [FROST]: 2, [MANOR]: 3, [DESERT]: 4, [CRATER]: 5, [SEA]: 6 };   // frost-hold ?__base=2・misty-manor ?__base=3・desert-tomb ?__base=4・crater-shrine ?__base=5・sea-wreck ?__base=6・他は 1 (BASE_REV)
 /* ★[2026-12-15 項目2・2b] 祭壇の台座 = 新 a1big の東の '#' ブロック (絵ローカル col33-37 / row8-13) を global (+17, +2) へ。
  *   旧 n1big 前提の { c1:37, c2:38, r1:12, r2:14 } (= 絵ローカル col21-22 / row6-8 + (16,6)) は廃止 (?cargomap=0 は index 区で測らない)。 */
 const ALTAR = { c1: 50, c2: 54, r1: 10, r2: 15 };
@@ -250,6 +259,11 @@ let BASE_INDEX_CRATER = null;
 try { BASE_INDEX_CRATER = execFileSync('git', ['-C', ROOT, 'show', CRATER_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
 catch (e) { console.error('[vet] git show ' + CRATER_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
 if (BASE_INDEX_CRATER.indexOf('CRATER_MAP_OFF') < 0) vetFail('CRATER_BASE_REV ' + CRATER_BASE_REV + ' の index.html に CRATER_MAP_OFF が無い (火口の社の 2 大部屋化の後でない)');
+/* ★[2026-12-17 近海の難破船 項目2] (6a) の難破船用の第 6 基準 (?__base=6 で配る)。WRECK_MAP_OFF が在る版 = 難破船の 2 大部屋化の後であることを検算。 */
+let BASE_INDEX_SEA = null;
+try { BASE_INDEX_SEA = execFileSync('git', ['-C', ROOT, 'show', SEA_BASE_REV + ':' + F_INDEX], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+catch (e) { console.error('[vet] git show ' + SEA_BASE_REV + ':index.html に失敗: ' + e.message); process.exit(2); }
+if (BASE_INDEX_SEA.indexOf('WRECK_MAP_OFF') < 0) vetFail('SEA_BASE_REV ' + SEA_BASE_REV + ' の index.html に WRECK_MAP_OFF が無い (近海の難破船の 2 大部屋化の後でない)');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * 変異 (依頼書 §8 の負のコントロール 13 本・★[項目2・2b] で maskblock/cargomapoff/priestwall を追加)。逐語は HEAD の行で取った。
@@ -442,6 +456,7 @@ function startServer(port, mutKey) {
   const baseBuf3 = Buffer.from(BASE_INDEX_MANOR, 'utf8');   /* ★[2026-12-15 項目2・3] (6a) の霧の館用の第 3 基準 (?__base=3) */
   const baseBuf4 = Buffer.from(BASE_INDEX_DESERT, 'utf8');  /* ★[2026-12-16 砂漠の墳墓 項目2] (6a) の砂漠の墳墓用の第 4 基準 (?__base=4) */
   const baseBuf5 = Buffer.from(BASE_INDEX_CRATER, 'utf8');  /* ★[2026-12-16 火口の社 項目2] (6a) の火口の社用の第 5 基準 (?__base=5) */
+  const baseBuf6 = Buffer.from(BASE_INDEX_SEA, 'utf8');     /* ★[2026-12-17 近海の難破船 項目2] (6a) の難破船用の第 6 基準 (?__base=6) */
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
@@ -456,6 +471,7 @@ function startServer(port, mutKey) {
         if (rel === F_INDEX && /[?&]__base=3(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf3); return; }
         if (rel === F_INDEX && /[?&]__base=4(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf4); return; }
         if (rel === F_INDEX && /[?&]__base=5(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf5); return; }
+        if (rel === F_INDEX && /[?&]__base=6(&|$)/.test(q)) { res.setHeader('Content-Type', MIME['.html']); res.end(baseBuf6); return; }
         if (frozen[rel]) { res.setHeader('Content-Type', MIME[path.extname(rel).toLowerCase()]); res.end(frozen[rel]); return; }
         if (rel === '__blank.html') { res.setHeader('Content-Type', MIME['.html']); res.end('<!doctype html><title>blank</title>'); return; }
         const fp = path.join(ROOT, rel);
@@ -1194,7 +1210,7 @@ async function runSuite(browser, port, mutKey, label) {
       o.keys = Object.keys(SCENARIOS);
       return o;
     };
-    /* baseN: 0/false = 現在の配信 / 1 = BASE_REV / 2 = FROST_BASE_REV / 3 = MANOR_BASE_REV / 4 = DESERT_BASE_REV / 5 = CRATER_BASE_REV (★ 2 大部屋化/マスクの直しで drift した行き先だけ基準を前倒し) */
+    /* baseN: 0/false = 現在の配信 / 1 = BASE_REV / 2 = FROST_BASE_REV / 3 = MANOR_BASE_REV / 4 = DESERT_BASE_REV / 5 = CRATER_BASE_REV / 6 = SEA_BASE_REV (★ 2 大部屋化/マスクの直しで drift した行き先だけ基準を前倒し) */
     const runSpawn = async (sid, baseN, seed) => {
       await gotoIndex(sp, sid, '?diag=1' + (baseN ? '&__base=' + baseN : ''));
       await sleep(800);
@@ -1358,9 +1374,9 @@ async function runSuite(browser, port, mutKey, label) {
      *   ★[2026-12-15 項目2・2c] 基準は既定 BASE_REV = 606abde だが、霜の砦 (FROST) だけ FROST_BASE_REV = 2fd0511 (霜の砦の 2 大部屋化・
      *   FROST_MAP_OFF) へ前倒し = 2fd0511 で frost-hold の spawnTraps RNG が正当に drift した (calls 100→161) ため。各シナリオを
      *   自分の基準の版と比べる (SPAWN_BASE_ARM) ので既存全件が同一になるはず。閾値は緩めず・check も消さず・他の行き先の基準は BASE_REV のまま。 */
-    R.check('(6a)', '既存 ' + six.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS・lost-cargo を除く全件) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数がそれぞれの基準の版と同じ (既定 ' + BASE_REV + '・' + FROST + ' だけ ' + FROST_BASE_REV + '・' + MANOR + ' だけ ' + MANOR_BASE_REV + '・' + DESERT + ' だけ ' + DESERT_BASE_REV + '・' + CRATER + ' だけ ' + CRATER_BASE_REV + ' = 2 大部屋化/マスクの直しで正当に drift)',
+    R.check('(6a)', '既存 ' + six.length + ' シナリオ (' + BASE_REV + ' の SCENARIOS・lost-cargo を除く全件) で、同じ種の乱数のもと spawnTraps の罠 (座標・種類)・乱数の呼び出し回数・次の乱数がそれぞれの基準の版と同じ (既定 ' + BASE_REV + '・' + FROST + ' だけ ' + FROST_BASE_REV + '・' + MANOR + ' だけ ' + MANOR_BASE_REV + '・' + DESERT + ' だけ ' + DESERT_BASE_REV + '・' + CRATER + ' だけ ' + CRATER_BASE_REV + '・' + SEA + ' だけ ' + SEA_BASE_REV + ' = 2 大部屋化/マスクの直しで正当に drift)',
       six.length === EXIST.length && EXIST.length === (probeBase.keys || []).length - 1 && EXIST.length >= 9
-        && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(FROST) >= 0 && EXIST.indexOf(MANOR) >= 0 && EXIST.indexOf(DESERT) >= 0 && six.some((x) => x.cur.traps.length > 0)
+        && EXIST.indexOf(LC) < 0 && EXIST.indexOf(WARREN) >= 0 && EXIST.indexOf(FROST) >= 0 && EXIST.indexOf(MANOR) >= 0 && EXIST.indexOf(DESERT) >= 0 && EXIST.indexOf(SEA) >= 0 && six.some((x) => x.cur.traps.length > 0)
         && six.every((x) => J(x.base.traps) === J(x.cur.traps) && x.base.calls === x.cur.calls && x.base.next === x.cur.next),
       { exist: EXIST, rows: sixRows });
     /* ══════════ ★[2026-12-15 項目2・2b] §8 の追加 check (8a)〜(8f) ══════════ */
