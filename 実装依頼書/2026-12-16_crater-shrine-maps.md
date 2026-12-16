@@ -13,7 +13,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `db2bcf6`(焼き)/ `cd5983f`(本体 + changelog)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4)/ `CRATER_MAP_OFF`(`?cratermap=0`)+ `buildCraterShrineRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が 4 近傍 BFS で孤立 0・lint error 0・1 周クリア(推奨レベル・4 人・autoplay)・`?cratermap=0` で今の 2 ノード |
-| 2 受入 | `verify_crater_shrine.js` / `smoke_crater_shrine.js` の言い直し + 新しい check と負のコントロール(§8)/ (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `2be9caf`(verify §8 + 負のコントロール + 罠E)/ `a61fae4`((6a) 基準の前倒し)**(実測は §15) | `verify_crater_shrine.js` / `smoke_crater_shrine.js` の言い直し + 新しい check と負のコントロール(§8)/ (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` 予告どおり赤・非退行緑 |
 
 ---
 
@@ -227,3 +227,54 @@ rect は霜の砦・霧の館・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(gl
 - **コミット**: `d63642c`(index の a1big + 表を 実装依頼書へ + changelog「火口の社の最奥の足場を修正」)。火口は未公開だがフックが index 変更に更新情報を要求したため真実の 1 行を足した。(8f) 相当の本番一致 check は項目2 で smoke_crater_shrine へ足す予定(今回は未追加 = §13-6 (A) の申し送りどおり)。
 - **検証(前景)**: `smoke_crater_shrine` **17/17**・`verify_crater_shrine` **17/17**(どちらもマスクを assert しないが pageerror 0 = lint 0・新座標は不変)。1 周クリア(autoplay・推奨 Lv7・4 人)= **CLEARED 241 秒・サラマンダーに戦闘が届いて撃破・全員生存・pageerror 0**。
 - **判断**: 罠・宝箱はマスクの床('.')からしか湧かない(`spawnTraps`/`spawnHiddenChests` が `mapData===0 && !isTileWall` のみ候補にする)ので、壁のマスに置かれることはない。
+
+## 15. 項目2 の実測(✅ 完了 `2be9caf`(verify §8 + 負のコントロール + 罠E)/ `a61fae4`((6a) 基準の前倒し)・2026-12-16・この実行・非対話)
+
+⚠ 見出しは「## 14. 項目2 の実測」の指示だったが、§14 が既に「マスクの直し」で使われている(`b606b63`)ため、
+番号衝突を避けて **## 15** にした(見出しの重複は目次を壊すため)。
+
+### 15-0. まとめ
+
+- **§8 の check を `tools/verify_crater_shrine.js` に追加した**(依頼書 §8・お手本 = `tools/smoke_desert_tomb.js` の §8)。⭐ **依頼の文面どおり verify_crater_shrine.js へ入れた**
+  (§14 の申し送りは「smoke_crater_shrine へ足す予定」だったが、本依頼の項目1 の文面が `verify_crater_shrine.js に §8 の check を足す` と明記しているので verify を正とした)。
+  既存 §0-§5(17 check)は**1 つも消さず**に残し、§8(6 check)を足した = 素で **23/23 PASS**。
+  - (8a) n0=a0big(33×22・outdoor あり)/ n1=a1big(39×23・outdoor 無し)・`__largeRoomSize` 両方非 null。
+  - (8b) 本番 MASK の 4 近傍 BFS(n0 宣言起点→出口・各敵 / n1 入場→サラマンダー・各敵・両ノード孤立 0)+ **岩棚 a0big col6-9/row9-11 が '.' で上(row8)下(row12)が '#'** + **石橋 a1big col13-20/row17 が '.' で BFS 到達**(到達数 = global row19 col30-37)。
+  - (8c) 敵の内訳(n0 kobold×6 の 2 群 / n1 kobold×3 + salamander×1・1 戦闘)+ §5 の距離(n0near 9.0 ≥5・2 群 13.0 >12.5・n1→サラマンダー 29.0 ≥13・n1 最寄り 26.02 ≥13)+ A2 が最初の戦闘より先(入場 encActive 偽)+ A2 spot=(24,13)(岩棚の手前)。
+  - (8d) `?cratermap=0` で旧 n0big/n1big(2 ノード)へ反転・A2 spot=(18,13)(旧 (2,0))= 既定 a0big/a1big との両腕反転。
+  - (8e) 起動時 lint error 0。
+  - (8f) 本番 a1big.blocked == `実装依頼書/crater-shrine-maps/sanctum-v5.mask-fix.txt`(23×39)全行一致(マスクの直し再発防止)。
+- **負のコントロール 3 本 + 罠E を追加**(`--negative`・各 port で 1 変異ずつ・smoke_desert_tomb と同型):
+  - `ledgeblock`(a0big の岩棚 col6-9/row9-11 を '#')→ (8b) が赤。
+  - `cratermapoff`(`CRATER_MAP_OFF` を常に真)→ (8a)(8d) が赤(確率で (8b)(8c)(8e))。実測 = (8a)(8c)(8d) が赤。
+  - `salamanderwall`(サラマンダーの a1big (31,11) を '#')→ (8b)(8f) が赤。
+  - アンカーは全て **comment 付きの 1 行**(§13-6 (B))= 原本で一意。罠E(アンカーが他 tools に出てこない)も起動時に通る。
+  - 実測 = **§8 負のコントロール 3/3 検出成功**・§0-§5 の旧 4 変異(予告 (3a)(0b)(5a)(2c))も赤を出し `--negative` は exit 0。
+- **(6a) の罠 RNG 基準の前倒し**(`tools/verify_lost_cargo.js`・依頼書 §9):`--part index` の (6a) 横断比較で `same:false` だったのは
+  **crater-shrine(calls 233→175)と misty-manor(calls 213→189)の 2 本だけ**(desert-tomb は `same:true`)。
+  - crater-shrine = 606abde(暗黙 ?__base=1)が 2 大部屋化(cd5983f)の前 → **新 ?__base=5 = `d63642c`**(a1big マスクの直し)へ前倒し。
+  - misty-manor = ?__base=3 の配る版を `1ee8265` → **`8268699`**(a0big/a1big マスクの直し)へ前倒し。
+  - desert-tomb(?__base=4 `0b3f73b`)は `same:true`(マスクの直し `77c1edb` は a1big のみで spawnTraps に無影響)= **据置**。frost(`2fd0511`)等の他基準・閾値は不変・check も消さず。前倒し後 **(6a) 再び 19/19 same:true**。
+  - ⭐ `d63642c..HEAD` で index.html を触ったのは `8268699`(霧の館のマスク)だけ = crater の幾何は不変 ⇒ d63642c:index の crater = 現在の配信の crater。`8268699..HEAD` は index.html byte 不変。
+- **「ほか」の (6a) verify は対象外**(依頼書 §9「基準の commit にその行き先があるものだけ」):`verify_silent_tomb`(BASE 0014d8f)・`verify_frost_hold`(0298eca)・`verify_witch_hut`(5651eb6)・`verify_kobold_warren`(2a6333b)は
+  いずれも基準 commit が crater-shrine より前で、(6a) の sweep(`EXIST = 基準の SCENARIOS`)が crater-shrine / misty-manor を**含まない**(frost の `SPAWN_BASE` も WARREN/WITCH/TOMB/CARGO だけ・0298eca:index に crater 0 件)= 横断比較の対象外 ⇒ 前倒し不要。
+
+### 15-1. 検証(前景・1 本ずつ・port は 8765 不使用)
+
+| ドライバ | 結果 |
+|---|---|
+| `verify_crater_shrine.js`(素・port 10706 / §8 は 10707) | **23/23 PASS**(§0-§5 の 17 + §8 の 6)・exit 0 |
+| `verify_crater_shrine.js --negative` | §8 負のコントロール **3/3 検出**(ledgeblock→(8b)・cratermapoff→(8a)(8c)(8d)・salamanderwall→(8b)(8f))/ §0-§5 旧 4 変異も赤・exit 0 |
+| `smoke_crater_shrine.js`(素・port 10725) | **17/17 PASS**(非退行・index 不触のまま)・pageerror 0 |
+| `verify_lost_cargo.js --part index` | (6a) 含む **全 check ✓**・exit 0(前倒し後 19 シナリオ全て same:true) |
+| `tools/driver_mapeditor_painting.js` | **106/106 PASS**・golden 変化なし(crater の a0big/a1big をカタログに足したがテーマ数・サイズ種は在庫 = 非退行) |
+
+- ⏭ **強さ(assert しない)`probe_crater_balance.js` N=2 は時間の都合で未走**(項目1 §13-5 で 1 周クリア実測済み = ボス到達・撃破は確実)。実機/実感(§10)は依頼者に残る。
+- index.html / tavern.html / audio.js は**一切触っていない**(マスク確定済み)= changelog 追記は不要。
+
+### 15-2. 判断(非対話で選んだ点)
+
+1. **§8 は `verify_crater_shrine.js` へ**(smoke ではなく)= 依頼の文面(項目1)が明示していたため。smoke_crater_shrine は 17/17 の非退行確認のみで不触。
+2. **見出しは ## 15**(## 14 は §14 マスクの直しで使用済み)= 番号衝突回避。
+3. **desert-tomb は前倒し不要**(same:true)= 「理由の分かる drift だけ基準を上げる」の既存方針どおり。misty は crater のついでに正当に前倒し(同じ `--part index` で検出された 2 本の一方)。
+4. **crater の基準は d63642c(マスクの直し commit)**= 依頼の「マスクの直しを含む commit へ前倒し」どおり(cd5983f でなく)。a1big マスクの直しを含むので (8f) の正本と幾何が一致する。
