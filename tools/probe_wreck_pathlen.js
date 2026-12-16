@@ -121,6 +121,12 @@ const N1_GOALS = [
   page.on('pageerror', (e) => { if (pageerr.length < 10) pageerr.push(e.message); });
   await page.setViewport({ width: 1280, height: 860 });
   await page.evaluateOnNewDocument(SEED, { cleared: ['goblin-mine', 'bandits-forest', 'lizard-swamp'], xp: 12000 });
+  /* ★[2026-12-17 項目1] 難破船は廃坑縮尺の 2 大部屋 (a0big/a1big) が既定になった。この道具は旧 2 枚 (n0big/n1big) の
+   *   座標で経路長を測るので ?wreckmap=0 を強制して旧の腕で緑のままにする。宿 (tavern) → departToScenario の遷移では
+   *   URL のスイッチが index へ渡らないため、document-start で URL に wreckmap=0 を差し込む (WRECK_MAP_OFF が読む前)。 */
+  await page.evaluateOnNewDocument(() => {
+    try { const u = new URL(location.href); if (!u.searchParams.has('wreckmap')) { u.searchParams.set('wreckmap', '0'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch (e) {}
+  });
 
   const rows = [];
   try {

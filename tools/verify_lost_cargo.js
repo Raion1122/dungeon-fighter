@@ -82,7 +82,7 @@
  *   §8 ★[項目2・2b] (8a) n0 = a0big (33×22) / n1 = a1big (39×23)・__largeRoomSize が両ノードで非 null・どちらも outdoor 無し
  *      (8b) 本番の MASK (ROOM_PAINTINGS_DEF の blocked を paintingBlockedTilesFor で解く) を 4 近傍 BFS: n0 宣言起点→出口の手前/各敵・n1 入場→司祭/各敵 (孤立 0)
  *      (8c) n0 = rat×3 + zombie×2 / n1 = zombie×1 + plagueFrog×2 + plaguePriest×1 (鍵 ⊆ 積み荷の型)・宣言起点→最寄り ≥5・n0 2 群 >12.5・n1 入場→司祭 ≥13
- *      (8d) 難破船 (buildSeaWreckRun) の n0/n1 が自分の n0big/n1big・ボス sahuaginChieftain (既定でも ?cargomap=0 でも不変 = CARGO_MAP_OFF を借りていない)
+ *      (8d) 難破船 (buildSeaWreckRun) の n0/n1 が自分の a0big/a1big (既定・廃坑縮尺化後)・ボス sahuaginChieftain (?cargomap=0 でも同じ = CARGO_MAP_OFF は難破船に効かない)
  *      (8e) ?cargomap=0 で積み荷が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)
  *      (8f) 起動時 lint error 0 (buildLostCargoRun の run を DFMapDef.lintRun・[graph] の aspect/gate/dir 警告も 0)
  *   ⛔ 測らないこと (依頼書 §8): 司祭の displaySize・語りの文面の良し悪し・バナーの絵文字・クリアの XP と金貨・札の位置の px。
@@ -1214,7 +1214,7 @@ async function runSuite(browser, port, mutKey, label) {
     /* ══════════ ★[2026-12-15 項目2・2b] §8 の構造読み: 既定 (新 a0big/a1big) と ?cargomap=0 (旧 n0big/n1big) の 2 腕で
      *   buildLostCargoRun / buildSeaWreckRun のノードの絵の鍵・rect・boss・slots・start と DFMapDef.lintRun を読む
      *   (絵の鍵 = node.mapDef.rooms[0].painting.key・墓所 verify_silent_tomb の STRUCT と同型。難破船は CARGO_MAP_OFF に
-     *    依らず常に自分の絵 n0big/n1big = (8d) で両腕とも不変を縛る)。 */
+     *    依らず常に自分の絵 a0big/a1big (廃坑縮尺化後) = (8d) で両腕とも同じを縛る)。 */
     const STRUCT = () => {
       const read = (run) => ({ n: run.nodes.length, entry: run.entry, nodes: run.nodes.map((nd) => { const rm = nd.mapDef.rooms[0], p = rm.painting;
         const st = (nd.mapDef && nd.mapDef.start) || rm.start || null;   /* 宣言された起点タイル (MAPDEF.start.tx/ty) */
@@ -1395,9 +1395,9 @@ async function runSuite(browser, port, mutKey, label) {
         && n0near !== null && n0near >= 5 && isFinite(n0groupMin) && n0groupMin > 12.5 && n1ToPriest !== null && n1ToPriest >= 13,
       { n0near: n0near === null ? null : +n0near.toFixed(2), n0groupMin: isFinite(n0groupMin) ? +n0groupMin.toFixed(2) : null, n1ToPriest: n1ToPriest === null ? null : +n1ToPriest.toFixed(2),
         keysOK, starts: [n0start2, n1start2], n0: n0slot.map((s) => s.type), n1: n1slot.map((s) => s.type).concat(n1boss ? [n1boss.type] : []) });
-    R.check('(8d)', '難破船 (buildSeaWreckRun) の n0/n1 の絵が自分の n0big/n1big・ボス ' + SEA_BOSS + ' (既定でも ?cargomap=0 でも不変)',
-      !!cw && cw.n === 2 && cw.nodes[0].paint === 'n0big' && cw.nodes[1].paint === 'n1big' && cw.nodes[1].boss === SEA_BOSS
-        && !!cwOff && cwOff.nodes[0].paint === 'n0big' && cwOff.nodes[1].paint === 'n1big' && cwOff.nodes[1].boss === SEA_BOSS,
+    R.check('(8d)', '難破船 (buildSeaWreckRun) の n0/n1 の絵が自分の a0big/a1big (既定)・ボス ' + SEA_BOSS + ' (?cargomap=0 でも同じ = 積み荷のスイッチは難破船に効かない)',
+      !!cw && cw.n === 2 && cw.nodes[0].paint === 'a0big' && cw.nodes[1].paint === 'a1big' && cw.nodes[1].boss === SEA_BOSS
+        && !!cwOff && cwOff.nodes[0].paint === 'a0big' && cwOff.nodes[1].paint === 'a1big' && cwOff.nodes[1].boss === SEA_BOSS,
       { def: cw && cw.nodes.map((n) => n.paint), off: cwOff && cwOff.nodes.map((n) => n.paint), boss: [cw && cw.nodes[1].boss, cwOff && cwOff.nodes[1].boss] });
     R.check('(8e)', '?cargomap=0 で積み荷が 2 ノード・旧 n0big/n1big へ反転 (既定 = a0big/a1big との両腕反転)',
       !!cdOff && cdOff.n === 2 && cdOff.nodes[0].paint === 'n0big' && cdOff.nodes[1].paint === 'n1big'
