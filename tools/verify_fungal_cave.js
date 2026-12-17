@@ -376,6 +376,11 @@ function mapCheckOK(outRel) {
     // ── 動的検証 (掴みの検証シーム / 雷吸収 / 入口 A2 の先制 / 擬態) ──
     const dyn = await page.evaluate(async () => {
       const out = {};
+      // ★[2026-12-17 項目2] (3b)(3c) の check は DOM を持たない仮の敵を enemies に push する。
+      //   それを残したまま戻ると、この後の待ち (最後の sleep) の間に本体ページの描画ループが
+      //   enemyElements[index] = undefined を引いて index.html:21179 で落ちる (ゲームの不具合ではない)。
+      //   ⇒ dyn の最後で enemies を元の長さへ切り詰め、仮の敵を一匹も描画窓へ残さない。
+      const __baseEnemyN = enemies.length;
       const findIdx = (pred) => { for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e && e.def && pred(e.def)) return i; } return -1; };
 
       // (0a)/(3) 掴みの検証シームが空振りで永久緑にならない: n0 の mound で両方のシームを 1 回ずつ発火。
@@ -471,6 +476,7 @@ function mapCheckOK(outRel) {
       try { await tryRevealRoper(); } catch (e) { out.minionErr = String(e && e.message || e); }
       out.minionBlocksReveal = enemies[ci2].inactive === true;
 
+      try { enemies.length = __baseEnemyN; } catch (e) {}   // ★仮の敵を描画窓へ残さない (上のコメント参照)
       return out;
     });
     check('(0a) 掴みの検証シーム (__ropeProbe/__engulfProbe) が 1 回以上捉えた (空振り永久緑を防ぐ)', dyn.moundFound && dyn.ropeGrew === true && dyn.engulfGrew === true, JSON.stringify({ moundFound: dyn.moundFound, ropeGrew: dyn.ropeGrew, engulfGrew: dyn.engulfGrew, ropeErr: dyn.ropeErr, engulfErr: dyn.engulfErr }));
