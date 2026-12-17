@@ -19,7 +19,7 @@
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
 | 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `08f0954`(依頼書+MASK)/ `e073c7a`(焼き)/ `b22bea9`(本体+changelog)/ `1eee659`(§8 (2d-n1minion) 言い直し)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4 の表を**そのまま写す**)/ `FUNGAL_MAP_OFF`(`?fungalmap=0`)+ `buildFungalCaveRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が表と全行一致・孤立 0・lint error 0・1 周クリア(推奨 Lv8・4 人・autoplay)・`?fungalmap=0` で今の 2 ノード |
-| 2 受入 **🔶 一部完了 `3a552a2`((Z) 修正 = 素 44/44)+ 1 周クリア実測(§14)。⛔ §8 の新 check・負のコントロール・(6a) 前倒し・mapeditor は時間切れで未着手(§14-0)** | §8 の言い直し・新しい check・負のコントロール / (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` が予告どおり赤・非退行緑 |
+| 2 受入 **✅ 完了 `d654a8a`(§8 の新 check + 負のコントロール 3 本 + 罠E = 素 50/50)/ `5d51ebb`((6a) 基準の前倒し ?__base=7 = b22bea9)**(実測は §14-2) | §8 の言い直し・新しい check・負のコントロール / (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` が予告どおり赤・非退行緑 |
 
 ---
 
@@ -265,8 +265,8 @@ rect は火口の社・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(global = �
 ### 14-0. まとめ(できた分 / 残った分)
 
 - ✅ **項目2-1(= 依頼項目1「(Z) の赤を直す」)完了 `3a552a2`**: `verify_fungal_cave`(素)を **44/44** にした。真因は **ゲームの不具合ではなく、テスト**。詳細は §13-5(A) に書き直し済み(要約 = (3b)(3c) の動的 check が DOM を持たない仮の敵を `enemies` に残したまま `dyn` を抜け、直後の `sleep(1500)` の間に本体の描画ループが `enemyElements[index]=undefined` を引いて index.html:21179 で落ちていた。直し = `dyn` の頭で `enemies.length` を控え `return` 直前で切り詰め。本体 index.html は 1 バイトも触らず・(Z) は消さず/緩めず)。計測の裏取り(使い捨て `_tmp_vfc_timed.js`・削除済)= `dyn` 自体は 120ms 無傷、エラー 7 本はすべて `dyn` 終了後の最後の待ち(+4256〜4434ms)に 1 フレーム 1 本で発火。
-- ✅ **項目2-2(= 依頼項目2「1 周クリアを必ず確かめる」)完了**: `probe_fungal_balance.js` で実測。**止まって進まなくなる回はゼロ**(全ての解決した回が n0 → n1 → ローパー接近 → 擬態バレ → 戦闘 まで進んだ)。クリア経路は **Lv10 で 2/2 到達(擬態バレ → 撃破 → クリア)= 詰み無し**を実証。推奨 Lv8 の autoplay は**強さによる負け**(主人公死亡・HP0・倒れ 1/4)で、本サンプルでは 0 クリア(= 2 大部屋化でローパーまでの道のりが旧 16 タイル → 約 31 タイルへ延び、たどり着くまでに消耗するため、旧小部屋の 4/10 より下がる見込み。⛔ 数値は一切変えない = 報告のみ)。表は §14-1。
-- ⛔ **残り(時間切れで未着手)**: 依頼項目3(§8 の新 check 6 本を `verify_fungal_cave` へ追加)・項目4(`--negative` 3 本 + 罠E)・項目5((6a) 基準の前倒し)・項目6(`driver_mapeditor_painting`)・項目7(全検証の通し)。この実行は task 1 の (Z) 修正と task 2 の 1 周クリア実測に手一杯で、§8 の受入ハーネス(お手本 = `verify_crater_shrine.js` §8 ≒ 400 行の移植 + 3 変異 + 罠E の素/変異の緑確認)まで届かなかった。**項目2 は未完**(= §0-1 の印も「一部」のまま)。
+- ✅ **項目2-2(= 依頼項目2「1 周クリアを必ず確かめる」)完了**: `probe_fungal_balance.js` で実測。**止まって進まなくなる回はゼロ**(全ての解決した回が n0 → n1 → ローパー接近 → 擬態バレ → 戦闘 まで進んだ)。クリア経路は **Lv10 で 2/2 到達(擬態バレ → 撃破 → クリア)= 詰み無し**を実証。推奨 Lv8 の autoplay は**強さによる負け**(主人公死亡・HP0・倒れ 1/4)で、本サンプルでは 0 クリア(= 2 大部屋化でローパーまでの道のりが旧 16 タイル → 約 31 タイルへ延びた。強さは計画窓が新旧を同条件で計測中。⛔ 数値は一切変えない = 報告のみ)。表は §14-1。
+- ✅ **残り(次の実行 2026-12-17・この実行で完了)**: §8 の新 check 6 本 + 負のコントロール 3 本 + 罠E(`d654a8a`)・(6a) 基準の前倒し ?__base=7 = b22bea9(`5d51ebb`)・`driver_mapeditor_painting`(106/106)・名指しの非退行(素 50/50・smoke 21/21・verify_lost_cargo --part index 19/19)。詳細は §14-2。**項目2 完了**(§0-1 の印も「✅ 完了」へ)。
 
 ### 14-1. 1 周クリアの実測(`probe_fungal_balance.js`・推奨 4 人・autoplay・port 10713/10714/10715/10716)
 
@@ -279,3 +279,51 @@ rect は火口の社・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(global = �
 - ⭐ **見たかった 2 点**: ①「ローパーの所まで届き、正体を現して戦闘になるか」= **YES**(Lv8/Lv10 とも解決した 6 回すべて `擬態バレ=yes`)。②「途中で止まって進まなくなる回が無いか」= **止まる回ゼロ**(Lv8 の 5 timeout も n1 まで前進しており戦闘継続中に 110s が来ただけ・倒れ 0)。
 - ⚠ **細かな時刻(A2・最初の戦闘・マウンド撃破・n1 入場・正体を現す・クリア)は未取得** = `probe_fungal_balance` は 1 秒ごとに node/over/cleared/hp/revealed しか記録せず、サブイベントの時刻ログを持たないため。クリア所要 ≒ 210s(長い道中 + ローパー戦)のみ分かる。サブ時刻は §8 (8d) 実装時(A2 が最初の戦闘より先に開く計測)で拾う予定。
 - ⚠ 依頼の「`?fungalmap=0` の旧 2 ノードも N=4 で並べる(assert しない)」= **未実施**(`probe_fungal_balance` は tavern → depart 経由で URL スイッチが index へ渡らず・§7 と同じ・旧経路を測るには offN1 と同じ document-start 注入が要るが時間切れ)。
+
+---
+
+## 14-2. 項目2 の受入ハーネス完了(✅ `d654a8a`(§8 + 負のコントロール + 罠E)/ `5d51ebb`((6a) 前倒し)・2026-12-17・この実行・非対話・⛔ 本番 index.html は 1 バイトも触らない)
+
+### 14-2-0. まとめ
+
+- ✅ **§8 の新 check 6 本を `verify_fungal_cave.js` へ追加**(お手本 = `smoke_sea_wreck.js` / `verify_crater_shrine.js` の §8)。既存(§0-§4 の 44 check・ANCHOR 12・擬態の (3c) 系)は 1 つも消さず、**素 = 50/50 PASSED**。配信スナップの差し替え方式(本番 index.html は読むだけ・変異はメモリ上)。
+- ✅ **負のコントロール 3 本(`--negative`・1 変異ずつ)+ 罠E** = 3/3 検出成功(下表)。既存の (3c) 系変異(`revealstays` / `nocleared`)も予告どおり赤のまま(= 3a552a2 の直しに関わる check の牙を確認)。
+- ✅ **(6a) 基準の前倒し**を `verify_lost_cargo.js` へ(?__base=7 = b22bea9・難破船 ?__base=6 = 6731883 と同型)。前倒し前に `--part index` を走らせ **same:false の sid = fungal-cave のみ**(他 18 件は same:true)を実測 → 前倒し後 **(6a) 19/19 PASSED**。他の行き先の基準・閾値・check は不変。
+- ✅ `driver_mapeditor_painting` = **106/106 PASS**(golden 変化なし = 同期不要。菌糸洞の a0big/a1big は項目1 の b22bea9 で既に landed)。
+- ⭐ 教訓 = 2 大部屋は a0big/a1big どちらも **outdoor 無し**(難破船・火口の社は a0big が outdoor あり)。(8a) の outdoor 判定を両方 false で縛った。
+
+### 14-2-1. §8 の 6 check(素 = 50/50・port 10711 素 + 10721 §8)
+
+| id | 中身 | 実測 |
+|---|---|---|
+| (8a) | n0=a0big(33×22・outdoor 無し)/ n1=a1big(39×23・outdoor 無し)・`__largeRoomSize` 両ノード非 null | paint [a0big,a1big]・lr [33×22,39×23]・outdoor {a0big:false,a1big:false} |
+| (8b) | 本番 blocked == approach-v5(22×33)/lake-v3(23×39).mask.txt **全行一致** + 4 近傍 BFS(起点→出口/各敵・孤立 0・n0 北帯を塞いでも南で/南帯を塞いでも北で出口へ・n1 北の林を塞いでも岩の道で/岩の道を塞いでも北の林でローパーへ・ローパー 5×5 '.'・入場→ローパー到達) | maskDiff null・n0 reached 304/exit OK/孤立 0/exitViaSouth=exitViaNorth=true・n1 bossReached/bossBody5x5/bossViaRock/bossViaForest=true |
+| (8c) | n0 grick×3(中央の岩の手前)+ shamblingMound×1(東の間)/ n1 grick×1 + roper×1・§5 距離・A2 spot (24,11)・入場で encActive 偽 | n0near 9.22・groupMin 15.3・n1ToBoss 31.02・n1Near 33.02・encActive false・a2Spot (24,11) |
+| (8d) | ⭐⭐ A2(揺れる鍾乳石)が最初の戦闘より先に開く(実歩行で tA2 ≤ tCombat) | tA2 = 3861ms @ (23,13)・戦闘 = 12069ms @ (25,13) = **A2 が約 8 秒先**(smoke_sea_wreck (8d) と同型) |
+| (8e) | ?fungalmap=0 で旧 n0big/n1big へ反転・A2 spot (2,0)=(18,13)(既定 a0big/a1big との両腕反転) | def [a0big,a1big]・off [n0big,n1big]・offA2 (18,13) |
+| (8f) | 起動時 lint error 0(`DFMapDef.lintRun` の errors 0・graph の aspect/gate/dir 0)+ pageerror 0 | lint {e:[],w:[]}・pageerr [] |
+
+### 14-2-2. 負のコントロール(`--negative`・1 変異ずつ・予告の赤が欠けたら exit 1・罠E の自己検査付き)
+
+| 変異 | 仕込み | 担当(必ず赤)| 実測の赤 | 注入行の実行 |
+|---|---|---|---|---|
+| `forestandrockblock` | a1big の列 20 を北の林(行4,5)+ 岩の道(行13-16)で塞ぎ、西(起点)と東(ローパー)を縦の壁で切る | (8b) | (8b) | 4 回 |
+| `fungalmapoff` | `FUNGAL_MAP_OFF` を常に真へ(URL 読みを反転) | (8a)(8e)(+確率 (8b)(8c)(8d)(8f)) | (8a)(8b)(8c)(8e) | 4 回 |
+| `roperwall` | ローパーのタイル a1big (33,10) を '#' へ(表と不一致 + ボス到達不可) | (8b) | (8b) | 4 回 |
+
+- **§8 負のコントロール 3 / 3 が検出成功**。素の §8 基準(6/6・印 0 件)を満たさないと変異は走らせない設計(sea-wreck / crater と同じ門番)。
+- 既存 §0-§5 の全重ね `--negative` は予告した赤 11 本が実際に赤(牙あり)。個別に `--mutate revealstays` → (3c-reveal) 赤・`--mutate nocleared` → (3c-cleared) 赤 を確認(3a552a2 の直しに関わる動的 check の牙を裏取り)。
+
+### 14-2-3. 名指しの検証(前景・port は 8765 不使用)
+
+| ツール | 結果 |
+|---|---|
+| `verify_fungal_cave`(素・port 10711)| **50/50 PASSED**(§0-§4 の 44 + §8 の 6) |
+| `verify_fungal_cave --negative` | §8 負のコントロール 3/3 OK・§0-§5 全重ね 11 赤 |
+| `verify_fungal_cave --mutate revealstays / nocleared` | (3c-reveal) / (3c-cleared) 予告どおり赤 |
+| `smoke_fungal_cave`(port 10732)| **21/21 PASSED**(pageerror 0) |
+| `verify_lost_cargo --part index`(前倒し後)| **19/19 PASSED**((6a) 緑・所要 136s) |
+| `driver_mapeditor_painting` | **106/106 PASS**(golden 変化なし) |
+
+- ⚠ §9 のその他の非退行(verify_crater_shrine / smoke_desert_tomb / verify_frost_hold ほか)は**計画窓が別に流す**(この実行の指示どおり)。強さの計測(`probe_fungal_balance`)も計画窓が別に流す。
+- ⚠ (8d) は実歩行の時刻計測なのでタイミング依存だが、素・roperwall 変異の両方で tA2 ≈ 3.8s / 戦闘 ≈ 12s と安定して A2 が先に開いた(2 回の実測)。もし将来フレーキなら `--part` 相当で分けて再測する余地あり(今回は 10 分以内に収まった)。
