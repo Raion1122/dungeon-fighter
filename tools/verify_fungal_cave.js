@@ -46,6 +46,13 @@ const HEADFUL = has('headful');
 const NEGATIVE = has('negative');
 const ONLY_MUT = arg('mutate', '');
 const PORT = parseInt(arg('port', '10711'), 10);
+/* ★[2026-12-17 項目2] §8 = 地底の菌糸洞の廃坑縮尺化 (a0big 33×22 / a1big 39×23) の受入。お手本 = smoke_sea_wreck.js / verify_crater_shrine.js の §8。
+ *   node tools/verify_fungal_cave.js            素 (§0-§4 の 44 + §8 の 6 = 50)
+ *   node tools/verify_fungal_cave.js --negative §0-§5 の変異 (全重ね) + §8 の負のコントロール 3 本 (1 変異ずつ) が予告どおり赤を出すこと + 罠E
+ *   node tools/verify_fungal_cave.js --negative --only roperwall  §8 の 1 変異だけ */
+const PORT8 = parseInt(arg('port8', String(PORT + 10)), 10);   // §8 の素/変異はここから (素 PORT8・変異 PORT8+1〜)
+const ONLY8 = (arg('only', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+const J = (x) => JSON.stringify(x);
 
 function loadPuppeteer() {
   try { return require('puppeteer-core'); } catch (e) {}
@@ -200,6 +207,461 @@ function mapCheckOK(outRel) {
   } catch (e) { return false; }
 }
 
+/* ══════════════════════════════════════════════════════════════════════════════
+ * ★[2026-12-17 項目2] §8 = 地底の菌糸洞の廃坑縮尺化 (a0big 33×22 / a1big 39×23) の受入。
+ *   index.html だけ凍結し、変異 (--negative) はその文字列をメモリ上で差し替える (⛔ 本番ファイルは 1 バイトも触らない)。
+ *   お手本 = smoke_sea_wreck.js / verify_crater_shrine.js の §8 / 負のコントロール 3 本 / 罠E。
+ *   (8a) n0=a0big(33×22・outdoor 無し) / n1=a1big(39×23・outdoor 無し)・__largeRoomSize が両ノードで非 null
+ *   (8b) 本番 blocked == 実装依頼書/fungal-cave-maps/ の表 2 枚で全行一致 + 4 近傍 BFS (起点→出口/各敵・孤立 0・
+ *        n0 は中央の岩の北帯を塞いでも南で/南帯を塞いでも北で出口へ・n1 は北の林を塞いでも岩の道で/岩の道を塞いでも北の林でローパーへ・
+ *        ローパー 5×5 '.'・入場→ローパー到達)
+ *   (8c) 敵の内訳 (n0 grick3 の 1 群 + shamblingMound1 の東の間 / n1 grick1 + roper1) + §5 距離 + A2 spot (24,11) + 入場で encActive 偽
+ *   (8d) ⭐⭐ A2 (揺れる鍾乳石) が最初の戦闘より先に開く (実際に歩かせて tA2 ≤ tCombat を計る)
+ *   (8e) ?fungalmap=0 で旧 n0big/n1big へ反転・A2 spot が (2,0)=(18,13) へ (既定 = a0big/a1big との両腕反転)
+ *   (8f) 起動時 lint error 0 (buildFungalCaveRun を DFMapDef.lintRun に掛けて errors 0・graph の aspect/gate/dir 0) + pageerror 0
+ * ══════════════════════════════════════════════════════════════════════════════ */
+const F_INDEX = 'index.html';
+const PRISTINE_INDEX = PRISTINE[F_INDEX];
+const BOSS = 'roper';
+const A2_KEY = 'a2_fungal_cave';
+const FUNGAL_TYPES = ['grick', 'shamblingMound', 'roper'];   // 地底の菌糸洞の盤面に載ってよい鍵
+const EIGHT_IDS = ['(8a)', '(8b)', '(8c)', '(8d)', '(8e)', '(8f)'];
+function vetFail(msg) { console.error('[vet] ⛔ ' + msg); process.exit(2); }
+function countOf(hay, needle) { let n = 0, i = 0; while ((i = hay.indexOf(needle, i)) >= 0) { n++; i += needle.length; } return n; }
+
+/* MASK の正本 (実装依頼書の表 2 枚)。本番 a0/a1 の blocked が全行これと一致するか見る (§4 の正本・作り直さない・ゆるめない)。 */
+function readMask(rel, rows, cols) {
+  let R;
+  try { R = fs.readFileSync(path.join(ROOT, rel), 'utf8').split('\n').map((s) => s.replace(/\r$/, '')); }
+  catch (e) { vetFail('mask が読めない: ' + rel); }
+  while (R.length && R[R.length - 1] === '') R.pop();
+  if (R.length !== rows || R.some((r) => r.length !== cols)) vetFail(rel + ' が ' + rows + '×' + cols + ' でない: rows=' + R.length);
+  return R;
+}
+const FILE_A0 = readMask(path.join('実装依頼書', 'fungal-cave-maps', 'approach-v5.mask.txt'), 22, 33);
+const FILE_A1 = readMask(path.join('実装依頼書', 'fungal-cave-maps', 'lake-v3.mask.txt'), 23, 39);
+
+/* ── §8 の変異 (負のコントロール)。anchor = index.html に 1 箇所だけの原本行 (§13 の一意アンカー) を使う ──
+ *   forestandrockblock: a1big の列 20 を北の林 (行4,5) と岩の道 (行13-16) で塞ぎ、西 (起点) と東 (ローパー) を切る = (8b) 赤。
+ *   fungalmapoff: FUNGAL_MAP_OFF を常に真へ → 既定が旧 n0big/n1big = (8a)(8e) 赤。
+ *   roperwall: ローパーのタイル a1big (33,10) を壁へ → 表と不一致 + ボス到達不可 = (8b) 赤。 */
+const HIT = (k) => 'console.log("__MUTHIT__' + k + '")';
+/* 原本の mask 行 (quoted) を見つけて to へ差し替える小道具。hitKey を渡した行にだけ HIT を仕込む。 */
+function maskSwap(oldMask, newMask, hitKey) {
+  const from = '"' + oldMask + '"';
+  const to = hitKey ? '(' + HIT(hitKey) + ', "' + newMask + '")' : '"' + newMask + '"';
+  return { from, to };
+}
+/* a1big の列 20 を '#' に (39 列固定)。 */
+const blockCol20 = (m) => m.slice(0, 20) + '#' + m.slice(21);
+/* a1big の列 33 (ローパーのタイル) を '#' に。 */
+const blockCol33 = (m) => m.slice(0, 33) + '#' + m.slice(34);
+/* a1big 北の林 (row4,5) + 岩の道 (row13,14,15,16) の 6 行 = 列 20 の縦の壁で西/東を完全に切る。原本の各行は index.html に 1 箇所。 */
+const A1_FOREST = ['#..............................########', '#............................##########'];   // row 4,5 (北の林)
+const A1_ROCK   = ['#####.........................#.......#', '#..##.................................#',
+                   '#........................#.........#.##', '#........................#..........###'];   // row 13,14,15,16 (岩の道)
+const A1_ROPER_ROW = '........###############...............#';   // a1big row 10 (local (33,10) = ローパーのタイル)
+const FUNGAL_URL_READ = 'return new URLSearchParams(window.location.search).get("fungalmap") === "0";';
+
+const MUTATIONS8 = {
+  /* 北の林と岩の道を列 20 で両方塞ぐ → 西 (起点) と東 (ローパー) が切れる = (8b) 赤 */
+  forestandrockblock: [].concat(
+    A1_FOREST.map((m, i) => maskSwap(m, blockCol20(m), i === 0 ? 'forestandrockblock' : null)),
+    A1_ROCK.map((m) => maskSwap(m, blockCol20(m), null))),
+  /* FUNGAL_MAP_OFF を常に真へ → 既定が旧 n0big/n1big になる = (8a)(8e) 赤 */
+  fungalmapoff: [{ from: FUNGAL_URL_READ, to: HIT('fungalmapoff') + '; return new URLSearchParams(window.location.search).get("fungalmap") !== "__never__";' }],
+  /* ローパーのタイル a1big (33,10) を壁へ → 表と不一致 + ボス到達不可 = (8b) 赤 */
+  roperwall: [maskSwap(A1_ROPER_ROW, blockCol33(A1_ROPER_ROW), 'roperwall')],
+};
+const NEG_EXPECT8 = { forestandrockblock: ['(8b)'], fungalmapoff: ['(8a)', '(8e)'], roperwall: ['(8b)'] };
+const NEG_MAYBE8 = { forestandrockblock: [], fungalmapoff: ['(8b)', '(8c)', '(8d)', '(8f)'], roperwall: [] };
+const MUT8_ORDER = Object.keys(MUTATIONS8);
+
+/* 起動時の装置検査 (原本で一意・注入文字列が原本に無い・印が実行される・改行を含まない・罠E) */
+for (const m of A1_FOREST.concat(A1_ROCK)) { if (blockCol20(m).charAt(20) !== '#' || m.charAt(20) !== '.') vetFail('列 20 の置き換えが違う: ' + m); if (m.length !== 39 || blockCol20(m).length !== 39) vetFail('a1 マスクの列数が 39 でない: ' + m); }
+if (blockCol33(A1_ROPER_ROW).charAt(33) !== '#' || A1_ROPER_ROW.charAt(33) !== '.') vetFail('ローパー 列 33 の置き換えが違う');
+if (A1_ROPER_ROW.length !== 39) vetFail('ローパー行の列数が 39 でない');
+if (countOf(PRISTINE_INDEX, '__MUTHIT__') !== 0) vetFail('原本 index.html に __MUTHIT__ が在る');
+for (const k of MUT8_ORDER) {
+  for (const e of MUTATIONS8[k]) {
+    if (countOf(PRISTINE_INDEX, e.from) !== 1) vetFail('変異 ' + k + ' の注入点が 1 箇所でない (' + countOf(PRISTINE_INDEX, e.from) + '): ' + e.from.slice(0, 80));
+    if (countOf(PRISTINE_INDEX, e.to) !== 0) vetFail('変異 ' + k + ' の注入文字列が原本に既に在る: ' + e.to.slice(0, 80));
+    if (/[\r\n]/.test(e.to)) vetFail('変異 ' + k + ' が改行を含む');
+  }
+  if (!MUTATIONS8[k].some((e) => e.to.indexOf('__MUTHIT__' + k) >= 0)) vetFail('変異 ' + k + ' に実行の印が無い');
+  if (!NEG_EXPECT8[k] || !NEG_EXPECT8[k].length) vetFail('変異 ' + k + ' に必ず赤の節が無い');
+}
+{   /* 罠E: 変異のアンカー (mask 行 / URL 読み) が他の tools/*.js のソースに出てこないこと */
+  const self = path.basename(__filename);
+  const peers = fs.readdirSync(path.join(ROOT, 'tools')).filter((f) => /\.js$/.test(f) && f !== self);
+  const src = peers.map((f) => ({ f, s: fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8') }));
+  for (const k of MUT8_ORDER) for (const e of MUTATIONS8[k]) {
+    const core = e.from.trim();
+    const clash = src.filter((x) => x.s.indexOf(core) >= 0).map((x) => x.f);
+    if (clash.length) vetFail('変異 ' + k + ' のアンカーが他ドライバに出てくる (罠E): ' + clash.join(','));
+  }
+}
+for (const k of ONLY8) if (!Object.prototype.hasOwnProperty.call(MUTATIONS8, k)) vetFail('未知の --only: ' + k + ' (' + MUT8_ORDER.join(' / ') + ')');
+
+const _mut8Cache = {};
+function servedIndex(key) {
+  if (!key) return PRISTINE_INDEX;
+  if (_mut8Cache[key] !== undefined) return _mut8Cache[key];
+  let s = PRISTINE_INDEX;
+  for (const e of MUTATIONS8[key]) s = s.split(e.from).join(e.to);
+  if (s.split('\n').length !== PRISTINE_INDEX.split('\n').length) vetFail('変異 ' + key + ' が行数を変えた');
+  if (s === PRISTINE_INDEX) vetFail('変異 ' + key + ' が何も変えていない');
+  return (_mut8Cache[key] = s);
+}
+
+/* §8 のサーバ (index.html は凍結スナップ = servedIndex(mutKey)・他は本番ファイル) */
+function startServer8(port, mutKey) {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer((req, res) => {
+      try {
+        let u = decodeURIComponent(req.url.split('?')[0]);
+        if (u === '/') u = '/index.html';
+        if (u === '/index.html') {
+          res.setHeader('Content-Type', MIME['.html']); res.setHeader('Cache-Control', 'no-store');
+          res.end(servedIndex(mutKey)); return;
+        }
+        const fp = path.join(ROOT, u);
+        if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.statusCode = 404; res.end('404'); return; }
+        res.setHeader('Content-Type', MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
+        res.setHeader('Cache-Control', 'no-store');
+        fs.createReadStream(fp).pipe(res);
+      } catch (e) { res.statusCode = 500; res.end('500'); }
+    });
+    srv.on('error', reject);
+    srv.listen(port, () => resolve(srv));
+  });
+}
+
+/* 出発前の編成 (crater/sea-wreck の §8 と同型・4 人) */
+const PARTY8 = [
+  { classKey: 'warrior', isHero: true, zone: 'front', name: null, trait: null, line: null },
+  { classKey: 'dwarf', isHero: false, zone: 'front', name: 'ガルド', trait: null, line: null },
+  { classKey: 'cleric', isHero: false, zone: 'mid', name: 'リタ', trait: null, line: null },
+  { classKey: 'mage', isHero: false, zone: 'rear', name: 'ミラ', trait: null, line: null },
+];
+
+/* いまのノードの観測 (n0 / n1 共通)。⚠ page.evaluate へは toString で渡して new Function で戻す。
+ *   二本道は rect の幅 (a0big=33 / a1big=39) で n0/n1 を見分け、該当する帯だけを塞いで再 BFS する。 */
+const NODE_SNAP = (BOSS, A2KEY) => {
+  const o = {};
+  try { o.scen = scenarioId; } catch (e) { o.scen = null; }
+  o.nodes = (RUN && RUN.graph) ? RUN.graph.nodes.map((n) => n.id + ':' + n.kind) : null;
+  o.cur = currentNodeId;
+  o.paintings = roomPaintings.map((p) => ({ src: p.img && p.img.src ? decodeURIComponent(p.img.src.replace(/^https?:\/\/[^/]+\//, '').split('?')[0]) : null, loaded: !!p.loaded, tw: p.tw, th: p.th }));
+  o.player = { tx: Math.floor((playerX + 48) / TILE_SIZE), ty: Math.floor((playerY + 58) / TILE_SIZE) };
+  const tileOf = (e) => ({ tx: Math.floor((e.x + e.def.displaySize / 2) / TILE_SIZE), ty: Math.floor((e.y + e.def.displaySize / 2) / TILE_SIZE) });
+  o.enemies = enemies.map((e, i) => Object.assign({ i, type: e.type, boss: !!(e.def && e.def.isBoss), alive: !!e.alive, inactive: !!e.inactive }, tileOf(e)));
+  const nd = RUN.graph.nodes.find((n) => n.id === currentNodeId);
+  const ex = nd && nd.exits && nd.exits[0];
+  const DV = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] };
+  if (ex) { const d = DV[ex.dir] || [0, 0]; o.exitInner = [ex.at[0] - d[0], ex.at[1] - d[1]]; }
+  o.largeRoom = (typeof window.__largeRoomSize === 'function') ? window.__largeRoomSize() : null;
+  { let a2ev = null; try { a2ev = (typeof NODE_EVENTS !== 'undefined') ? NODE_EVENTS.find((e) => e.key === A2KEY) : null; } catch (e) {}
+    let sp = null; try { sp = a2ev ? a2ev.spot(a2ev) : null; } catch (e) {}
+    o.a2Spot = sp ? { tx: sp.tx, ty: sp.ty } : null; }
+  {   /* 本番の MASK (ROOM_PAINTINGS_DEF の blocked) を paintingBlockedTilesFor で貼り先 rect へ解き、外周 (sealRing) と絵の外を壁にして
+       *   「絵の中だけ」を 4 近傍 BFS (起点は宣言入場 MAPDEF.start = 変異で動かない固定データ)。二本道とローパー 5×5 もここで測る。 */
+    const H = mapData.length, Wd = (mapData[0] || []).length;
+    const maskWall = new Set(); let bigRect = null;
+    try {
+      for (const p of roomPaintings) {
+        if (!p.blocked || !window.DFMapDef || typeof window.DFMapDef.paintingBlockedTilesFor !== 'function') continue;
+        const rect = [p.ty, p.tx, p.ty + p.th - 1, p.tx + p.tw - 1];
+        bigRect = rect;
+        for (const k of window.DFMapDef.paintingBlockedTilesFor(p.blocked, rect, Wd, H)) maskWall.add(k);
+        if (p.sealRing) {
+          for (let c = Math.max(0, rect[1]); c <= Math.min(Wd - 1, rect[3]); c++) { if (rect[0] >= 0 && rect[0] < H) maskWall.add(rect[0] * Wd + c); if (rect[2] >= 0 && rect[2] < H) maskWall.add(rect[2] * Wd + c); }
+          for (let r = Math.max(0, rect[0]); r <= Math.min(H - 1, rect[2]); r++) { if (rect[1] >= 0 && rect[1] < Wd) maskWall.add(r * Wd + rect[1]); if (rect[3] >= 0 && rect[3] < Wd) maskWall.add(r * Wd + rect[3]); }
+        }
+      }
+    } catch (e) { bigRect = null; }
+    const inRect = (x, y) => !!bigRect && y >= bigRect[0] && y <= bigRect[2] && x >= bigRect[1] && x <= bigRect[3];
+    const maskOnly = (x, y) => (x < 0 || y < 0 || x >= Wd || y >= H || !inRect(x, y)) ? true : maskWall.has(y * Wd + x);
+    const st = (typeof MAPDEF !== 'undefined' && MAPDEF && MAPDEF.start && typeof MAPDEF.start.tx === 'number') ? MAPDEF.start : o.player;
+    const bfsFrom = (extra) => {
+      const isWall = (x, y) => maskOnly(x, y) || (extra && extra.has(y * Wd + x));
+      const sx = st.tx, sy = st.ty, seen = new Set();
+      const startFloor = !isWall(sx, sy);
+      if (startFloor) { seen.add(sx + ',' + sy); const q = [[sx, sy]];
+        while (q.length) { const cur = q.shift(), x = cur[0], y = cur[1];
+          for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + d[0], ny = y + d[1], k = nx + ',' + ny; if (seen.has(k) || isWall(nx, ny)) continue; seen.add(k); q.push([nx, ny]); } } }
+      return { seen, startFloor };
+    };
+    const main = bfsFrom(null), seen = main.seen;
+    const tgt = o.enemies.filter((e) => e.alive).map((e) => ({ t: e.type, tx: e.tx, ty: e.ty, ok: seen.has(e.tx + ',' + e.ty) }));
+    const exitOk = o.exitInner ? seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;
+    /* 帯を塞ぐ小道具: rect の全列 × 指定 global 行 を壁にする */
+    const bandSet = (rows) => { const s = new Set(); if (!bigRect) return s; for (const r of rows) for (let c = bigRect[1]; c <= bigRect[3]; c++) s.add(r * Wd + c); return s; };
+    const rowsOf = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; };
+    const rectW = bigRect ? (bigRect[3] - bigRect[1] + 1) : 0;
+    let exitViaSouth = null, exitViaNorth = null, bossViaRock = null, bossViaForest = null;
+    const sal = o.enemies.find((e) => e.type === BOSS && e.alive);
+    let bossReached = null, bossBody5x5 = null;
+    if (sal) { bossReached = seen.has(sal.tx + ',' + sal.ty); bossBody5x5 = true;
+      for (let yy = sal.ty - 2; yy <= sal.ty + 2; yy++) for (let xx = sal.tx - 2; xx <= sal.tx + 2; xx++) if (maskOnly(xx, yy)) bossBody5x5 = false; }
+    if (rectW === 33) {   /* n0 (a0big・道中): 中央の岩を北 (絵ローカル行4-8 = global 7-11) / 南 (絵ローカル行12-14 = global 15-17) で回る */
+      exitViaSouth = o.exitInner ? bfsFrom(bandSet(rowsOf(7, 11))).seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;   // 北帯を塞いでも南で
+      exitViaNorth = o.exitInner ? bfsFrom(bandSet(rowsOf(15, 17))).seen.has(o.exitInner[0] + ',' + o.exitInner[1]) : null;   // 南帯を塞いでも北で
+    } else if (rectW === 39 && sal) {   /* n1 (a1big・地底湖): 北の林 (絵ローカル行2-6 = global 4-8) / 岩の道 (絵ローカル行13-16 = global 15-18) */
+      bossViaRock = bfsFrom(bandSet(rowsOf(4, 8))).seen.has(sal.tx + ',' + sal.ty);     // 北の林を塞いでも岩の道で
+      bossViaForest = bfsFrom(bandSet(rowsOf(15, 18))).seen.has(sal.tx + ',' + sal.ty); // 岩の道を塞いでも北の林で
+    }
+    o.bfs4 = { startFloor: main.startFloor, start: { tx: st.tx, ty: st.ty }, reached: seen.size, exitOk, enemies: tgt, rect: bigRect, rectW,
+      exitViaSouth, exitViaNorth, bossViaRock, bossViaForest, bossBody5x5, bossReached,
+      isolated: tgt.filter((e) => !e.ok).length + (o.exitInner && !exitOk ? 1 : 0) };
+  }
+  o.encActive = !!encounterActive;
+  return o;
+};
+/* 構造読み: buildFungalCaveRun のノードの絵の鍵・rect・start・boss・slots と DFMapDef.lintRun・outdoor・a0/a1 の blocked */
+const STRUCT8 = () => {
+  const read = (run) => ({ n: run.nodes.length, entry: run.entry, nodes: run.nodes.map((nd) => {
+    const rm = nd.mapDef.rooms[0], p = rm.painting;
+    const st = (nd.mapDef && nd.mapDef.start) || rm.start || null;
+    return { id: nd.id, kind: nd.kind, paint: p ? p.key : null, rect: rm.rect,
+      start: st ? { tx: st.tx, ty: st.ty } : null,
+      boss: rm.bossSlot ? rm.bossSlot[2] : null,
+      bossPos: rm.bossSlot ? { tx: rm.bossSlot[0], ty: rm.bossSlot[1], type: rm.bossSlot[2] } : null,
+      slots: (rm.enemySlots || []).map((s) => ({ tx: s[0], ty: s[1], type: s[2] })) }; }) });
+  const o = {};
+  try { o.fungal = read(buildFungalCaveRun()); } catch (e) { o.fungal = null; o.fungalErr = String(e.message); }
+  try { const D = ROOM_PAINTINGS_DEF['fungal-cave']; o.outdoor = D ? Object.keys(D).reduce((m, k) => (m[k] = !!D[k].outdoor, m), {}) : null; } catch (e) { o.outdoor = null; }
+  try { const D = ROOM_PAINTINGS_DEF['fungal-cave']; o.a0blocked = (D && D.a0big && Array.isArray(D.a0big.blocked)) ? D.a0big.blocked.slice() : null; o.a1blocked = (D && D.a1big && Array.isArray(D.a1big.blocked)) ? D.a1big.blocked.slice() : null; } catch (e) { o.a0blocked = null; o.a1blocked = null; }
+  try { const run = buildFungalCaveRun(); const L = window.DFMapDef.lintRun({ entry: run.entry, nodes: run.nodes }); o.lint = { e: L.errors.map((x) => x.code), w: L.warnings.map((x) => x.code) }; } catch (e) { o.lint = null; o.lintErr = String(e.message); }
+  return o;
+};
+
+function mkResults8() {
+  const R = [];
+  R.check = (id, name, ok, detail) => {
+    ok = !!ok; detail = typeof detail === 'string' ? detail : J(detail);
+    R.push({ id, name, ok, detail: detail || '' });
+    console.log('  ' + (ok ? 'PASS' : 'FAIL') + ' ' + id + ' ' + name + (detail ? '  — ' + detail.slice(0, 320) : ''));
+  };
+  return R;
+}
+function summarize8(R, label) {
+  const pass = R.filter((r) => r.ok).length, total = R.length;
+  console.log('\n  ' + pass + '/' + total + (pass === total ? '  PASSED   FAILED 0' : '  FAILED ' + (total - pass)) + (label ? '   ' + label : ''));
+  if (pass !== total) R.filter((r) => !r.ok).forEach((r) => console.log('    ✗ ' + r.id + ' ' + r.name.slice(0, 70) + '  — ' + (r.detail || '').slice(0, 320)));
+  return { pass, total };
+}
+
+async function run8(browser, port, mutKey) {
+  const R = mkResults8();
+  const ctx = { errs: [] };
+  const base = 'http://127.0.0.1:' + port + '/';
+  const pages = [];
+  async function newPage() {
+    const p = await browser.newPage(); pages.push(p);
+    p.on('pageerror', (e) => ctx.errs.push(String((e && e.message) || e).slice(0, 200)));
+    p.on('console', (m) => { let t = ''; try { t = m.text(); } catch (e) { return; } if (t.indexOf('__MUTHIT__') === 0) { const k = t.slice(10); ctx['hit_' + k] = (ctx['hit_' + k] || 0) + 1; } });
+    await p.setViewport({ width: 1280, height: 800 });
+    return p;
+  }
+  async function gotoIndex(page, q) {
+    await page.goto(base + '__blank__.html', { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {});
+    await page.evaluate((P) => {
+      localStorage.clear(); sessionStorage.clear();
+      localStorage.setItem('dragonfighters.prologueSeen', '1');
+      localStorage.setItem('dragonfighters.xp', '20000');
+      sessionStorage.setItem('dragonfighters.currentScenario', 'fungal-cave');
+      sessionStorage.setItem('dragonfighters.partyMembers', JSON.stringify(P));
+    }, PARTY8).catch(() => {});
+    await page.goto(base + F_INDEX + (q || ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction("typeof buildFungalCaveRun === 'function' && typeof DFMapDef !== 'undefined'", { timeout: 30000 });
+  }
+  try {
+    /* ── 構造読み: 既定 (新 a0big/a1big) と ?fungalmap=0 (旧 n0big/n1big) ── */
+    const g8 = await newPage();
+    await gotoIndex(g8, '?diag=1');
+    const STRUCT_DEF = await g8.evaluate(STRUCT8);
+    await gotoIndex(g8, '?diag=1&fungalmap=0');
+    const STRUCT_OFF = await g8.evaluate(STRUCT8);
+    /* off アーム (旧 2 ノード) で startGame → A2 の spot が (2,0)=(18,13) へ戻ることを読む */
+    await g8.evaluate(() => { try { startGame(); } catch (e) {} });
+    await sleep(1500);
+    const OFF = await g8.evaluate((A2KEY) => {
+      let a2ev = null; try { a2ev = NODE_EVENTS.find((e) => e.key === A2KEY); } catch (e) {}
+      let sp = null; try { sp = a2ev ? a2ev.spot(a2ev) : null; } catch (e) {}
+      return { a2Spot: sp ? { tx: sp.tx, ty: sp.ty } : null, cur: (typeof currentNodeId !== 'undefined') ? currentNodeId : null };
+    }, A2_KEY);
+    await g8.close().catch(() => {});
+
+    /* ── index: n0/n1 の生スナップ (既定・autoplay 無し = 静止 → (8c) の encActive 偽) ── */
+    const ip = await newPage();
+    await gotoIndex(ip, '?diag=1');
+    await ip.evaluate(() => { try { startGame(); } catch (e) {} });
+    await sleep(1200);
+    const N0 = await ip.evaluate((SNAP, B, A2KEY) => (new Function('return (' + SNAP + ')'))()(B, A2KEY), NODE_SNAP.toString(), BOSS, A2_KEY);
+    const N1 = await ip.evaluate(async (SNAP, B, A2KEY) => {
+      /* n0 の後始末 (知覚判定パネル・出口の矢印) を閉じ、落ち着いてから n1 へ入る */
+      const settle = { esc: 0, roll: 0, ok: false };
+      const t0 = performance.now();
+      while (performance.now() - t0 < 20000) {
+        const ov = document.getElementById('skillCheckOverlay');
+        if (ov && ov.classList.contains('show')) { const rb = document.getElementById('scRollBtn'); if (rb) rb.click(); ov.click(); settle.roll++; }
+        if (document.querySelector('.exitArrow')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); settle.esc++; }
+        const calm = (typeof nodeBusy === 'undefined' || !nodeBusy) && !skillCheckActive && !dialogPaused && !document.querySelector('.exitArrow');
+        if (calm) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      try { await enterNode('n1', 'right'); } catch (e) {}
+      await new Promise((r) => setTimeout(r, 1400));
+      const o = (new Function('return (' + SNAP + ')'))()(B, A2KEY);
+      o.settle = settle;
+      return o;
+    }, NODE_SNAP.toString(), BOSS, A2_KEY);
+    await ip.close().catch(() => {});
+
+    /* ── (8d) ⭐⭐ A2-先開きの実測: 別ページを ?autoplay=30 で起こして「実際に歩かせ」、nodeEventFired(A2) /
+     *   skillCheckActive (A2 が開いた) と encounterActive (最初の戦闘) のどちらが先に立つかを時刻/位置つきで記録する。 */
+    const lp = await newPage();
+    await gotoIndex(lp, '?diag=1&autoplay=30');
+    await lp.evaluate(() => { try { startGame(); } catch (e) {} });
+    const LIVE = await lp.evaluate(async (A2KEY) => {
+      const TILE = (typeof TILE_SIZE !== 'undefined') ? TILE_SIZE : 64;
+      const plTile = () => ({ tx: Math.floor((playerX + 48) / TILE), ty: Math.floor((playerY + 58) / TILE) });
+      const out = { a2: null, a2open: null, enc: null, startTile: plTile() };
+      const t0 = performance.now(), deadline = t0 + 20000;
+      while (performance.now() < deadline) {
+        let fired = false; try { fired = (typeof nodeEventFired === 'function') && nodeEventFired(A2KEY); } catch (e) {}
+        let open = false; try { open = (typeof skillCheckActive !== 'undefined' && skillCheckActive); } catch (e) {}
+        if (open && !out.a2open) out.a2open = { t: +(performance.now() - t0).toFixed(0), pos: plTile() };
+        if (fired && !out.a2) out.a2 = { t: +(performance.now() - t0).toFixed(0), pos: plTile() };
+        if ((typeof encounterActive !== 'undefined' && encounterActive) && !out.enc) out.enc = { t: +(performance.now() - t0).toFixed(0), pos: plTile() };
+        if ((out.a2 || out.a2open) && out.enc) break;
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      out.endTile = plTile();
+      return out;
+    }, A2_KEY);
+    await lp.close().catch(() => {});
+
+    /* ── §8 の判定 ── */
+    const sd = STRUCT_DEF || {}, so = STRUCT_OFF || {};
+    const md = sd.fungal, mdOff = so.fungal;
+    const p8_0 = (N0.paintings || [])[0] || {}, p8_1 = (N1.paintings || [])[0] || {};
+    const lr0 = N0.largeRoom, lr1 = N1.largeRoom, of = sd.outdoor || {};
+    R.check('(8a)', 'n0 の絵 = a0big (33×22・outdoor 無し) / n1 = a1big (39×23・outdoor 無し)・__largeRoomSize が両ノードで非 null',
+      !!md && md.n === 2 && md.nodes[0].paint === 'a0big' && md.nodes[1].paint === 'a1big'
+        && /room_fungal-cave_a0_map/.test(p8_0.src || '') && /room_fungal-cave_a1_map/.test(p8_1.src || '')
+        && !!lr0 && lr0.w === 33 && lr0.h === 22 && !!lr1 && lr1.w === 39 && lr1.h === 23
+        && of.a0big === false && of.a1big === false,
+      { paint: md && md.nodes.map((n) => n.paint), lr: [lr0, lr1], src: [p8_0.src, p8_1.src], outdoor: { a0big: of.a0big, a1big: of.a1big } });
+
+    const a0b = sd.a0blocked || [], a1b = sd.a1blocked || [];
+    let a0eq = a0b.length === FILE_A0.length && FILE_A0.every((r, i) => a0b[i] === r);
+    let a1eq = a1b.length === FILE_A1.length && FILE_A1.every((r, i) => a1b[i] === r);
+    let maskDiff = null;
+    if (!a0eq) { const i = FILE_A0.findIndex((r, j) => a0b[j] !== r); maskDiff = 'a0 row' + i + ' prod=' + J(a0b[i]) + ' file=' + J(FILE_A0[i]); }
+    else if (!a1eq) { const i = FILE_A1.findIndex((r, j) => a1b[j] !== r); maskDiff = 'a1 row' + i + ' prod=' + J(a1b[i]) + ' file=' + J(FILE_A1[i]); }
+    R.check('(8b)', '本番 blocked == approach-v5/lake-v3.mask.txt で全行一致 + 4 近傍 BFS (起点→出口/各敵・孤立 0・n0 北帯を塞いでも南で/南帯を塞いでも北で出口へ・n1 北の林を塞いでも岩の道で/岩の道を塞いでも北の林でローパーへ・ローパー 5×5 \'.\'・入場→ローパー到達)',
+      a0eq && a1eq
+        && !!N0.bfs4 && N0.bfs4.startFloor && N0.bfs4.exitOk === true && N0.bfs4.isolated === 0
+        && N0.bfs4.exitViaSouth === true && N0.bfs4.exitViaNorth === true
+        && !!N1.bfs4 && N1.bfs4.startFloor && N1.bfs4.isolated === 0 && N1.bfs4.bossReached === true && N1.bfs4.bossBody5x5 === true
+        && N1.bfs4.bossViaRock === true && N1.bfs4.bossViaForest === true,
+      { maskDiff, n0: N0.bfs4, n1: N1.bfs4 });
+
+    const dist = (a, b) => Math.hypot(a.tx - b.tx, a.ty - b.ty);
+    /* 内訳と鍵 = 実機に置かれた敵 (rendered) / 距離 = 宣言スロット (§5・§13-3 と同じ測り方)。 */
+    const n0e = (N0.enemies || []).filter((e) => e.alive), n1e = (N1.enemies || []).filter((e) => e.alive);
+    const n0grick = n0e.filter((e) => e.type === 'grick'), n0mound = n0e.filter((e) => e.type === 'shamblingMound');
+    const n1grick = n1e.filter((e) => e.type === 'grick'), n1boss = n1e.filter((e) => e.type === BOSS);
+    const keysOK = n0e.concat(n1e).every((e) => FUNGAL_TYPES.indexOf(e.type) >= 0);
+    const d0 = (md && md.nodes[0]) || {}, d1 = (md && md.nodes[1]) || {};
+    const s0 = d0.slots || [], s1 = d1.slots || [], bossPos = d1.bossPos;
+    const n0near = (d0.start && s0.length) ? Math.min.apply(null, s0.map((s) => dist(d0.start, s))) : null;
+    /* n0 の 2 群 (宣言スロット): 中央の岩の手前のグリック (col<40) と 東の間のマウンド (col≥44) の 2 塊の最短ペア距離 > 12.5 (別の戦闘) */
+    const gL = s0.filter((s) => s.tx < 40), gR = s0.filter((s) => s.tx >= 44);
+    let groupMin = Infinity; for (const a of gL) for (const b of gR) groupMin = Math.min(groupMin, dist(a, b));
+    const n1ToBoss = (d1.start && bossPos) ? dist(d1.start, bossPos) : null;
+    const n1Near = (d1.start && s1.length) ? Math.min.apply(null, s1.map((s) => dist(d1.start, s))) : null;
+    R.check('(8c)', 'n0 = grick×3 (中央の岩の手前) + shamblingMound×1 (東の間) / n1 = grick×1 + ' + BOSS + '×1 (鍵 ⊆ ' + FUNGAL_TYPES.join('・') + ')・宣言起点→最寄り ≥9.2・n0 2 群 >12.5・n1 入場→各敵 ≥13・A2 spot (24,11)・入場で encActive 偽',
+      keysOK && n0grick.length === 3 && n0mound.length === 1 && gL.length === 3 && gR.length === 1
+        && n1grick.length === 1 && n1boss.length === 1
+        && n0near !== null && n0near >= 9.2 && isFinite(groupMin) && groupMin > 12.5
+        && n1ToBoss !== null && n1ToBoss >= 13 && n1Near !== null && n1Near >= 13
+        && N0.encActive === false && !!N0.a2Spot && N0.a2Spot.tx === 24 && N0.a2Spot.ty === 11,
+      { n0near: n0near === null ? null : +n0near.toFixed(2), groupMin: isFinite(groupMin) ? +groupMin.toFixed(2) : null,
+        n1ToBoss: n1ToBoss === null ? null : +n1ToBoss.toFixed(2), n1Near: n1Near === null ? null : +n1Near.toFixed(2),
+        keysOK, encActiveN0: N0.encActive, a2Spot: N0.a2Spot,
+        n0slots: s0.map((s) => s.type + '@' + s.tx + ',' + s.ty), boss: bossPos && (bossPos.type + '@' + bossPos.tx + ',' + bossPos.ty),
+        n0rendered: n0e.map((e) => e.type + '@' + e.tx + ',' + e.ty), n1rendered: n1e.map((e) => e.type + '@' + e.tx + ',' + e.ty) });
+
+    /* (8d) ⭐⭐ A2 が最初の戦闘より先に開く = A2 が立ち (fired or open)、かつ (戦闘が未発生 or tA2 ≤ tCombat)。時刻/位置を detail に残す。 */
+    const tA2 = LIVE.a2 ? LIVE.a2.t : (LIVE.a2open ? LIVE.a2open.t : null);
+    const a2First = tA2 !== null && (LIVE.enc === null || tA2 <= LIVE.enc.t);
+    R.check('(8d)', 'A2 (揺れる鍾乳石) が最初の戦闘より先に開く (実歩行で tA2 ≤ tCombat)',
+      a2First,
+      { tA2ms: tA2, a2fired: LIVE.a2, a2open: LIVE.a2open, combat: LIVE.enc, startTile: LIVE.startTile, endTile: LIVE.endTile });
+
+    R.check('(8e)', '?fungalmap=0 で旧 n0big/n1big (2 ノード) へ反転・A2 spot が (2,0)=(18,13) へ (既定 = a0big/a1big との両腕反転)',
+      !!mdOff && mdOff.n === 2 && mdOff.nodes[0].paint === 'n0big' && mdOff.nodes[1].paint === 'n1big'
+        && !!md && md.nodes[0].paint === 'a0big' && md.nodes[1].paint === 'a1big'
+        && !!OFF.a2Spot && OFF.a2Spot.tx <= 20 && OFF.a2Spot.tx !== 24,
+      { def: md && md.nodes.map((n) => n.paint), off: mdOff && mdOff.nodes.map((n) => n.paint), offA2: OFF.a2Spot });
+
+    R.check('(8f)', '起動時 lint error 0 (buildFungalCaveRun を DFMapDef.lintRun に掛けて errors 0・graph の aspect/gate/dir 警告も 0) + pageerror 0',
+      !!sd.lint && Array.isArray(sd.lint.e) && sd.lint.e.length === 0
+        && (!Array.isArray(sd.lint.w) || !sd.lint.w.some((w) => /graph-painting-aspect|graph-gate-not-floor|graph-dir-mismatch/.test(w)))
+        && ctx.errs.length === 0,
+      { lint: sd.lint, off: so.lint, pageerr: ctx.errs.slice(0, 3) });
+  } catch (e) {
+    console.log('  ⛔ §8 例外: ' + String((e && e.stack) || e).slice(0, 500));
+    for (const id of EIGHT_IDS) if (!R.some((r) => r.id === id)) R.check(id, '(例外で判定できず)', false, String((e && e.message) || e).slice(0, 200));
+  } finally { for (const p of pages) await p.close().catch(() => {}); }
+  R.sort((a, b) => EIGHT_IDS.indexOf(a.id) - EIGHT_IDS.indexOf(b.id));
+  R.ctx = ctx;
+  return R;
+}
+
+/* §8 の負のコントロール (3 変異・sea-wreck の runNeg8 と同型)。ok を返す。 */
+async function runNeg8(browser) {
+  const srv0 = await startServer8(PORT8, null);
+  console.log('\n[vfc] ════ §8 素・基準 (port ' + PORT8 + ') ════');
+  const R0 = await run8(browser, PORT8, null);
+  const s0 = summarize8(R0, '[§8 素・基準]');
+  await new Promise((r) => srv0.close(r));
+  const hitLeak = Object.keys(R0.ctx || {}).filter((k) => k.indexOf('hit_') === 0);
+  if (s0.pass !== s0.total || R0.length !== EIGHT_IDS.length || hitLeak.length) {
+    console.error('[vfc] ⛔ §8 の素が緑でない / 判定数が違う / 変異の印が出た (' + hitLeak.join(',') + ') — 先に直すこと');
+    return { ok: false };
+  }
+  let ok = true;
+  const order = ONLY8.length ? MUT8_ORDER.filter((k) => ONLY8.indexOf(k) >= 0) : MUT8_ORDER;
+  const report = [];
+  for (const key of order) {
+    const port = PORT8 + 1 + MUT8_ORDER.indexOf(key);
+    const srv = await startServer8(port, key);
+    console.log('\n[vfc] ════ 変異 ' + key + ' (port ' + port + ') ════');
+    const R = await run8(browser, port, key);
+    summarize8(R, '[変異 ' + key + ']');
+    await new Promise((r) => srv.close(r));
+    const red = R.filter((r) => !r.ok).map((r) => r.id);
+    const hit = (R.ctx && R.ctx['hit_' + key]) || 0;
+    const want = NEG_EXPECT8[key], maybe = NEG_MAYBE8[key];
+    const miss = want.filter((w) => red.indexOf(w) < 0);
+    const leak = red.filter((x) => want.indexOf(x) < 0 && maybe.indexOf(x) < 0);
+    const absent = EIGHT_IDS.filter((id) => !R.some((r) => r.id === id));
+    const mok = hit > 0 && miss.length === 0 && leak.length === 0 && absent.length === 0;
+    console.log('[vfc] --negative ' + key + ': 担当=' + want.join(',') + (maybe.length ? ' (確率で赤 ' + maybe.join(',') + ')' : '')
+      + ' / 実際に赤=' + (red.join(',') || '(なし)') + ' / 注入行の実行 ' + hit + ' 回 → ' + (mok ? '✓ OK' : '✗ '
+      + (hit ? '' : '注入行が実行されていない ') + (miss.length ? '空振り ' + miss.join(',') + ' ' : '') + (leak.length ? '担当外の赤 ' + leak.join(',') + ' ' : '') + (absent.length ? '判定が出ていない ' + absent.join(',') : '')));
+    report.push({ key, want, maybe, red, ok: mok, hit });
+    if (!mok) ok = false;
+  }
+  console.log('\n  §8 負のコントロール ' + report.filter((r) => r.ok).length + ' / ' + report.length + ' が検出成功');
+  for (const r of report) console.log('   ' + (r.ok ? '・' : '⛔ ') + r.key.padEnd(18) + ' 担当 ' + r.want.join(',') + (r.maybe.length ? ' (+確率 ' + r.maybe.join(',') + ')' : '') + ' / 赤 ' + (r.red.join(',') || '(なし)') + ' / 印 ' + r.hit);
+  return { ok };
+}
+
 (async () => {
   const puppeteer = loadPuppeteer();
   const browserPath = findBrowser();
@@ -225,7 +687,7 @@ function mapCheckOK(outRel) {
 
   const profile = makeProfile('df_fungalv_');
   const browser = await puppeteer.launch({
-    executablePath: browserPath, headless: !HEADFUL,
+    executablePath: browserPath, headless: !HEADFUL, protocolTimeout: 900000,
     args: ['--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
            '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
            '--user-data-dir=' + profile] });
@@ -496,19 +958,35 @@ function mapCheckOK(outRel) {
   } catch (e) {
     check('(FATAL) 例外なく通し', false, String((e && e.message) || e));
   } finally {
-    await browser.close(); srv.close();
+    await page.close().catch(() => {}); srv.close();   // ★ §8 のために browser は閉じない
   }
+
+  /* ── §8 (廃坑縮尺化の受入) ── */
+  let neg8ok = true;
+  if (NEGATIVE) {
+    neg8ok = (await runNeg8(browser)).ok;
+  } else if (!ONLY_MUT) {
+    /* 素: §8 を pristine で 1 回・results へ合流 (§0-§4 の 44 + §8 の 6 = 50) */
+    console.log('\n──── §8 受入 (廃坑縮尺化の受入・port ' + PORT8 + ') ────');
+    const srv8 = await startServer8(PORT8, null);
+    const R8 = await run8(browser, PORT8, null);
+    await new Promise((r) => srv8.close(r));
+    for (const r of R8) results.push({ name: r.id + ' ' + r.name, ok: r.ok, detail: r.detail });
+  }
+  await browser.close();
 
   const pass = results.filter(r => r.ok).length, total = results.length;
   console.log('\n  ' + pass + '/' + total + (pass === total ? '  PASSED   FAILED 0' : '  FAILED ' + (total - pass)));
-  // --negative: 全変異が「予告どおりの赤」を出すべき = 1 本でも全部 PASS なら牙が無い
+  // --negative / --mutate: §0-§5 の変異が「予告どおりの赤」を出すべき = 1 本でも全部 PASS なら牙が無い
   if (NEGATIVE || ONLY_MUT) {
     const expectRed = new Set();
     const names = ONLY_MUT ? [ONLY_MUT] : Object.keys(MUTATIONS);
     for (const n of names) (MUTATIONS[n].expect || []).forEach(x => expectRed.add(x));
     const redHit = results.filter(r => !r.ok && [...expectRed].some(x => r.name.indexOf(x) === 0)).length;
-    console.log('  [negative] 予告した赤 ' + [...expectRed].join(',') + ' のうち ' + redHit + ' 本が実際に赤');
-    process.exit(redHit >= 1 ? 0 : 1);
+    console.log('  [negative] §0-§5 で予告した赤 ' + [...expectRed].join(',') + ' のうち ' + redHit + ' 本が実際に赤');
+    const baseOk = redHit >= 1;
+    if (NEGATIVE) { console.log('  [negative] §8 負のコントロール = ' + (neg8ok ? 'OK' : 'NG')); process.exit((baseOk && neg8ok) ? 0 : 1); }
+    process.exit(baseOk ? 0 : 1);
   }
   process.exit(pass === total ? 0 : 1);
 })();
