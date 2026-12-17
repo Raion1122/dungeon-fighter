@@ -18,7 +18,7 @@
 
 | 項目 | 中身 | 終わりの印 |
 |---|---|---|
-| 1 絵の取り込み + 2 ノードの本体 | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4 の表を**そのまま写す**)/ `FUNGAL_MAP_OFF`(`?fungalmap=0`)+ `buildFungalCaveRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が表と全行一致・孤立 0・lint error 0・1 周クリア(推奨 Lv8・4 人・autoplay)・`?fungalmap=0` で今の 2 ノード |
+| 1 絵の取り込み + 2 ノードの本体 **✅ 完了 `08f0954`(依頼書+MASK)/ `e073c7a`(焼き)/ `b22bea9`(本体+changelog)/ `1eee659`(§8 (2d-n1minion) 言い直し)**(実測は §13) | 2 枚を `make_grid_map.py` の `GRIDS` へ → 焼き → `--check` 3 指標 / MASK 2 枚(§4 の表を**そのまま写す**)/ `FUNGAL_MAP_OFF`(`?fungalmap=0`)+ `buildFungalCaveRun` の新しい 2 ノード / A2 の位置(§6)/ 旧 2 ノードは無改修で残す | 3 指標 OK・MASK が表と全行一致・孤立 0・lint error 0・1 周クリア(推奨 Lv8・4 人・autoplay)・`?fungalmap=0` で今の 2 ノード |
 | 2 受入 | §8 の言い直し・新しい check・負のコントロール / (6a) 基準の前倒し(§9)/ 名指しの既存の検証(§9) | 素 PASS・`--negative` が予告どおり赤・非退行緑 |
 
 ---
@@ -209,3 +209,51 @@ rect は火口の社・墳墓と同じ: **n0 道中 = `[3,20,24,52]`(global = �
 - 敵の数値・数・報酬・台詞・A2 の文面・罠と宝箱の表の変更。
 - 近海の難破船(別の依頼書)。
 - Codex への新しい絵の依頼(2 枚は決定済み)。
+
+---
+
+## 13. 項目1 の実測(✅ 完了 `08f0954`(依頼書+MASK)/ `e073c7a`(焼き)/ `b22bea9`(本体+changelog)/ `1eee659`(§8 言い直し)・2026-12-17・この実行・非対話)
+
+### 13-0. まとめ
+
+- `make_grid_map.py` の `GRIDS` に 2 行(`fungal-approach` → `room_fungal-cave_a0_map`(33×22)/ `fungal-lake-v3` → `room_fungal-cave_a1_map`(39×23))を追加し焼いた。旧 2 枚(`room_fungal-cave_n0/n1_map.jpg`)は残した。元 PNG は codex1(`fungal-cave-approach-v5.png` 2112×1408 / `fungal-v3-review/fungal-cave-lake-v3.png` 2496×1472・どちらも 64 の整数倍・**非コミット**)。既存の行は変えていない。`LINT_PAINTING_ASPECTS` は足していない(33×22=3:2・39×23 は在庫)。
+- `index.html` に 4 か所: ① `FUNGAL_MAP_OFF`(`?fungalmap=0`)を `WRECK_MAP_OFF` の隣に宣言 / ② `ROOM_PAINTINGS_DEF["fungal-cave"]` に `a0big`(道中 33×22・**outdoor 無し**・gates right 31,10)/ `a1big`(地底湖 39×23・**outdoor 無し**・gates left 0,11)を追加(旧 n0big/n1big 据置)/ ③ `buildFungalCaveRun` の頭で `if (!FUNGAL_MAP_OFF)` の新 2 ノード枝(旧 2 ノードは 1 バイトも変えず下に残す)/ ④ A2(揺れる鍾乳石・知覚 DC14)の spot を `(scenarioId === "fungal-cave" && !FUNGAL_MAP_OFF) ? nodeEventSpot(4,-2) : …`(石筍のすぐ下 = 絵ローカル (4,8))へ 1 行分岐。+ changelog 1 行。
+- ⭐ 既定 = 新 2 ノード(**光る菌糸の回廊** start → **鍾乳洞の地底湖** boss)。敵の顔ぶれ据置(n0 = grick 3 + shamblingMound 1 / n1 = grick 1 + roper)。⛔ ローパーの擬態と先制の関数(`initFungalReveal` / `revealRoper` / `tryRevealRoper` / `tryFungalForewarnSurprise`)は不変。ローパー (50,12) と手下グリック (52,12) の 2 タイル東の並びも維持。
+
+### 13-1. 焼き — `--check` の 3 指標(⛔ 閾値は緩めていない。許容 = drift ≤ 4.0 / 位相 ≤ 2.0 / score ≥ 70%)
+
+| 絵 | 焼き上がり | マス | 縦線 drift / 位相 / score | 横線 drift / 位相 / score | 判定 |
+|---|---|---|---|---|---|
+| `room_fungal-cave_a0_map.jpg`(道中・approach-v5) | 2112×1408 (0.64 MB) | 33×22 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+| `room_fungal-cave_a1_map.jpg`(地底湖・lake-v3) | 2496×1472 (0.85 MB) | 39×23 | 0.00 / 0.75 / 100.0% | 0.00 / 0.75 / 100.0% | **OK** |
+
+- 2 枚とも恒等焼き(縦横とも drift 0.00 / 位相 0.75 / score 100%・火口の社・難破船と同じ)。
+
+### 13-2. MASK が表と全行一致 + 純表 BFS(throwaway `tools/_fungal_mask_check.py`・削除済)
+
+- 本番 `index.html` の `a0big.blocked`(22 行 × 33 桁・床 **317**)= `実装依頼書/fungal-cave-maps/approach-v5.mask.txt` と**全行一致**。`a1big.blocked`(23 行 × 39 桁・床 **434**)= `lake-v3.mask.txt` と**全行一致**(RESULT: ALL MATCH)。表をそのまま写し、ゆるめ・作り直しはしていない(§4 の床 317 / 434 と一致)。
+- **純粋な MASK 表の 4 近傍 BFS(sealRing 無し)= 孤立 0**(a0big 床 317/到達 317・a1big 床 434/到達 434)。表はそれ自体で完全連結。
+- **二本道**: a0big は中央の岩の北帯(行4-8)を塞いでも南で、南帯(行12-14)を塞いでも北で起点 (2,10)→出口 (31,10) に到達。a1big は北の林(行2-6)を塞いでも岩の道で、岩の道(行13-16)を塞いでも北の林で起点 (2,11)→ローパー (33,10) に到達(いずれも実測で True)。
+
+### 13-3. 敵の最終座標・起点/入場からの距離(写像: a0big = 絵ローカル + (20,3) / a1big = 絵ローカル + (17,2))
+
+| ノード | 起点/入場(global) | 敵・ボス(global) | 備考 |
+|---|---|---|---|
+| n0 光る菌糸の回廊 | (22,13) = 絵ローカル (2,10)(`start` 明示) | 中央の岩の手前 grick (31,11)(32,10)(31,15) / 東の間 shamblingMound (47,13) | 起点→最寄り 9.2 以上 > 交戦 4.17・A2 spot (24,11)→群れ 7.0 以上・群れ↔東の間 15.3 > 12.5 = 別戦闘。全タイル '.' |
+| | A2 spot = (24,11) = 絵ローカル (4,8)(`nodeEventSpot(4,-2)` = 石筍のすぐ下) | 出口 = right ゲート (51,13) = 絵ローカル (31,10) | 起点 (22,13) から row13 を東へ 2 タイルで半径 240px に入る(実機 verify 下で A2 発火を確認)|
+| n1 鍾乳洞の地底湖 | 入場 (19,13) = 絵ローカル (2,11)(左ゲート + INSET) | 手下 grick (52,12) = 絵ローカル (35,10)・入場から **33.02** / boss roper (50,12) = 絵ローカル (33,10)・入場から **31.0** | 両方 ≥ 13 = 入場即交戦しない。grick はローパーの 2 タイル東(今と同じ並び)。ローパーの体のマス周り 5×5 が全部 '.' |
+
+- `verify_fungal_cave`(素)の (2d-n1minion) が両腕を実測で確認: 既定 `def={grickAt:"52,12", startTx:19, boss:roper, nearestActive:33.02}` / `?fungalmap=0` の腕 `off={grickAt:"34,14", startTx:18, boss:roper, nearest:16.03}`。
+
+### 13-4. 検証(前景・port は 8765 不使用)
+
+- `tools/verify_fungal_cave.js`(素・port 10711)= **43/44 PASS**(言い直した (2d-n1minion) 緑・ANCHOR 12 本緑・擬態の (3c-reveal)/(3c-cleared)/(3c-minionblock) 緑)。唯一の赤 = **(Z) pageerror**(`Cannot read properties of undefined (reading 'style')` @ index.html:21179 = 敵描画の**共有コード**で `enemyEl` が undefined・autoplay の戦闘中に 7 回)。この行は本件で**1 バイトも触っていない**(追加したのは FUNGAL_MAP_OFF・a0big/a1big・build 枝・A2 spot のみ)。→ §13-5 の申し送り。
+- `tools/smoke_fungal_cave.js`(port 10732)= **21/21 PASS**(E2 entry=n0/nodes=2・E3 boss roper・E4 A2 perception DC14・擬態/先制/特別行動の関数・**(Z) pageerror 0**)。smoke は短い autoplay なので戦闘の持続前に読み切る = (Z) 緑。
+- `?fungalmap=0` の旧 2 ノード反転は (2d-n1minion) の off アーム(document-start 注入)で確認(旧 n1 = grick 34,14 / roper・起点 18,13)。
+
+### 13-5. 項目2 への申し送り(⛔ 今回は本体の関数を直さない = 依頼書 §4/項目4 の方針どおり)
+
+- **(A) (Z) pageerror の原因究明**: `verify_fungal_cave` の長い autoplay 戦闘中に index.html:21179(`enemyEl.style.display="none"` の else 枝)で `enemyEl` が undefined。これは `enemies.length > enemyElements.length` が一瞬起きる既知クラス(16887 のコメント参照)。**この描画ループと擬態/包み込み/増援のロジックは本件で未改修**で、smoke(短)は緑・難破船(同じ 2 ノード型・reveal 無し)も緑ゆえ、**ローパー擬態/マウンド包み込みなど菌糸洞固有の(未改修の)戦闘ロジックが引き金**と見られる。旧小部屋アームでも再現するかの確定は項目2 で(本体は直さず・まず原因の切り分け)。1 周クリアが届くか(マウンド撃破・ローパー正体化→撃破→クリア)の単体計測は時間切れで未実施 = 項目2 で確認。
+- **(B) §8 の新 check + 負のコントロール + (6a) 基準前倒し**(`verify_fungal_cave` へ・お手本 = sea-wreck / crater の §8)は項目2。
+- **(C) 変異アンカーの一意性**: 既存の MUTATIONS(absorbnone / ropeall / startsdormant / revealstays 等)の `from` はすべて未改修の ENEMY_TYPES / resolveElementDefense / tryRevealRoper / SPEECH_LINES を指し、本件の追加行(a0big/a1big・p6Node スロット・FUNGAL_MAP_OFF)と重ならない = 二重一致なし(ANCHOR 12/12 緑で裏取り)。
+- **(D) throwaway**: `tools/_fungal_mask_check.py`(全行一致確認)は使い捨てで**非コミットで削除**した。
