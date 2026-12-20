@@ -370,3 +370,74 @@ grep -in "simul" index.html tavern.html
 - **特別手番(召喚/眼柄/ブレス/詠唱/恐怖/ウェーブ/乱入)を逐次で挟む**分岐(廃坑 n0 には無いので項目0 では未実装・§12 の範囲3)。
 - **`verify_simul_combat` (1b)** は render 由来の乱数の交絡を消す(両腕で演出を畳む or 戦闘専用乱数の分離)。
 - 既定 ON への切り替え(§12 点5)・カメラ微調整・iPhone のフレーム落ち確認(§11)。
+
+### 項目1(本実装=ATB 風の見せ方)— 2026-12-20・実装 `815ea91`(受入 `e665372`)
+
+依頼者の追加要望(2026-12-20・スマホ):「見せ方だけ同時」の試作を見たが更新した感が薄い。
+D&D 系のように**あっちでもこっちでも動く「わちゃわちゃ」**が欲しい。① キャラごとに別々のタイマーで
+行動 ② 行動ゲージ ③ 待機中も足踏み ④ 攻撃でグッと前に出て・敵が揺れ・数字がポン。
+→ 項目0 の「確定パス(計算は瞬時・イニシアチブ順)+ 再生」の上に、**再生を『手番ごと』へ拡張**して実装。
+
+実装(index.html・既定 ON・autoplay は不変):
+- **既定 ON**: `simulMode()` の既定を `side` へ(`?simul=0` で従来の逐次・`?simul=all` で全同時・`?simulgauge=0` でゲージだけ切る)。
+- **手番ごとの記録箱**: 確定パスで各手番(`__simulCurTurn = {seq, side, actor, moves[], fx[]}`)に、移動
+  (`slideAnim`)と演出を束ねる。演出は `simulDeferFx` で退避 — **踏み込み `triggerLunge*` / のけぞり
+  `triggerRecoil*` / ダメージ数字 `showDmgAt` / 判定ポップ `showRollAt*`** の関数冒頭に defer ガードを足し、
+  確定パス中は実行せず記録。⚠ `showRollAtAlly` の `RunChronicle.usedSkill` は**確定パス時刻のまま**(帰属不変)、
+  ポップだけを `showRollAtAllyPop` へ割って defer。
+- **再生 `simulReplay(turns)`**: side = 味方側 → 敵側(各側の中はイニシアチブ順にずらす)、all = 小ずらしで 1 拍。
+  各手番は自分の順番がきた時刻に fx(踏み込み・数字・のけぞり)を出し、移動の滑りを流す。**前の手番の
+  終わりを待たず重なって流れる**(= わちゃわちゃ・団子にならない)。要望④の「数字がポン」は既存 `dmgRise` が担う。
+- **行動ゲージ(要望②)**: `simulStartGauges` が各キャラ足元へ `#simulGaugeLayer .simulGauge` を動的生成し、
+  自分の手番がくる時刻へ向けてじわじわ満タン→行動→空へ(満タン時は金色)。素の速度のときだけ。
+- **待機の足踏み(要望③)**: `simulIdleBobX/Y` を player/ally/enemy の `composeSpriteTransform` へ加算
+  (見た目のみ・論理座標は不変・浮遊敵は既存 floatBob に委ねて二重加算しない)。`shakeEnabled()` 準拠(reduced-motion 尊重)。
+- **カメラは主人公だけ**(要望・項目0 から継続)。ROUND 帯とラウンド間の止まりを simul 時だけ短縮(帯 480ms・頭 170ms)。
+- ⭐⭐⭐ **安全弁(§4-4)**: `__autoplay>1`(全 verify/probe)では `simulEngaged()=false`・`simulIdleOn()=false` で
+  **全変更が inert**(defer は `__simulResolving` のときだけ・idle は 0 を返し `composeSpriteTransform` は従来文字列そのまま)。
+  dev 専用 `__simulForce`(engage)/`__simulCollapse`(再生のずらしを畳む)はテスト用・本番導線からは呼べない。
+
+#### 受入 — `tools/probe_simul_realtime.js`(新規・port 9101・廃坑 n0)
+
+| 判定 | 結果 |
+|---|---|
+| (I1) 最終 HP が OFF と 既定=side で完全一致 | PASS(hp=120・味方/敵まで一致) |
+| (I2) 年代記の帰属が完全一致(outcome/kills/events/members の dealt/taken/healed/kills) | PASS(kills=2 events=2) |
+| (I3) ラウンド数が一致 | PASS(OFF=2 / ON=2) |
+| (SW) 既定(?simul なし)で `simulMode()=side` | PASS |
+| (OV) 攻撃/判定アニメ(.dmgPop/.rollPop)が**同時刻に 2 つ以上**出る(= 手番が重なる・2a) | PASS(同時最大 4 個) |
+| (GA) 行動ゲージ DOM(#simulGaugeLayer .simulGauge)が出る | PASS(同時最大 5 本) |
+| (ID) **論理位置(left/top)不変のまま transform が変わる**(待機の足踏み・見た目だけ・3) | PASS |
+| (SW2) `?simul=0` で `simulMode()=off`・ゲージが出ない | PASS |
+| (E1) pageerror / 真の console error 0 件 | PASS(欠落アセットの 404・[DIAG] は OFF 腕にも出る既存ノイズとして除外) |
+
+⇒ **素 9/9 PASS**。負のコントロール `--negative off`(観測腕を `?simul=0` へ)= GA/ID/SW が**予告どおり赤**(exit 0)。
+⭐ 結果不変(I1〜I3)は、§14 の交絡対策どおり**両腕で演出を畳んで**(sleepMs→0・slideAnim→即時・ON 側は
+`__simulCollapse` でずらしも畳む)render-RNG の混入をゼロにして比べ、**バイト一致**を確認した。
+
+#### 既存の戦闘系検証(安全弁 §4-4 の非退行・`?simul` を付けない = autoplay で従来経路)
+
+| ドライバ | 結果 |
+|---|---|
+| `probe_boss_latch` | 5/5 PASS |
+| `driver_a4_retreat_revival` | 22/22 PASS |
+| `driver_action_priority` | 92/92 PASS |
+| `verify_aoe_coverage` | 28/28 PASS |
+| `verify_run_chronicle`(素・positive) | 74 PASSED / 0 FAILED |
+| `driver_leader_ai` | 42/42 PASS |
+
+⇒ 全 6 本 緑(項目0 と同数)。安全弁が効き、既存 golden は 1 バイトも動かない。全数走査は今回は依頼どおり未実施。
+
+#### 実機で見た目を確認(素の速度・autoplay なし・スマホ幅 430×900)
+
+- 廃坑 n0 の戦闘を素の速度で撮影(ログ `logs/20261220-202826/shots/01〜10.png` + `combat.gif`・非コミット)。
+  撮影時スナップショット = 戦闘中・ゲージ 5 本・判定/ダメージのポップ 4 個が同時に画面に出ていた。
+
+#### やり残し(§11 の実機判断 + 範囲の明示)
+
+- ⚠ **特別手番の逐次挟み(§12 範囲3)は未実装**。召喚/眼柄/ブレス/詠唱/恐怖/ウェーブ/乱入の**専用 VFX**
+  (`dfPlayCast`・火球の炸裂・ブレス等)は defer 対象外なので、**ボス戦ではそれらが確定パスの瞬間に出て
+  まとめて見える**(通常攻撃の踏み込み/のけぞり/数字は全戦闘で拍へ振り分く)。廃坑 n0 は特別手番が無いため
+  本項目の範囲では未着手。次の課題(ボス戦の見せ場を逐次で挟む分岐)として残す。
+- 実機(http 起動)での素の速度の目視(2 拍の呼吸・数字の読みやすさ・iPhone のフレーム落ち・強さの体感不変)は
+  §11 のとおり依頼者判断が残る。
