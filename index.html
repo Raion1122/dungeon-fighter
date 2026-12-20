@@ -2986,6 +2986,21 @@
       100% { opacity: 0; transform: translate(-50%, -40px) scale(1); }
     }
 
+    /* ── [simul 項目1] 行動ゲージ (ATB 風) ─ 各キャラの足元に小さなバー。じわじわ満タン→行動→空へ。
+       simul 稼働中・素の速度のときだけ simulStartGauges が動的に生成/配置する (autoplay は作らない)。 */
+    #simulGaugeLayer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 46; }
+    .simulGauge {
+      position: absolute; width: 34px; height: 5px;
+      background: rgba(12,10,20,0.72); border: 1px solid rgba(0,0,0,0.6);
+      border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,0.55); overflow: hidden;
+    }
+    .simulGaugeFill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg,#4fd0ff,#9be6ff);
+      box-shadow: 0 0 5px rgba(120,210,255,0.8); border-radius: 2px;
+      transition: width 60ms linear;
+    }
+    .simulGauge.ready .simulGaugeFill { background: linear-gradient(90deg,#ffd36b,#ffe79a); box-shadow: 0 0 6px rgba(255,210,110,0.9); }
     .dmgPop {
       position: absolute;
       color: #ff5252;
@@ -9767,7 +9782,7 @@
       // シートの右向き行を基準に使用 (row=3 が右向き)
       const row = 3;
       // 左向き時だけ水平反転 + 攻撃エフェクト(踏み込み/のけぞり)の transform 合成
-      player.style.transform = composeSpriteTransform(facing === "left", stepPlayerImpactOffset());
+      player.style.transform = composeSpriteTransform(facing === "left", stepPlayerImpactOffset() + simulIdleBobX(0.7), simulIdleBobY(0.7));
       // リーダークラス + 変種のスプライトを引く (主人公=0/正規、NPC頭=割当て変種)
       const sprites = getSpriteSet(leaderClassKey, leaderVariant) || LEADER_SPRITES[leaderClassKey] || LEADER_SPRITES.warrior;
       if (attackActive) {
@@ -17055,7 +17070,11 @@
       const flip = (def.eyeStalks && enemy.facing) ? (enemy.facing === "left") : (pCX < eCX);
       // 浮遊(def.floating を持つ敵のみ・非対象は 0 で従来と完全に等価)。sway は踏み込みと同じ X 軸なので加算。
       // (sway は offPx と同じ符号反転を受けるが、対称な正弦なので位相がずれるだけで見た目は等価)
-      el.style.transform = composeSpriteTransform(flip, stepImpactOffset(enemy) + floatSwayX(enemy), floatBobY(enemy));
+      // [項目1] 浮遊敵は既存の floatBob/Sway が担うので idle を足さない (二重揺れ防止)。それ以外は待機足踏みを加算。
+      const __eIdle = (enemy.def && enemy.def.floating) ? 0 : 1;
+      el.style.transform = composeSpriteTransform(flip,
+        stepImpactOffset(enemy) + floatSwayX(enemy) + __eIdle * simulIdleBobX(simulIdleSeed(enemy)),
+        floatBobY(enemy) + __eIdle * simulIdleBobY(simulIdleSeed(enemy)));
     }
 
     let gameStarted = false;
@@ -21560,7 +21579,7 @@
       const facing = ally.facing || "right";
       // FFタクティクス風: 右向き行固定、左向きは CSS flip + 攻撃エフェクト(踏み込み/のけぞり)の transform 合成
       const row = 3;
-      ally.el.style.transform = composeSpriteTransform(facing === "left", stepImpactOffset(ally));
+      ally.el.style.transform = composeSpriteTransform(facing === "left", stepImpactOffset(ally) + simulIdleBobX(simulIdleSeed(ally)), simulIdleBobY(simulIdleSeed(ally)));
       const ck = ally.classKey;
       const isCustom = CUSTOM_SHEET_CLASSES.has(ck);
 
@@ -21665,30 +21684,36 @@
     // 動き系なので __autoplay と shakeEnabled()(⚙screenShake トグル + prefers-reduced-motion) でスキップ。
     // 白フラッシュ(色のみ)は別途・非ゲート。dir は ±1(0 は +1 に丸めて必ず一瞬動く)。
     function triggerLungePlayer(dirSign, mag = LUNGE_MAG) {
+      if (simulDeferFx(() => triggerLungePlayer(dirSign, mag))) return;   // [項目1] 踏み込みは手番の拍へ
       if (window.__autoplay || !shakeEnabled()) return;
       playerLungeT = LUNGE_FRAMES; playerLungeMax = LUNGE_FRAMES; playerLungeDir = (dirSign >= 0 ? 1 : -1);
       playerLungeMag = mag;   // 大型ターゲットでクランプ済の前進量(既定=LUNGE_MAG)。毎回代入で前回値の漏れを防ぐ
     }
     function triggerLungeAlly(ally, dirSign, mag = LUNGE_MAG) {
+      if (simulDeferFx(() => triggerLungeAlly(ally, dirSign, mag))) return;   // [項目1]
       if (window.__autoplay || !shakeEnabled() || !ally) return;
       ally.lungeT = LUNGE_FRAMES; ally.lungeMax = LUNGE_FRAMES; ally.lungeDir = (dirSign >= 0 ? 1 : -1);
       ally.lungeMag = mag;
     }
     function triggerLungeEnemy(index, dirSign, mag = LUNGE_MAG) {
+      if (simulDeferFx(() => triggerLungeEnemy(index, dirSign, mag))) return;   // [項目1]
       if (window.__autoplay || !shakeEnabled()) return;
       const e = enemies[index]; if (!e) return;
       e.lungeT = LUNGE_FRAMES; e.lungeMax = LUNGE_FRAMES; e.lungeDir = (dirSign >= 0 ? 1 : -1);
       e.lungeMag = mag;
     }
     function triggerRecoilPlayer(dirSign) {
+      if (simulDeferFx(() => triggerRecoilPlayer(dirSign))) return;   // [項目1] のけぞり (ブルッと揺れ) も手番の拍へ
       if (window.__autoplay || !shakeEnabled()) return;
       playerRecoilT = RECOIL_FRAMES; playerRecoilMax = RECOIL_FRAMES; playerRecoilDir = (dirSign >= 0 ? 1 : -1);
     }
     function triggerRecoilAlly(ally, dirSign) {
+      if (simulDeferFx(() => triggerRecoilAlly(ally, dirSign))) return;   // [項目1]
       if (window.__autoplay || !shakeEnabled() || !ally) return;
       ally.recoilT = RECOIL_FRAMES; ally.recoilMax = RECOIL_FRAMES; ally.recoilDir = (dirSign >= 0 ? 1 : -1);
     }
     function triggerRecoilEnemy(index, dirSign) {
+      if (simulDeferFx(() => triggerRecoilEnemy(index, dirSign))) return;   // [項目1]
       if (window.__autoplay || !shakeEnabled()) return;
       const e = enemies[index]; if (!e) return;
       e.recoilT = RECOIL_FRAMES; e.recoilMax = RECOIL_FRAMES; e.recoilDir = (dirSign >= 0 ? 1 : -1);
@@ -25654,14 +25679,14 @@
       /* ── [simul 試作 項目0 — 依頼書 2026-12-20_simultaneous-combat-view.md §4-3 罠C] ──
        *   「確定パス」(window.__simulResolving) の間は、移動の **論理座標だけを同期で最終位置へ確定**し、
        *   from→to を再生予定として控える (= 計算は厳密イニシアチブ順のまま滑り途中の座標を読ませない)。
-       *   見た目の滑りは simulReplayMoves が後で側ごとに重ねて再生する。
+       *   見た目の滑りは simulReplay が後で側/ずらしで重ねて再生する。
        *   ⚠ 既定 (?simul 無し) と autoplay>1 では __simulResolving は決して立たない = この分岐に入らない。 */
       if (window.__simulResolving) {
         try {
           setPos(toX, toY);   // 論理座標を即時に最終位置へ (後続手番の狙い・間合いが正しい座標を読む)
-          if (window.__simulMoves) window.__simulMoves.push({
-            setPos: setPos, fromX: fromX, fromY: fromY, toX: toX, toY: toY,
-            dur: durationMs, side: window.__simulSide, seq: window.__simulSeq });
+          // [項目1] 移動は「その手番の記録」へ束ねる (fx と一緒に、手番の順番がきた時刻に再生)。
+          if (window.__simulCurTurn) window.__simulCurTurn.moves.push({
+            setPos: setPos, fromX: fromX, fromY: fromY, toX: toX, toY: toY, dur: durationMs });
         } catch (e) {}
         return Promise.resolve();
       }
@@ -25686,15 +25711,18 @@
      *      autoplay>1 (全 verify/probe ツール) は従来経路に落とす安全弁 (§4-4)。
      *      dev 専用 window.__simulForce を立てると autoplay 中でも解決パスを通す (決定論テスト用・本番導線からは呼べない)。
      * ══════════════════════════════════════════════════════════════════════════ */
-    const SIMUL_BEAT_GAP_MS = 200;   // (b) 2 拍の味方側→敵側の間
+    const SIMUL_BEAT_GAP_MS = 220;   // (b) 2 拍の味方側→敵側の間
+    const SIMUL_STAGGER_SIDE = 185;  // [項目1] 同じ側の中で 1 体ずつずらす間隔 (ATB のゲージ満タンのズレ) — 重なって流れる
+    const SIMUL_STAGGER_ALL  = 85;   // [項目1] (a) 全同時はほとんど重ねる
+    const SIMUL_TURN_TAIL_MS = 260;  // [項目1] 最後の行動の見えを残す尻
     function simulMode() {
       try {
         const v = new URLSearchParams(location.search).get("simul");
         if (v === "0")    return "off";
         if (v === "all")  return "all";
         if (v === "side") return "side";
-        return "off";   // 項目0 の間は ?simul=side/all を付けたときだけ働く (既定 ON は項目1)
-      } catch (e) { return "off"; }
+        return "side";   // [項目1] 既定 ON = 新しい見せ方 (依頼の目的)。?simul=0 で従来の逐次へ戻す。
+      } catch (e) { return "side"; }
     }
     function simulEngaged() {
       if (simulMode() === "off") return false;
@@ -25703,33 +25731,117 @@
       if ((window.__autoplay || 1) > 1 && !window.__simulForce) return false;
       return true;
     }
-    /* 確定パスで控えた移動を、側ごとに重ねて再生する (論理座標はもう最終位置にある = ここは見た目専用)。
-     *   (b) side = 味方側をまとめて同時 → 短い間 → 敵側をまとめて同時 (2 拍)
-     *   (a) all  = 味方も敵も 1 拍に重ねる
-     *   同じ手番 (seq) の複数スライドは順に、違う手番は同じ拍の中で同時に流す。 */
-    async function simulReplayMoves(moves) {
-      if (!moves || !moves.length) return;
-      const speed = (window.__autoplay || 1);
-      const dur = (ms) => (speed > 1 ? Math.max(8, Math.floor(ms / speed)) : ms);
-      const bySeq = new Map();
-      const order = [];
-      for (const m of moves) {
-        if (!bySeq.has(m.seq)) { bySeq.set(m.seq, { side: m.side, steps: [] }); order.push(m.seq); }
-        bySeq.get(m.seq).steps.push(m);
-      }
-      const playChain = async (steps) => {
-        for (const s of steps) await slideAnim(s.setPos, s.fromX, s.fromY, s.toX, s.toY, dur(MOVE_SLIDE_MS));
-      };
-      const seqsOf = (side) => order.filter(q => bySeq.get(q).side === side);
-      if (simulMode() === "all") {
-        await Promise.all(order.map(q => playChain(bySeq.get(q).steps)));
-      } else {
-        const party = seqsOf("party"), foe = seqsOf("foe");
-        if (party.length) await Promise.all(party.map(q => playChain(bySeq.get(q).steps)));
-        if (party.length && foe.length) await sleepMs(dur(SIMUL_BEAT_GAP_MS));
-        if (foe.length) await Promise.all(foe.map(q => playChain(bySeq.get(q).steps)));
-      }
+    /* ══════════════════════════════════════════════════════════════════════════
+     * [項目1] 確定パスで控えた「手番」(= 移動 + 演出 fx) を、側/イニシアチブ順にずらして
+     *   重ねて再生する。論理座標・HP・年代記は確定パスで決まり済み = ここは**見た目専用**。
+     *   ⭐ 各手番の見た目 (踏み込み・斬撃/被弾の数字・のけぞり・移動の滑り) は、その手番の
+     *      順番がきた時刻に始まり、前の手番の終わりを待たずに重なって流れる (依頼「わちゃわちゃ」)。
+     *   (b) side  = 味方側をイニシアチブ順に 1 体ずつずらす → 短い間 → 敵側を同じくずらす (2 拍 + ATB ずらし)
+     *   (a) all   = 味方も敵も小さいずらしで 1 拍に重ねる
+     * ══════════════════════════════════════════════════════════════════════════ */
+    function simulActorScreenCenter(actor) {
+      try {
+        if (!actor) return null;
+        if (actor.kind === "player") return { x: SX(playerX + playerWidth / 2), y: SY(playerY) };
+        if (actor.kind === "ally") { const a = actor.ally; if (!a) return null; const s = (a.def && a.def.displaySize) || 96; return { x: SX(a.x + s / 2), y: SY(a.y) }; }
+        if (actor.kind === "enemy") { const e = enemies[actor.idx]; if (!e) return null; const s = (e.def && e.def.displaySize) || 96; return { x: SX(e.x + s / 2), y: SY(e.y) }; }
+      } catch (e) {}
+      return null;
     }
+    function simulGaugesEnabled() {
+      try { return new URLSearchParams(location.search).get("simulgauge") !== "0"; }
+      catch (e) { return true; }
+    }
+    /* 行動ゲージ: schedule の各手番に 1 本、キャラの足元へ小さなバー。自分の手番がくる時刻 (s.at) に
+       向けてじわじわ満タン、過ぎたら空へ。毎フレーム位置をキャラへ追従させる。 */
+    function simulStartGauges(schedule) {
+      if (!schedule || !schedule.length) return { stop() {} };
+      let layer = document.getElementById("simulGaugeLayer");
+      if (!layer) { layer = document.createElement("div"); layer.id = "simulGaugeLayer"; document.body.appendChild(layer); }
+      layer.innerHTML = "";
+      const bars = schedule.map((s) => {
+        const g = document.createElement("div"); g.className = "simulGauge";
+        const f = document.createElement("div"); f.className = "simulGaugeFill";
+        g.appendChild(f); layer.appendChild(g);
+        return { s, g, f, acted: false };
+      });
+      const t0 = performance.now();
+      let raf = 0, stopped = false;
+      const tick = () => {
+        if (stopped) return;
+        const el = performance.now() - t0;
+        for (const b of bars) {
+          const at = b.s.at;
+          let pct;
+          if (el < at) { pct = Math.max(0, Math.min(1, el / Math.max(1, at))); }
+          else { if (!b.acted) { b.acted = true; b.g.classList.add("ready"); } pct = Math.max(0, 1 - (el - at) / 340); }
+          b.f.style.width = Math.round(pct * 100) + "%";
+          const c = simulActorScreenCenter(b.s.t.actor);
+          if (c) { b.g.style.left = (c.x - 17) + "px"; b.g.style.top = (c.y + 8) + "px"; b.g.style.display = "block"; }
+          else { b.g.style.display = "none"; }
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      return { stop() { stopped = true; if (raf) cancelAnimationFrame(raf); try { if (layer) layer.innerHTML = ""; } catch (e) {} } };
+    }
+    function simulPlayTurnFx(t) { for (const f of (t.fx || [])) { try { f.play(); } catch (e) {} } }
+    async function simulPlayTurnMoves(t, dms) {
+      for (const m of (t.moves || [])) { try { await slideAnim(m.setPos, m.fromX, m.fromY, m.toX, m.toY, dms(MOVE_SLIDE_MS)); } catch (e) {} }
+    }
+    async function simulReplay(turns) {
+      if (!turns || !turns.length) return;
+      const mode = simulMode();
+      const speed = (window.__autoplay || 1);
+      const dms = (ms) => (speed > 1 ? Math.max(8, Math.floor(ms / speed)) : ms);
+      // 再生順: all = イニシアチブ順そのまま / side = 味方側 → 敵側 (各側の中はイニシアチブ順)
+      const ordered = (mode === "all")
+        ? turns.slice()
+        : turns.filter(t => t.side === "party").concat(turns.filter(t => t.side === "foe"));
+      const stagger = (mode === "all") ? SIMUL_STAGGER_ALL : SIMUL_STAGGER_SIDE;
+      const sched = []; let off = 0, prev = null;
+      for (const t of ordered) {
+        if (mode !== "all" && prev === "party" && t.side === "foe") off += SIMUL_BEAT_GAP_MS;
+        sched.push({ t: t, at: off }); off += stagger; prev = t.side;
+      }
+      const gauge = (!window.__autoplay && simulGaugesEnabled()) ? simulStartGauges(sched) : null;
+      try {
+        // 決定論テスト (window.__simulCollapse) / autoplay: ずらしを畳んで即再生 (経路は通すが壁時計は消す)。
+        if (window.__simulCollapse || speed > 1) {
+          for (const s of sched) { simulPlayTurnFx(s.t); await simulPlayTurnMoves(s.t, dms); }
+          return;
+        }
+        // 素の速度: 手番を sleepMs でずらしながら起動し、前の手番の終わりを待たず重ねて流す。
+        const pending = []; let cursor = 0;
+        for (const s of sched) {
+          const wait = s.at - cursor; cursor = s.at;
+          if (wait > 0) await sleepMs(dms(wait));
+          simulPlayTurnFx(s.t);
+          pending.push(simulPlayTurnMoves(s.t, dms));
+        }
+        await Promise.all(pending);
+        await sleepMs(dms(SIMUL_TURN_TAIL_MS));
+      } finally { if (gauge) gauge.stop(); }
+    }
+    /* 確定パスの間だけ、演出 (踏み込み/のけぞり/ダメージ数字/判定ポップ) を「その手番の記録」へ退避する。
+       再生パスで手番の順番がきた時刻に play() が呼ばれ、初めて画面へ出る (= 団子にならず拍へ振り分く)。
+       ⚠ 計算・年代記・乱数は一切動かさない (play は Math.random を引かない純演出のみを包む)。 */
+    function simulDeferFx(play) {
+      if (window.__simulResolving && window.__simulCurTurn) { window.__simulCurTurn.fx.push({ play: play }); return true; }
+      return false;
+    }
+    /* ── 待機中の足踏み/呼吸 (見た目だけ・論理座標は動かさない) ──────────────────
+       simul 稼働中・素の速度・戦闘中・動き許可 (shakeEnabled) のときだけ微小に上下左右へ揺らす。
+       autoplay / simul OFF では 0 を返す = composeSpriteTransform は従来文字列そのまま (非退行)。 */
+    let simulIdleSeedSeq = 0;
+    function simulIdleOn() {
+      try { return simulEngaged() && !window.__autoplay && typeof encounterActive !== "undefined" && encounterActive && shakeEnabled(); }
+      catch (e) { return false; }
+    }
+    function simulIdleSeed(st) { if (st == null) return 0.7; if (st._idleSeed == null) st._idleSeed = (simulIdleSeedSeq++) * 1.7 + 0.5; return st._idleSeed; }
+    function simulIdleBobY(seed) { return simulIdleOn() ? Math.sin(Date.now() / 560 + seed) * 2.2 : 0; }
+    function simulIdleBobX(seed) { return simulIdleOn() ? Math.sin(Date.now() / 830 + seed * 1.3) * 1.3 : 0; }
+    if (typeof window !== "undefined") window.__simulReplay = function () { return simulReplay(window.__simulTurns); };  // 検証用シーム
 
     // A* で1タイル分だけ前進(次のウェイポイント返却)。到達不可は null
     //
@@ -26086,6 +26198,7 @@
       } catch (e) {}
     }
     function showRollAtPlayer(html, type) {
+      if (simulDeferFx(() => showRollAtPlayer(html, type))) return;   // [項目1] 判定ポップも手番の拍へ
       const pop = document.createElement("div");
       pop.className = "rollPop " + type;
       const html2 = rollTargetLine(html, type);
@@ -26099,6 +26212,7 @@
       setTimeout(() => pop.remove(), type === "crit" ? 1500 : 1300);
     }
     function showRollAtEnemy(idx, html, type) {
+      if (simulDeferFx(() => showRollAtEnemy(idx, html, type))) return;   // [項目1] 判定ポップも手番の拍へ
       const e = enemies[idx];
       const pop = document.createElement("div");
       pop.className = "rollPop " + type;
@@ -26119,8 +26233,13 @@
             引数を足すより、集約点 1 つで読むほうが抜けない。 */
       if (html && html.indexOf('class="label">SKILL') >= 0) {
         const m = html.match(new RegExp('class="big">([^<]*)'));
-        if (m && m[1]) RunChronicle.usedSkill(m[1]);
+        if (m && m[1]) RunChronicle.usedSkill(m[1]);   // ⚠ [項目1] 年代記は確定パス時刻のまま (defer しない)
       }
+      // [項目1] 見た目のポップだけを手番の拍へ退避。年代記は上で既に記録済み (= 帰属は不変)。
+      if (simulDeferFx(() => showRollAtAllyPop(ally, html, type))) return;
+      showRollAtAllyPop(ally, html, type);
+    }
+    function showRollAtAllyPop(ally, html, type) {
       const pop = document.createElement("div");
       pop.className = "rollPop " + type;
       const html2 = rollTargetLine(html, type);
@@ -27178,6 +27297,7 @@
     }
 
     function showDmgAt(worldX, worldY, dmg, isCrit) {
+      if (simulDeferFx(() => showDmgAt(worldX, worldY, dmg, isCrit))) return;   // [項目1] 数字は手番の拍へ振り分く
       const pop = document.createElement("div");
       // ★[fungal-cave] 負の dmg = 雷吸収による回復 (resolveElementDefense の lightningAbsorb 分岐のみがここへ負を流す)。
       //   緑の「+N 吸収」で見せる (通常のダメージ経路は dmg >= 0 なのでこの分岐に入らない)。
@@ -27928,10 +28048,12 @@
             await mergeReinforcements(detectReinforcements(), units, sortUnits);
           }
 
-          showBanner(`ROUND ${round}`, 850);
+          // [項目1] simul 稼働中は ROUND 帯とラウンド間の長い止まりを目立たなくする (依頼)。計算順は不変。
+          const __simulQuiet = simulEngaged();
+          showBanner(`ROUND ${round}`, __simulQuiet ? 480 : 850);
           if (window.__diag) window.__diag.beat("round", round);   // 自動デバッグ: ラウンド進行
           RunChronicle.setRound(round);   // 年代記 (#37): ラウンドの刻印 (1 ラウンド 1 回)
-          await sleepMs(650);
+          await sleepMs(__simulQuiet ? 170 : 650);
 
           // エルフ コードン・オブ・アロー: 設置ゾーンをラウンド開始時に発動
           await tickCordonZones();
@@ -27975,13 +28097,14 @@
           /* ── [simul 試作 項目0] 確定パス + 再生パス (依頼書 §4-2/§4-3) ──
            *   __simulOn のときは、この actor ループを「即時に解決する確定パス」として回し
            *   (移動は slideAnim が論理座標を同期確定し from→to を控える・演出待ちは畳む)、
-           *   ループ後に simulReplayMoves が側ごとに重ねて再生する。計算順・乱数・年代記は不変。
+           *   ループ後に simulReplay が側/ずらしで重ねて再生する。計算順・乱数・年代記は不変。
            *   カメラは主人公だけを追う (要望③) = 手番ごとに他の体へ寄せない。 */
           const __simulOn = simulEngaged();
           if (__simulOn) {
             window.__simulResolving = true;
-            window.__simulMoves = [];
+            window.__simulTurns = [];      // [項目1] 1 手番 = { seq, side, actor, moves[], fx[] }
             window.__simulSeq = 0;
+            window.__simulCurTurn = null;
             const __pu = units.find(u => u.kind === "player");
             const __pf = __pu ? actorWorldCenter(__pu) : null;
             if (__pf) focusCameraOn(__pf.x, __pf.y);
@@ -28000,7 +28123,13 @@
             // ⚠ [simul 項目0] 重ね再生中は主人公だけを追う (要望③) ので毎手番追従はしない。
             const actorFocus = actorWorldCenter(actor);
             if (actorFocus && !__simulOn) focusCameraOn(actorFocus.x, actorFocus.y);
-            if (__simulOn) { window.__simulSeq++; window.__simulSide = (actor.kind === "enemy") ? "foe" : "party"; }
+            if (__simulOn) {
+              window.__simulSeq++;
+              window.__simulSide = (actor.kind === "enemy") ? "foe" : "party";
+              // [項目1] この手番の記録箱。slideAnim / defer した演出はここへ束ねられ、再生でまとめて拍へ出る。
+              window.__simulCurTurn = { seq: window.__simulSeq, side: window.__simulSide, actor: actor, moves: [], fx: [] };
+              window.__simulTurns.push(window.__simulCurTurn);
+            }
 
             /* ── 年代記 (#37 STEP2): 手番ラップ (依頼書 §5-1) ────────────────
              * 手番の前後で全ユニットの hp を差分し、その手番の行動者へ帰属する。
@@ -28042,8 +28171,9 @@
            *   ここは見た目専用 (論理座標はもう最終位置)。計算・年代記は上のループで確定済み。 */
           if (__simulOn) {
             window.__simulResolving = false;
-            try { await simulReplayMoves(window.__simulMoves); } catch (e) {}
-            window.__simulMoves = null;
+            window.__simulCurTurn = null;
+            try { await simulReplay(window.__simulTurns); } catch (e) {}   // [項目1] 移動 + 演出を側/ずらしで重ねて再生
+            window.__simulTurns = null;
             if (typeof playerMovingThisFrame !== "undefined") playerMovingThisFrame = false;
           }
           /* ★★★[#13 / 2026-08-23] **参加者が全滅した瞬間にも増援を見る**。
@@ -28198,8 +28328,9 @@
         clearClericSpirits(); // ★[#95] 守護霊 / 霊の武器も次エンカへ持ち越さない (記録 + 絵の DOM)
         pruneSpeechQueue(k => k === "boss.defeat" || k === "quest.clear");   // ★ speech: 戦闘スコープの未表示台詞は破棄 (歓声は残す)
         if (window.__diag) window.__diag.beat("combat", false);   // 自動デバッグ: 戦闘終了
-        // [simul 試作 項目0] 確定パスのフラグが戦闘を跨いで残らないよう念のため落とす (例外で抜けた場合の保険)。
-        window.__simulResolving = false; window.__simulMoves = null;
+        // [simul 項目0/1] 確定パスのフラグが戦闘を跨いで残らないよう念のため落とす (例外で抜けた場合の保険)。
+        window.__simulResolving = false; window.__simulTurns = null; window.__simulCurTurn = null;
+        try { const __gl = document.getElementById("simulGaugeLayer"); if (__gl) __gl.innerHTML = ""; } catch (e) {}
         // エンカウンター終了でセカンドウィンドの使用権を回復 (次戦の立て直し用)
         secondWindUsed = false;
         // 探索フェーズへ復帰 (敗北/ゲームオーバー以外)
