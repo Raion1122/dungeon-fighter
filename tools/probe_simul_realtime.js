@@ -186,7 +186,9 @@ async function runIdentity(browser, label, simulQS, opts) {
 // ── 素の速度の観測 (重なり・ゲージ・待機の動き) ──
 async function observePlain(browser, simulQS) {
   const page = await newPage(browser, { tag: 'PLAIN' });
-  await bootPlain(page, 'diag=1&intel=0' + (simulQS ? ('&' + simulQS) : ''));
+  // ⚠ 2026-12-20: 既定で判定ロールの札 (.rollPop) は画面に出さずログへ流すようになった (rollpop→log)。
+  //   この観測は ATB の「札が重なって見える」ことを測るので、?rollpop=1 で従来どおり札を画面へ戻してから数える。
+  await bootPlain(page, 'diag=1&intel=0&rollpop=1' + (simulQS ? ('&' + simulQS) : ''));
   await page.evaluate(() => {
     window.__obs = { maxPops: 0, maxGauges: 0, idleMoved: false, encSeen: false, prev: {} };
     const sampleOnce = () => {
