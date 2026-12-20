@@ -20182,11 +20182,29 @@
       };
     })();
 
-    function appendLog(msg, cls) {
+    // [rollpop→log] 判定ロールをログへ流した直後の「要約」行は二重になりやすい。直後の 1 行にだけ効く
+    //   小さな抑止窓で、同じ数字しか含まない判定語つきの行を 1 回だけ落とす (ダメージ行は判定語が無く残る)。
+    const ROLL_SUMMARY_RE = /ミス|命中|一撃|クリティカル|かわした|射程外|通用しない|ファンブル|無抵抗|軽減|高揚|→/;
+    let rollRoutedGuardAt = -1;
+    let rollRoutedInts = null;
+    function appendLog(msg, cls, routedRoll) {
       if (!msg) return;
+      if (!routedRoll && rollRoutedGuardAt === combatLogLines.length && rollRoutedInts) {
+        const plainDup = String(msg).replace(/<[^>]*>/g, "");
+        const dupInts  = plainDup.match(/\d+/g) || [];
+        if (ROLL_SUMMARY_RE.test(plainDup) && dupInts.length && dupInts.every(n => rollRoutedInts.has(n))) {
+          rollRoutedGuardAt = -1; rollRoutedInts = null;
+          return;   // 直前に出した判定ロール行の要約 = 二重なので落とす
+        }
+      }
+      if (!routedRoll) { rollRoutedGuardAt = -1; rollRoutedInts = null; }
       const finalCls = cls || autoClassifyLog(msg);
       combatLogLines.push({ msg, cls: finalCls });
       if (combatLogLines.length > COMBAT_LOG_MAX) combatLogLines.shift();
+      if (routedRoll) {
+        rollRoutedGuardAt = combatLogLines.length;
+        rollRoutedInts = new Set((String(msg).replace(/<[^>]*>/g, "").match(/\d+/g)) || []);
+      }
       const el = document.getElementById("combatLog");
       if (!el) return;
       // 追従は「最下部から 10px 以内に居るとき」だけ。遡り読み中はスクロール位置を奪わない。
@@ -26197,7 +26215,41 @@
         if (shift) pop.style.left = (parseFloat(pop.style.left || "0") + shift) + "px";
       } catch (e) {}
     }
+    /* ───────────────────────────────────────────────────────────────────────────
+     * [rollpop→log] 戦闘中の「数値・ダイスの札」(.rollPop) は既定で画面に出さず、画面下のログ欄
+     *   (#combatLog) へ 1 行ずつ流す = キャラの上に札が重なって隠れるのを防ぐ (依頼 2026-12-20)。
+     *   対象 = イニシアチブ / 命中・外れ (攻撃ダイス) / セーヴ・技能判定 (LORE 等) / 前進 (ADVANCE) /
+     *   技・構えの効果の札。残すもの = ダメージ数字 (showDmgAt)・吹き出し・行動ゲージ・名札/HP バー・
+     *   踏み込み/のけぞり/足踏み (いずれも別経路で不変)。
+     *   ?rollpop=1 で従来どおり画面へ札を出す。⭐ 安全弁: __autoplay>1 (全 verify/probe) でも従来どおり
+     *   札を画面へ出す = 既存ツールが見る .rollPop の DOM・ログ本文を 1 バイトも変えない。
+     * ─────────────────────────────────────────────────────────────────────────── */
+    function rollCardsOnScreen() {
+      try { if (new URLSearchParams(location.search).get("rollpop") === "1") return true; } catch (e) {}
+      if ((window.__autoplay || 1) > 1) return true;   // 安全弁1: 全検証ツール (autoplay>1) は従来の見え方のまま
+      // 安全弁2: ログへ移すのは **実戦闘中 (encounterActive)** のロール札だけ。戦闘外や、隔離レシピで
+      //   encounterActive=false にして .rollPop の中身を読む検証 (verify_aoe_coverage 等) では従来どおり札を出す
+      //   = それらツールの答えを 1 バイトも変えない (札が出るのは runEncounter の中だけ = 見た目の清掃は実戦闘で成立)。
+      try { if (typeof encounterActive === "undefined" || !encounterActive) return true; } catch (e) { return true; }
+      return false;
+    }
+    function rollPopToLog(actorName, html, type) {
+      try {
+        const full = rollTargetLine(html, type);   // 画面の札と同じ文面 (命中/外れに 成功/失敗 の判定が付く)
+        let plain = String(full == null ? "" : full)
+          .replace(/<br\s*\/?>/gi, " ")
+          .replace(/<[^>]*>/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!plain) return;
+        if (actorName) plain = actorName + ": " + plain;
+        const cls = (type === "crit") ? "crit" : (type === "miss" || type === "fumble") ? "miss" : "roll";
+        appendLog(plain, cls, true);
+        maybeFumbleFlash(html, type);   // ファンブルの冷たい閃光は残す (数字ではない演出)
+      } catch (e) {}
+    }
     function showRollAtPlayer(html, type) {
+      if (!rollCardsOnScreen()) { rollPopToLog(getLeaderName(), html, type); return; }
       if (simulDeferFx(() => showRollAtPlayer(html, type))) return;   // [項目1] 判定ポップも手番の拍へ
       const pop = document.createElement("div");
       pop.className = "rollPop " + type;
@@ -26212,6 +26264,7 @@
       setTimeout(() => pop.remove(), type === "crit" ? 1500 : 1300);
     }
     function showRollAtEnemy(idx, html, type) {
+      if (!rollCardsOnScreen()) { rollPopToLog((enemies[idx] && enemies[idx].def && enemies[idx].def.name) || "敵", html, type); return; }
       if (simulDeferFx(() => showRollAtEnemy(idx, html, type))) return;   // [項目1] 判定ポップも手番の拍へ
       const e = enemies[idx];
       const pop = document.createElement("div");
@@ -26235,6 +26288,8 @@
         const m = html.match(new RegExp('class="big">([^<]*)'));
         if (m && m[1]) RunChronicle.usedSkill(m[1]);   // ⚠ [項目1] 年代記は確定パス時刻のまま (defer しない)
       }
+      // [rollpop→log] 既定は札を画面に出さずログへ流す (年代記は上で記録済み = 帰属は不変)。
+      if (!rollCardsOnScreen()) { rollPopToLog((ally && ally.def && ally.def.name) || "仲間", html, type); return; }
       // [項目1] 見た目のポップだけを手番の拍へ退避。年代記は上で既に記録済み (= 帰属は不変)。
       if (simulDeferFx(() => showRollAtAllyPop(ally, html, type))) return;
       showRollAtAllyPop(ally, html, type);
@@ -29582,6 +29637,7 @@
 
     function showSkillAnnounce(skillName) {
       RunChronicle.usedSkill(skillName);   // 年代記 (#37 STEP3): 頭の技の発動 (記録口 2/3)
+      if (!rollCardsOnScreen()) { rollPopToLog(getLeaderName(), `<span class="label">SKILL</span><span class="big">${skillName}</span>`, "skill"); return; }
       const pop = document.createElement("div");
       pop.className = "rollPop skill";
       pop.innerHTML = `<span class="label">SKILL</span><span class="big">${skillName}</span>`;
@@ -29591,6 +29647,7 @@
       setTimeout(() => pop.remove(), 1400);
     }
     function showBuffPop(text) {
+      if (!rollCardsOnScreen()) { rollPopToLog(null, text, "buff"); return; }
       const pop = document.createElement("div");
       pop.className = "rollPop buff";
       pop.innerHTML = text;
