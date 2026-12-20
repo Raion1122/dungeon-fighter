@@ -25651,6 +25651,20 @@
     })();
 
     function slideAnim(setPos, fromX, fromY, toX, toY, durationMs) {
+      /* ── [simul 試作 項目0 — 依頼書 2026-12-20_simultaneous-combat-view.md §4-3 罠C] ──
+       *   「確定パス」(window.__simulResolving) の間は、移動の **論理座標だけを同期で最終位置へ確定**し、
+       *   from→to を再生予定として控える (= 計算は厳密イニシアチブ順のまま滑り途中の座標を読ませない)。
+       *   見た目の滑りは simulReplayMoves が後で側ごとに重ねて再生する。
+       *   ⚠ 既定 (?simul 無し) と autoplay>1 では __simulResolving は決して立たない = この分岐に入らない。 */
+      if (window.__simulResolving) {
+        try {
+          setPos(toX, toY);   // 論理座標を即時に最終位置へ (後続手番の狙い・間合いが正しい座標を読む)
+          if (window.__simulMoves) window.__simulMoves.push({
+            setPos: setPos, fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+            dur: durationMs, side: window.__simulSide, seq: window.__simulSeq });
+        } catch (e) {}
+        return Promise.resolve();
+      }
       return new Promise((resolve) => {
         const startTime = performance.now();
         function step(now) {
@@ -25662,6 +25676,59 @@
         }
         requestAnimationFrame(step);
       });
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════════
+     * simul — 戦闘を「見せ方だけ同時」にする試作 (項目0・依頼書 2026-12-20)
+     *   ⭐ 計算 (ダイス・HP・状態・年代記・逃げ・ボス到達) は今の **イニシアチブ順のまま 1 体ずつ** で不変。
+     *      変えるのは **見せ方だけ** = 確定パスで各手番を即時に解決し、移動の滑りを側ごとに重ねて再生する。
+     *   ⚠⚠ 項目0 は通常攻撃+移動だけの最小実証。既定 (?simul 無し) は従来の逐次経路。
+     *      autoplay>1 (全 verify/probe ツール) は従来経路に落とす安全弁 (§4-4)。
+     *      dev 専用 window.__simulForce を立てると autoplay 中でも解決パスを通す (決定論テスト用・本番導線からは呼べない)。
+     * ══════════════════════════════════════════════════════════════════════════ */
+    const SIMUL_BEAT_GAP_MS = 200;   // (b) 2 拍の味方側→敵側の間
+    function simulMode() {
+      try {
+        const v = new URLSearchParams(location.search).get("simul");
+        if (v === "0")    return "off";
+        if (v === "all")  return "all";
+        if (v === "side") return "side";
+        return "off";   // 項目0 の間は ?simul=side/all を付けたときだけ働く (既定 ON は項目1)
+      } catch (e) { return "off"; }
+    }
+    function simulEngaged() {
+      if (simulMode() === "off") return false;
+      // ⭐⭐⭐ 安全弁 (§4-4): 全 verify/probe ツール (autoplay>1) では従来経路に落とす。
+      //   = HP・年代記・ラウンド数・DOM が全ツールで 1 バイトも変わらない。
+      if ((window.__autoplay || 1) > 1 && !window.__simulForce) return false;
+      return true;
+    }
+    /* 確定パスで控えた移動を、側ごとに重ねて再生する (論理座標はもう最終位置にある = ここは見た目専用)。
+     *   (b) side = 味方側をまとめて同時 → 短い間 → 敵側をまとめて同時 (2 拍)
+     *   (a) all  = 味方も敵も 1 拍に重ねる
+     *   同じ手番 (seq) の複数スライドは順に、違う手番は同じ拍の中で同時に流す。 */
+    async function simulReplayMoves(moves) {
+      if (!moves || !moves.length) return;
+      const speed = (window.__autoplay || 1);
+      const dur = (ms) => (speed > 1 ? Math.max(8, Math.floor(ms / speed)) : ms);
+      const bySeq = new Map();
+      const order = [];
+      for (const m of moves) {
+        if (!bySeq.has(m.seq)) { bySeq.set(m.seq, { side: m.side, steps: [] }); order.push(m.seq); }
+        bySeq.get(m.seq).steps.push(m);
+      }
+      const playChain = async (steps) => {
+        for (const s of steps) await slideAnim(s.setPos, s.fromX, s.fromY, s.toX, s.toY, dur(MOVE_SLIDE_MS));
+      };
+      const seqsOf = (side) => order.filter(q => bySeq.get(q).side === side);
+      if (simulMode() === "all") {
+        await Promise.all(order.map(q => playChain(bySeq.get(q).steps)));
+      } else {
+        const party = seqsOf("party"), foe = seqsOf("foe");
+        if (party.length) await Promise.all(party.map(q => playChain(bySeq.get(q).steps)));
+        if (party.length && foe.length) await sleepMs(dur(SIMUL_BEAT_GAP_MS));
+        if (foe.length) await Promise.all(foe.map(q => playChain(bySeq.get(q).steps)));
+      }
     }
 
     // A* で1タイル分だけ前進(次のウェイポイント返却)。到達不可は null
@@ -25900,6 +25967,10 @@
     }
     function signedDD(n) { return (n >= 0 ? "+" : "") + n; }
     function sleepMs(ms) {
+      // ── [simul 試作 項目0] 確定パスの間は演出待ちを畳む (計算は瞬時・乱数は不変)。
+      //   ⚠ マイクロタスクで解決しない (マクロタスク化しないと CDP の evaluate が飢餓する)。
+      //   既定 (?simul 無し) と autoplay>1 では __simulResolving は立たない = 従来どおり。
+      if (window.__simulResolving) return new Promise(r => setTimeout(r, 0));
       // Phase 2-K: autoplay 時は速度倍率で短縮 (最小 8ms 保証で stable)
       const speed = window.__autoplay || 1;
       const actual = speed > 1 ? Math.max(8, Math.floor(ms / speed)) : ms;
@@ -27901,6 +27972,21 @@
           //   mergeReinforcements で合流する (自然脱走が戦闘中に開けたときと同じ経路)。
           await tryMageHandInCombat();
 
+          /* ── [simul 試作 項目0] 確定パス + 再生パス (依頼書 §4-2/§4-3) ──
+           *   __simulOn のときは、この actor ループを「即時に解決する確定パス」として回し
+           *   (移動は slideAnim が論理座標を同期確定し from→to を控える・演出待ちは畳む)、
+           *   ループ後に simulReplayMoves が側ごとに重ねて再生する。計算順・乱数・年代記は不変。
+           *   カメラは主人公だけを追う (要望③) = 手番ごとに他の体へ寄せない。 */
+          const __simulOn = simulEngaged();
+          if (__simulOn) {
+            window.__simulResolving = true;
+            window.__simulMoves = [];
+            window.__simulSeq = 0;
+            const __pu = units.find(u => u.kind === "player");
+            const __pf = __pu ? actorWorldCenter(__pu) : null;
+            if (__pf) focusCameraOn(__pf.x, __pf.y);
+          }
+
           for (const actor of units) {
             if (gameOver || hp <= 0) break;
             if (!encounterEnemyIndices.some(i => enemies[i].alive)) break;
@@ -27911,8 +27997,10 @@
 
             // 要望②: 行動するユニットへカメラを寄せる (全ユニット毎ターン追従・pan-only・イージング)。
             // 追加の待機は入れず、後続の行動アニメ + sleepMs(220) でグライドを着地させテンポを維持。
+            // ⚠ [simul 項目0] 重ね再生中は主人公だけを追う (要望③) ので毎手番追従はしない。
             const actorFocus = actorWorldCenter(actor);
-            if (actorFocus) focusCameraOn(actorFocus.x, actorFocus.y);
+            if (actorFocus && !__simulOn) focusCameraOn(actorFocus.x, actorFocus.y);
+            if (__simulOn) { window.__simulSeq++; window.__simulSide = (actor.kind === "enemy") ? "foe" : "party"; }
 
             /* ── 年代記 (#37 STEP2): 手番ラップ (依頼書 §5-1) ────────────────
              * 手番の前後で全ユニットの hp を差分し、その手番の行動者へ帰属する。
@@ -27949,6 +28037,14 @@
              *   ラウンド先頭の点は二度と回らない (ボス撃破後は reached が false へ戻る)。
              * ⚠ setPhase("combat") はもう走り終わっているので、BGM はここで切り替える。 */
             if (latchBossApproachIfReached()) bgm(currentBgmId() || sceneBgmTrack("boss"));   // ★[#94] 罠 B: 直呼びも包む (mp3 優先 / #88 復旧)
+          }
+          /* ── [simul 試作 項目0] 再生パス: 確定パスで控えた移動を側ごとに重ねて再生 ──
+           *   ここは見た目専用 (論理座標はもう最終位置)。計算・年代記は上のループで確定済み。 */
+          if (__simulOn) {
+            window.__simulResolving = false;
+            try { await simulReplayMoves(window.__simulMoves); } catch (e) {}
+            window.__simulMoves = null;
+            if (typeof playerMovingThisFrame !== "undefined") playerMovingThisFrame = false;
           }
           /* ★★★[#13 / 2026-08-23] **参加者が全滅した瞬間にも増援を見る**。
            * ⚠⚠ 既存の増援点は上の `if (round > 1)` = **ラウンド先頭のただ 1 点**しかない。
@@ -28102,6 +28198,8 @@
         clearClericSpirits(); // ★[#95] 守護霊 / 霊の武器も次エンカへ持ち越さない (記録 + 絵の DOM)
         pruneSpeechQueue(k => k === "boss.defeat" || k === "quest.clear");   // ★ speech: 戦闘スコープの未表示台詞は破棄 (歓声は残す)
         if (window.__diag) window.__diag.beat("combat", false);   // 自動デバッグ: 戦闘終了
+        // [simul 試作 項目0] 確定パスのフラグが戦闘を跨いで残らないよう念のため落とす (例外で抜けた場合の保険)。
+        window.__simulResolving = false; window.__simulMoves = null;
         // エンカウンター終了でセカンドウィンドの使用権を回復 (次戦の立て直し用)
         secondWindUsed = false;
         // 探索フェーズへ復帰 (敗北/ゲームオーバー以外)
