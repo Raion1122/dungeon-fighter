@@ -441,3 +441,79 @@ D&D 系のように**あっちでもこっちでも動く「わちゃわちゃ�
   本項目の範囲では未着手。次の課題(ボス戦の見せ場を逐次で挟む分岐)として残す。
 - 実機(http 起動)での素の速度の目視(2 拍の呼吸・数字の読みやすさ・iPhone のフレーム落ち・強さの体感不変)は
   §11 のとおり依頼者判断が残る。
+
+### 追補(2026-12-20・スマホ依頼)— 戦闘中の「数値・ダイスの札」を画面下のログ欄だけに出す
+
+依頼者の言葉:「イニシアチブや、攻撃ダイスなど、下のテキスト表示のところで出して、キャラ等映ってる画面の方には
+出さないようにしよう」。項目1 の ATB 化で手番を拍へ重ねたら、キャラの上に判定ロールの札
+(INITIATIVE / HIT / LORE / ADVANCE / 鉄壁の構え 等)が重なってキャラが隠れる、という指摘。
+
+実装(index.html・既定で札を画面に出さずログへ):
+- **札の正体 = `.rollPop` を作る 5 関数**: `showRollAtPlayer` / `showRollAtEnemy` / `showRollAtAllyPop`
+  (`showRollAtAlly` 経由)/ `showSkillAnnounce`(`.rollPop skill`)/ `showBuffPop`(`.rollPop buff`)。
+  ダメージ数字(`showDmgAt`=`.dmgPop`)・吹き出し・行動ゲージ・名札/HP バー・踏み込み/のけぞり/足踏みは別経路で**不変**。
+- **既定 = ログへ流す**: 新設 `rollPopToLog(actorName, html, type)` が札の文面(`rollTargetLine` 適用後 = 成功/失敗
+  の判定つき)を素のテキストへ落とし、`appendLog` で `#combatLog` へ 1 行。各関数は `!rollCardsOnScreen()` の
+  とき札を作らずログへ流して return(年代記の `RunChronicle.usedSkill` 記録は**ゲートより前**に残す = 帰属不変)。
+- **二重の抑止**: `appendLog` に 1 行だけの小さな抑止窓(`ROLL_SUMMARY_RE`+直前に流した判定ロールの数字集合)を
+  足し、同じ数字しか含まない判定語つきの「要約」行(例: 攻撃ミスの `updateInfo` 要約)を 1 回だけ落とす。
+  ⚠ ダメージ行は判定語を持たないので残る。⚠ ファンブル/クリ確認の要約は数字を含まないことがあり稀に二重に残る(軽微)。
+- **元に戻すスイッチ = `?rollpop=1`**: 従来どおり画面へ札を出す。
+- ⭐⭐⭐ **安全弁 = `rollCardsOnScreen()` の 2 段**:
+  1. `?rollpop=1` or `__autoplay>1`(全 verify/probe)→ 従来どおり札を画面へ。
+  2. **`encounterActive` が false のときも従来どおり札を画面へ**。これが肝 ——
+     `verify_aoe_coverage` など**隔離レシピ系の検証は `encounterActive=false` のまま `__autoplay=0`** で
+     `.rollPop` の中身(`範囲 N体 / 味方 N名は無傷`)を読む。この 2 段目で**それら検証の .rollPop を 1 バイトも
+     変えず**、ログへ移すのは `runEncounter` の中(実戦闘=`encounterActive=true`)のロール札だけに閉じる。
+     ⇒ 既存ツール側を**一切編集せず**全員緑のまま(= 依頼書 §4-4 の安全弁思想を札へ適用)。
+- 検証ツール側の変更は 1 箇所のみ: `probe_simul_realtime.js` の `observePlain` は素の速度で実戦闘を走らせ
+  `.dmgPop/.rollPop` の重なりを数える(OV)ので、`?rollpop=1` で札を画面へ戻してから数えるよう boot を直した
+  (新既定では札がログへ行くため)。identity 腕は autoplay で従来経路=不変。
+
+#### 受入 — `tools/probe_rollpop_to_log.js`(新規・port 9103・素の速度の廃坑 n0)
+
+| 判定 | 結果 |
+|---|---|
+| (SW) 既定で simulMode()=side | PASS |
+| (CARD0) 戦闘中、画面に判定ロールの札 (.rollPop) が 1 つも出ない | PASS(同時最大 0 枚) |
+| (DMG) ダメージの数字 (.dmgPop) は画面に出る | PASS(同時最大 1 個) |
+| (LOGINIT) 戦闘ログにイニシアチブの行 (INITIATIVE) が出る | PASS |
+| (LOGHIT) 戦闘ログに命中のダイスの行 (HIT … vs AC …) が出る | PASS |
+| (RP1) ?rollpop=1 で画面に札 (.rollPop) が出る | PASS(同時最大 1 枚) |
+| (E1) pageerror / console error 0 件 | PASS |
+
+⇒ **素 7/7 PASS**。負のコントロール `--negative screen`(観測腕を `?rollpop=1` へ)= CARD0/LOGINIT/LOGHIT が
+**予告どおり赤**(exit 0)= 受入が空振りでないことの証明。
+
+#### 既存の戦闘系検証(安全弁の非退行)
+
+| ドライバ | 結果 |
+|---|---|
+| `probe_simul_realtime`(observePlain を rollpop=1 へ) | 9/9 PASS |
+| `probe_boss_latch` | 5/5 PASS |
+| `driver_a4_retreat_revival` | 22/22 PASS |
+| `driver_action_priority`(showRollAt* を丸ごとスタブ = 本変更に非依存) | 92/92 PASS |
+| `verify_aoe_coverage`(encounterActive 安全弁で .rollPop を従来どおり読む) | 28/28 PASS |
+| `verify_run_chronicle` | 74/0 PASS |
+| `driver_leader_ai`(reason 行は appendLog 経由で非退行) | 42/42 PASS |
+
+⇒ 全 7 本 緑。全数走査は依頼どおり未実施。
+
+#### 画面写真(素の速度・autoplay なし・スマホ幅 430×900・dsf2)
+
+- `logs/20261220-221837/shots/01〜04.png`(非コミット)。キャラは名札/HP バー/行動ゲージを保ったまま
+  **判定ロールの札が重ならず**、画面下の `#combatLog` に STEALTH/伝承/ADVANCE 等のロール行が流れているのを確認。
+
+#### 判断・やり残し
+
+- **判断1(encounterActive 安全弁)**: 隔離レシピ系検証は `__autoplay=0` で走り `__autoplay>1` 安全弁に掛からない。
+  実戦闘のロール札はすべて `runEncounter`(`encounterActive=true`)内で出るので、「ログへ移すのは `encounterActive`
+  中だけ」に閉じれば、ツール側を編集せず全員緑にできる(= 採用)。
+- **判断2(二重抑止)**: 攻撃ミス等の `updateInfo` 要約と流したロール行の二重を `appendLog` の 1 行窓で落とす。
+  ファンブル/クリ確認の要約は数字を持たないことがあり稀に二重に残るが軽微(受入は空振りしない範囲で許容)。
+- **乱数の交絡について**: 本変更は札の**出し先**を変えるだけで `Math.random` を 1 回も引かない(`appendLog`/
+  `rollPopToLog` は乱数非依存)。安全弁 2 段により、全検証ツールは札を従来どおり .rollPop で見る=乱数列も答えも不変。
+- `verify_roll_target`(本変更の必須検証リスト外)は起動時の変異 `skillmangle` のアンカー自己検算で止まるが、
+  その全アンカーの出現数は **HEAD と作業ツリーで同一**(= 本変更は無関係・項目1 の `showRollAtAlly` 分割に由来する
+  既存事象)。全数走査は依頼どおり未実施のため本件はそのまま残す。
+- 実機(http 起動)での素の速度の目視(札がログで読みやすいか・戦闘が見やすくなったか)は依頼者判断が残る。
