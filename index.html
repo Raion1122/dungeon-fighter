@@ -3448,16 +3448,14 @@
          カード上の click は overlay の listener へバブリングで届く (ロール / 閉じる は今のまま)。
        位置 = ユーザー決定 K6 (a): left = メニュー幅 + 8px / top = PC 展開 8px・畳み 63px (☰ 11+44+8 の下)・
          幅 768px 以下 80px (上中央のフェーズ札 bottom 72px の下)。DM 文・上中央の帯とは重なってよい (パネルが上)。
-       撤退 ?cornercheck=0 = html.dfCornerCheck が付かない = 従来の中央の大パネル。 */
+       撤退 ?cornercheck=0 = html.dfCornerCheck が付かない = 従来の中央の大パネル。
+       ★[2026-12-21 坂田さんの依頼] 置き場所を左上 → 画面右下 (ログ枠の右半分) へ。ゲーム画面を塞がないため。
+         ログ枠・HP ミニバーとは重なってよい (パネルが上)。右下の角から 8px。 */
     html.dfCornerCheck #skillCheckOverlay {
-      inset: auto !important; top: 8px !important; left: calc(var(--ui-menu-w) + 8px) !important;
-      right: auto !important; bottom: auto !important;
+      inset: auto !important; top: auto !important; left: auto !important;
+      right: 8px !important; bottom: 8px !important;
       background: transparent !important; pointer-events: none !important;
-      align-items: flex-start !important; justify-content: flex-start !important;
-    }
-    html.dfCornerCheck body.ui-collapsed #skillCheckOverlay { top: 63px !important; }
-    @media (max-width: 768px) {
-      html.dfCornerCheck body #skillCheckOverlay, html.dfCornerCheck body.ui-collapsed #skillCheckOverlay { top: 80px !important; }
+      align-items: flex-end !important; justify-content: flex-end !important;
     }
     html.dfCornerCheck #skillCheckCard {
       pointer-events: auto !important; width: 260px !important; max-width: calc(100vw - 16px) !important;
@@ -3483,16 +3481,13 @@
     /* ★[#87] 罠の「解除する / 迂回する」だけ左上の小さな器で出す。⛔ #choiceDialog の基本の CSS と他の呼び元は触らない。
        器は #choiceDialog のまま (閉じる装置と verify_mage_hand (7d) の 3 引数を守る)。runTrapDisarmCheck が開く直前に
        body.dfCornerChoice を付け、閉じたら外す。位置・幅は判定パネルと揃える。transition は切る (閉じた瞬間に
-       class を外すので、フェード中の器が下の帯へ飛んで見えるのを防ぐ)。左上なのでログ枠は伏せない。 */
+       class を外すので、フェード中の器が下の帯へ飛んで見えるのを防ぐ)。ログ枠は伏せない。
+       ★[2026-12-21] 判定パネルと同じく右下 (ログ枠の右半分) へ。 */
     body.dfCornerChoice #choiceDialog {
-      left: calc(var(--ui-menu-w) + 8px); right: auto; top: 8px; bottom: auto;
+      left: auto; right: 8px; top: auto; bottom: 8px;
       width: 260px; max-width: calc(100vw - 16px); height: auto; max-height: calc(100vh - 96px);
       padding: 8px 10px; border: 3px double #6a3a10; border-radius: 8px;
       box-shadow: 0 6px 20px rgba(0,0,0,0.6); transform: none; transition: none;
-    }
-    body.dfCornerChoice.ui-collapsed #choiceDialog { top: 63px; }
-    @media (max-width: 768px) {
-      body.dfCornerChoice #choiceDialog, body.dfCornerChoice.ui-collapsed #choiceDialog { top: 80px; }
     }
     body.dfCornerChoice #choiceDialog .choiceMessage { font-size: 13px; line-height: 1.4; letter-spacing: 0.5px; margin: 0 0 6px; }
     body.dfCornerChoice #choiceDialog .choiceButtons { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; margin-bottom: 0; }

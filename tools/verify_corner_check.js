@@ -33,13 +33,13 @@
  *      (0b) [装置] 戦闘開始時の隠密判定の呼び出しを 1 回以上捉えた (盗賊入り編成・tryStealthSurprise → dfSkillCheck)
  *      (0c) [装置] 罠の選択の器 (#choiceDialog.show) が 1 回以上出た (3 姿勢 × メイジハンドあり / なし)
  *      (0d) [装置] 全ページで pageerror 0 件
- *   §1 (1a) パネル (4 人のロスター) の矩形: left ≥ --ui-menu-w・top ≤ 80・width ≤ 260・縦 ≤ 300 (ロール前 / 結果表示)、
- *           PC 2 姿勢は right < 画面幅の 50%・compact は right ≤ 画面幅 (K26: 390px で 260px 幅は 50% を原理的に超える)
+ *   §1 (1a) パネル (4 人のロスター) の矩形 [2026-12-21 左上 → 右下]: 右端 = 画面幅 − 8・下端 = 画面高 − 8・left ≥ --ui-menu-w・
+ *           width ≤ 260・縦 ≤ 300 (ロール前 / 結果表示)、PC 2 姿勢は left > 画面幅の 50% (ログ枠の右半分)
  *      (1b) [K6 (a) の言い直し] 畳み / compact の ☰ と交わらない・compact の #phaseIndicator と交わらない・
  *           PC 畳みでは上中央の #battleBanner / #dmMessage と交わらない (パネルと罠の器の両方)。⛔ PC 展開と compact の DM 文は測らない
  *      (1c) 暗幕なし: overlay の背景の alpha = 0 かつ pointer-events none・カードの外の点は overlay に当たらない・カード上の点はカード
  *           (3 姿勢)・カード上の実クリックでロール → 閉じる
- *   §2 (2a) 罠の選択の器: §1 と同じ絶対の帯 (left ≥ --ui-menu-w・top ≤ 80・幅 ≤ 260・PC は right < 50%)・body.dfCornerChoice が開いている間だけ付く・閉じたら外れる
+ *   §2 (2a) 罠の選択の器: §1 と同じ右下の角 (右端 = 画面幅 − 8・下端 = 画面高 − 8・幅 ≤ 260・PC は left > 50%)・body.dfCornerChoice が開いている間だけ付く・閉じたら外れる
  *           (3 姿勢 × メイジハンドあり / なし)
  *      (2b) 他の #choiceDialog の利用者 (showChoice) は下端の帯 (bottom ≥ 画面高 − 2・top > 画面高の半分・dfCornerChoice なし・ログ枠は伏せる)
  *   §3 (3a) 戦闘中 (encounterActive) の隠密: パネル表示 0 回・resolveSkillCheck が stealth で 1 回・結果が頭上の吹き出し (STEALTH) と
@@ -95,7 +95,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* 依頼書が決めた条件 (データ) */
 const MAX_W = 260;          // (1a)(2a) 幅
-const MAX_TOP = 80;         // (1a) top (K15: 768px 以下は 80 ちょうど ⇒ ≤)
+const EDGE = 8;             // (1a)(2a) [2026-12-21] 右下の角からの隙間 (旧 MAX_TOP=80 の左上の帯から置き換え)
 const MAX_H = 300;          // (1a) 4 人編成の縦 (依頼書 §4)
 const TOL = 1;              // (2a) パネルと同じ帯 / (5a) 中央
 const VIEW_D = { width: 1280, height: 900 };
@@ -711,10 +711,11 @@ async function runSuite(browser, port) {
     /* ── §1 ── */
     const v1a = POSE.map(([pn, a]) => { const g = a.G || {}; const c = g.card; const mid = g.mid || {};
       const pc = pn !== 'compact';
-      const ok = !g.err && g.show && g.party === 4 && !!c && c.l >= g.menuW - 0.01 && c.t <= MAX_TOP && c.w <= MAX_W && c.h <= MAX_H
-        && (mid.h != null && mid.h <= MAX_H) && (pc ? c.r < g.vw * 0.5 : c.r <= g.vw);
-      return { pose: pn, card: c, menuW: g.menuW, vw: g.vw, hRoll: c ? c.h : null, hResult: mid.h, ok, err: g.err || a.err || null }; });
-    R.check('(1a)', 'パネルの矩形: left ≥ --ui-menu-w・top ≤ ' + MAX_TOP + '・幅 ≤ ' + MAX_W + '・縦 ≤ ' + MAX_H + ' (ロール前 / 結果)・PC は right < 50%・compact は right ≤ 画面幅 (K26)',
+      const ok = !g.err && g.show && g.party === 4 && !!c && c.l >= g.menuW - 0.01 && c.w <= MAX_W && c.h <= MAX_H
+        && Math.abs(c.r - (g.vw - EDGE)) <= TOL && Math.abs(c.b - (g.vh - EDGE)) <= TOL
+        && (mid.h != null && mid.h <= MAX_H) && (pc ? c.l > g.vw * 0.5 : c.l >= 0);
+      return { pose: pn, card: c, menuW: g.menuW, vw: g.vw, vh: g.vh, hRoll: c ? c.h : null, hResult: mid.h, ok, err: g.err || a.err || null }; });
+    R.check('(1a)', 'パネルの矩形 [2026-12-21 右下]: 右端 = 画面幅 − ' + EDGE + '・下端 = 画面高 − ' + EDGE + '・left ≥ --ui-menu-w・幅 ≤ ' + MAX_W + '・縦 ≤ ' + MAX_H + ' (ロール前 / 結果)・PC は left > 50% (ログ枠の右半分)',
       v1a.every((x) => x.ok), v1a);
     const v1b = [];
     for (const [pn, a] of [['PC畳み', DC], ['compact', C]]) {
@@ -746,11 +747,12 @@ async function runSuite(browser, port) {
       for (const x of T.arms) {
         const r = x.rect; const pc = pn !== 'compact';
         v2a.push({ pose: pn, hand: x.hand, rect: r, menuW: g.menuW, vw: g.vw, nButtons: x.nButtons, during: x.bodyCorner, after: x.after.bodyCorner,
-          ok: !!r && x.show && g.menuW != null && r.l >= g.menuW - 0.01 && r.t <= MAX_TOP && r.w <= MAX_W && (pc ? r.r < g.vw * 0.5 : r.r <= g.vw)
+          ok: !!r && x.show && g.menuW != null && r.l >= g.menuW - 0.01 && r.w <= MAX_W
+            && Math.abs(r.r - (g.vw - EDGE)) <= TOL && Math.abs(r.b - (g.vh - EDGE)) <= TOL && (pc ? r.l > g.vw * 0.5 : r.l >= 0)
             && x.bodyCorner === true && x.after.bodyCorner === false && x.after.show === false && x.nButtons === (x.hand ? 3 : 2) });
       }
     }
-    R.check('(2a)', '罠の選択の器が §1 と同じ左上の帯 (left ≥ --ui-menu-w・top ≤ ' + MAX_TOP + '・幅 ≤ ' + MAX_W + '・PC は right < 50%)・dfCornerChoice は開いている間だけ (3 姿勢 × メイジハンドなし / あり)',
+    R.check('(2a)', '罠の選択の器が §1 と同じ右下の角 (右端 = 画面幅 − ' + EDGE + '・下端 = 画面高 − ' + EDGE + '・left ≥ --ui-menu-w・幅 ≤ ' + MAX_W + '・PC は left > 50%)・dfCornerChoice は開いている間だけ (3 姿勢 × メイジハンドなし / あり)',
       v2a.length === 6 && v2a.every((x) => x.ok), v2a);
     const v2b = POSE.map(([pn, a]) => { const o = (a.T || {}).other || {}; const r = o.rect;
       return { pose: pn, rect: r, vh: o.vh, bodyCorner: o.bodyCorner, cornerDuring: o.cornerDuring, logVis: o.logVis,
@@ -761,8 +763,11 @@ async function runSuite(browser, port) {
     /* ── §3 ── */
     const stealthBody = (Ss.calls || []).filter((c) => c.k === 'stealth');
     const logHit = /気配を殺して接近|忍び寄ろうとした/.test(Ss.logTail || '');
-    R.check('(3a)', '戦闘中の隠密: パネル表示 0 回・本体へ stealth 1 回・結果が頭上の吹き出し (STEALTH) とログの 2 経路',
-      !Ss.err && Ss.encounterActive === true && Ss.shows === 0 && stealthBody.length === 1 && (Ss.pops || []).length >= 1 && Ss.logGrew === true && logHit,
+    /* [2026-12-21] 12-20 の rollpop→log (既定 ON・main c9685d7) で STEALTH の札は画面に出さずログ欄へ流れる。
+       2 経路 = 「ログ欄の札の行 (STEALTH)」+「ログの語り (気配を殺して接近 / 忍び寄ろうとした)」。画面の札は 0 枚が正しい。 */
+    const logCard = /STEALTH/.test(Ss.logTail || '');
+    R.check('(3a)', '戦闘中の隠密: パネル表示 0 回・本体へ stealth 1 回・結果はログ欄の札 (STEALTH) とログの語りの 2 経路・画面の札 0 枚 (rollpop→log)',
+      !Ss.err && Ss.encounterActive === true && Ss.shows === 0 && stealthBody.length === 1 && (Ss.pops || []).length === 0 && Ss.logGrew === true && logHit && logCard,
       { shows: Ss.shows, body: stealthBody, pops: (Ss.pops || []).length, popHead: (Ss.pops || [])[0] ? Ss.pops[0].slice(0, 120) : null, logHit, logTail: Ss.logTail, dt: Ss.dt });
     const gateStealth = (Ss.gateCalls || []).filter((c) => c.k === 'stealth');
     R.check('(3a2)', '[K16] tryStealthSurprise が門 (dfSkillCheck) へ渡す opts.auto が true (門が足し直す前の値)',
