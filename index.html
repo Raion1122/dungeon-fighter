@@ -5468,6 +5468,9 @@
     // 120Hz (ProMotion) でも 60Hz と同じ速さで着地する。
     // dt=16.6667ms のとき k は CAM_LERP と厳密に一致するので、チューニングは CAM_LERP だけでよい。
     const CAM_TAU_MS = -16.6667 / Math.log(1 - CAM_LERP);   // 0.16 → ≈95.6ms
+    // [2026-12-22 開戦の滑らか化] 開戦直後のカメラの寄りだけ使う、ゆっくりめの時定数 (約 1 秒で寄り切る)。
+    const CAM_TAU_SLOW_MS = 260;
+    let camSlowUntil = 0;   // performance.now() がこれより前なら CAM_TAU_SLOW_MS を使う
     const CAM_DT_MAX = 50;                // タブ復帰等の巨大 dt をクランプ (カメラのワープ防止)
     let camLastT = 0;                     // 前回 cameraFollowTick の時刻 (performance.now 基準)
     const CAM_SNAP_EPS = 0.5;             // この距離以下で目標にスナップしてループ停止
@@ -10100,7 +10103,9 @@
       const now = performance.now();
       const dt = Math.min(Math.max(now - camLastT, 0), CAM_DT_MAX);
       camLastT = now;
-      const k = 1 - Math.exp(-dt / CAM_TAU_MS);   // dt=16.6667ms → k = CAM_LERP
+      // [2026-12-22 開戦の滑らか化] 開戦直後だけカメラの寄りをゆっくりにする (camSlowUntil まで)。
+      const tau = (now < camSlowUntil) ? CAM_TAU_SLOW_MS : CAM_TAU_MS;
+      const k = 1 - Math.exp(-dt / tau);   // dt=16.6667ms・通常時 → k = CAM_LERP
       const dx = camTargetX - camX, dy = camTargetY - camY;
       const gliding = (Math.abs(dx) + Math.abs(dy) > CAM_SNAP_EPS);
       if (gliding) { camX += dx * k; camY += dy * k; }
@@ -25733,9 +25738,11 @@
         const v = new URLSearchParams(location.search).get("simul");
         if (v === "0")    return "off";
         if (v === "all")  return "all";
-        if (v === "side") return "side";
-        return "side";   // [項目1] 既定 ON = 新しい見せ方 (依頼の目的)。?simul=0 で従来の逐次へ戻す。
-      } catch (e) { return "side"; }
+        if (v === "side" || v === "1") return "side";
+        // 2026-12-22 坂田さんの判断で既定 OFF (行動ゲージで動くとごちゃごちゃするため、いったん廃止)。
+        //   = 従来の順番制。ATB 風の見せ方は ?simul=side (または ?simul=1) で試せる。
+        return "off";
+      } catch (e) { return "off"; }
     }
     function simulEngaged() {
       if (simulMode() === "off") return false;
@@ -26243,7 +26250,8 @@
       plain = plain.replace(/\u0000/g, (m, off, str) => {
         const a = off > 0 ? str.charAt(off - 1) : "";
         const b = (off + 1 < str.length) ? str.charAt(off + 1) : "";
-        return (wordish(a) && wordish(b)) ? " " : "";   // 語どうしの境目だけ空白 1 つ
+        // 語どうしの境目だけ空白 1 つ。[2026-12-22] 「FUMBLE!」「CRIT!」のように ! で終わるラベルの後も空ける
+        return ((wordish(a) || a === "!" || a === "！") && wordish(b)) ? " " : "";
       });
       return plain.replace(/\s+/g, " ").trim();
     }
@@ -27875,6 +27883,43 @@
     }
     // ════════════ ★[#97] ここまで ════════════
 
+    /* ── [2026-12-22 開戦の滑らか化] 坂田さんの要望「戦闘開始時に急に早送りみたいになる」──
+     *   開戦時のマス中央への整列 (snapPlayerToTile / snapEnemyToTile) は瞬間移動だったので、
+     *   **見た目だけ** 元の位置から滑らせる。論理位置はスナップの計算どおり (乱数も使わない)。
+     *   ⚠ autoplay>1 (全 verify/probe ツール) では何もしない = 従来と 1 バイトも変わらない。
+     *   ⚠ ?encglide=0 で従来の瞬間移動へ戻せる。 */
+    function encGlideEnabled() {
+      if ((window.__autoplay || 1) > 1) return false;
+      try { return new URLSearchParams(location.search).get("encglide") !== "0"; } catch (e) { return true; }
+    }
+    function encGlideCapture(alliesOnly) {
+      if (!encGlideEnabled()) return null;
+      const list = [];
+      if (alliesOnly) {
+        for (const a of allies) if (a && a.alive) list.push({ u: a, x: a.x, y: a.y });
+      } else {
+        list.push({ u: "player", x: playerX, y: playerY });
+        for (const i of encounterEnemyIndices) { const e = enemies[i]; if (e) list.push({ u: e, x: e.x, y: e.y }); }
+      }
+      return list;
+    }
+    function encGlideRun(captured) {
+      if (!captured || !captured.length) return null;
+      const jobs = [];
+      for (const c of captured) {
+        const isP = c.u === "player";
+        const toX = isP ? playerX : c.u.x, toY = isP ? playerY : c.u.y;
+        const dist = Math.hypot(toX - c.x, toY - c.y);
+        if (dist < 1) continue;
+        const set = isP ? ((x, y) => { playerX = x; playerY = y; playerMovingThisFrame = true; })
+                        : ((x, y) => { c.u.x = x; c.u.y = y; });
+        const ms = Math.min(700, 260 + dist * 2);   // 1 マス ≈ 0.36 秒・3 マス ≈ 0.55 秒
+        set(c.x, c.y);   // 見た目を元の位置へ戻してから滑らせる (終点 = スナップ済みの論理位置)
+        jobs.push(slideAnim(set, c.x, c.y, toX, toY, ms).then(() => { set(toX, toY); if (isP) playerMovingThisFrame = false; }));
+      }
+      return jobs.length ? Promise.all(jobs) : null;
+    }
+
     // ── エンカウンターメインフロー ──
     async function runEncounter(initialEngaged) {
       /* ★[バッチ1 不具合#2] 戦闘が始まる瞬間に、探索中に取り残された選択ダイアログ (罠解除など) を畳む。
@@ -27896,7 +27941,10 @@
       armGrixHostageRedirect();
       // 要望①: 戦闘開始で交戦敵の中点へカメラを寄せ、軽いヴィネット演出で開戦感を出す (pan-only)。
       const encCenter = enemyGroupCenter(encounterEnemyIndices);
-      if (encCenter) focusCameraOn(encCenter.x, encCenter.y);
+      if (encCenter) {
+        if (encGlideEnabled()) camSlowUntil = performance.now() + 1300;   // [2026-12-22] 開戦の寄りをゆっくり
+        focusCameraOn(encCenter.x, encCenter.y);
+      }
       triggerCombatFlash();
       // DM ナレーション: ボスがいればボス戦前メッセージ、そうでなければ敵種族別
       const bossIdx = initialEngaged.find(i => enemies[i].def.maxSummons > 0 || enemies[i].def.eyeStalks);   // 単眼の暴君 (C8): maxSummons:0 だが eyeStalks で「ボス登場」扱い
@@ -27956,6 +28004,8 @@
         leaderSkillsUsedInEncounter.clear();
         for (const k of Object.keys(leaderSkillCooldowns)) delete leaderSkillCooldowns[k];
 
+        // [2026-12-22 開戦の滑らか化] スナップ前の見た目の位置を控える (論理は下のスナップのまま)。
+        const __glideFrom = encGlideCapture();
         // ── タイル整列 (グリッド戦闘化): プレイヤー・全交戦対象をタイル中央へスナップ ──
         const pSnapTX = Math.floor((playerX + 48) / TILE_SIZE);
         const pSnapTY = Math.floor((playerY + 58) / TILE_SIZE);
@@ -27996,11 +28046,15 @@
           }
         }
 
+        // [2026-12-22 開戦の滑らか化] 主人公・敵はバナーの間に元の位置からマス中央へ滑らせる (待ち時間は増えない)。
+        const __glideMain = encGlideRun(__glideFrom);
         showBanner("⚔  ENCOUNTER  ⚔", 1100);
         updateInfo("敵と遭遇!");
         await sleepMs(1050);
+        if (__glideMain) await __glideMain;
 
         // 仲間キャラもタイル整列 + バフリセット (他ユニットと同タイルなら隣接空タイルへずらす)
+        const __glideAllyFrom = encGlideCapture(true);
         for (const ally of allies) {
           if (!ally.alive) continue;
           const aCX = ally.x + ally.def.displaySize / 2;
@@ -28028,6 +28082,8 @@
           snapEnemyToTile(ally, aTX, aTY);
           resetAllyBuffs(ally);
         }
+        // [2026-12-22 開戦の滑らか化] 仲間も瞬間移動ではなく滑らせる (論理位置は上で確定済み)。
+        { const __ga = encGlideRun(__glideAllyFrom); if (__ga) await __ga; }
 
         // ── イニシアチブロール (プレイヤー + 仲間 + 敵) ──
         const units = [

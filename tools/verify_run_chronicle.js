@@ -220,7 +220,8 @@ function loadPuppeteer() {
 function findBrowser() {
   for (const c of ['C:/Program Files/Google/Chrome/Application/chrome.exe',
                    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-                   'C:/Program Files/Microsoft/Edge/Application/msedge.exe'])
+                   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+                   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'])
     if (fs.existsSync(c)) return c;
   throw new Error('no browser');
 }

@@ -6,7 +6,7 @@
  *          キャラ等映ってる画面の方には出さないようにしよう」
  *
  * ■ 何を確かめるか (素の速度・?autoplay なし・廃坑 n0 の 1 戦闘)
- *   (SW)      既定 (?simul なし) で simulMode()=side (新しい見せ方で戦っている)。
+ *   (SW)      既定 (?simul なし) で simulMode()=off (2026-12-22 から順番制が既定)。
  *   (CARD0)   戦闘中、画面に判定ロールの札 (.rollPop) が 1 つも出ない (= キャラに重ならない)。
  *   (DMG)     ダメージの数字 (.dmgPop) は従来どおり画面に出る (残す演出)。
  *   (LOGINIT) 戦闘ログ (#combatLog) にイニシアチブの行 (INITIATIVE) が出る。
@@ -160,7 +160,8 @@ async function observe(page) {
     window.__obsTimer = setInterval(sampleOnce, 45);
   });
   const t0 = Date.now();
-  while (Date.now() - t0 < 72000) {
+  // 2026-12-22 から既定は順番制 (1 ラウンド ~16 秒) なので、観測の上限を 72 → 150 秒へ延ばす。
+  while (Date.now() - t0 < 150000) {
     const st = await page.evaluate(() => ({ enc: !!encounterActive, obs: window.__obs }));
     if (!st.enc) await dismissDialogs(page);
     // 既定の観測が十分に揃ったら早めに切り上げる (rollpop=1 腕は札が出れば十分)
@@ -252,7 +253,8 @@ async function captureShots(browser, dir) {
       cardLines: (d.obs.cardLines || []).length }));
     if (!d.obs || !d.obs.encSeen) { hardFail = '戦闘を観測できなかった (n0 に入れなかった)'; throw new Error(hardFail); }
 
-    check('(SW) 既定 (?simul なし) で simulMode()=side', d.mode === 'side', 'mode=' + d.mode);
+    // 2026-12-22 から戦闘の既定は順番制 (simul OFF)。札→ログは既定の見え方で確かめる。
+    check('(SW) 既定 (?simul なし) で simulMode()=off (順番制)', d.mode === 'off', 'mode=' + d.mode);
     check('(CARD0) 戦闘中、画面に判定ロールの札 (.rollPop) が 1 つも出ない', d.obs.maxRollPops === 0,
       '同時最大 ' + d.obs.maxRollPops + ' 枚');
     check('(DMG) ダメージの数字 (.dmgPop) は画面に出る (残す演出)', d.obs.maxDmgPops >= 1,

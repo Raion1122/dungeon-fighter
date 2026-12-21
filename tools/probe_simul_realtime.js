@@ -13,7 +13,7 @@
  *   (GA) ゲージ — 素の速度で #simulGaugeLayer .simulGauge の DOM が出る (ATB ゲージ)。
  *   (ID) 待機の動き — 素の速度で、ある戦闘スプライトの **論理位置 (style.left/top) は同じまま
  *        見た目 (style.transform) が変わる** 瞬間がある (= 足踏み・見た目だけ・論理は不変・3)。
- *   (SW) スイッチ — ?simul=0 で simulMode()=off (ゲージ層が出ない)・既定は side。
+ *   (SW) スイッチ — ?simul=side で side・?simul=0 で off (ゲージ層が出ない)・既定は off (2026-12-22 から)。
  *   (E1) pageerror / console error 0 件。
  *
  * 使い方:
@@ -243,8 +243,9 @@ async function observePlain(browser, simulQS) {
     // ── ③ 結果不変 ──
     console.log('\n[rt] ③ 結果不変 — 同じ乱数で OFF と 新方式(既定=side) を比べる');
     const off = await runIdentity(browser, 'OFF(simul=0)', 'simul=0', {});
-    // ON 腕: 既定 (?simul なし=side) を force+collapse で autoplay 中でも解決パスへ (結果不変を機械で比べる)。
-    const on  = await runIdentity(browser, 'ON(default=side)', '', { force: true, collapse: true });
+    // ON 腕: ?simul=side を force+collapse で autoplay 中でも解決パスへ (結果不変を機械で比べる)。
+    //   2026-12-22 から既定は OFF (順番制) なので、ON 腕は ?simul=side を明示する。
+    const on  = await runIdentity(browser, 'ON(simul=side)', 'simul=side', { force: true, collapse: true });
     console.log('  [OFF] ' + JSON.stringify(off.snap));
     console.log('  [ON ] ' + JSON.stringify(on.snap));
     if (!off.snap || !on.snap) { hardFail = '最初の戦闘の終了スナップショットを採れなかった'; throw new Error(hardFail); }
@@ -258,11 +259,11 @@ async function observePlain(browser, simulQS) {
       'OFF=' + off.snap.rounds + ' ON=' + on.snap.rounds);
 
     // ── 素の速度の観測 (既定=side / negative=off では機能 OFF にして空振りを確認) ──
-    const plainQS = (NEG === 'off') ? 'simul=0' : '';
-    console.log('\n[rt] 素の速度で観測 (' + (plainQS || '既定=side・?simul なし') + ')');
+    const plainQS = (NEG === 'off') ? 'simul=0' : 'simul=side';
+    console.log('\n[rt] 素の速度で観測 (' + plainQS + ')');
     const pl = await observePlain(browser, plainQS);
     note('観測 = ' + JSON.stringify({ mode: pl.mode, maxPops: pl.obs.maxPops, maxGauges: pl.obs.maxGauges, idleMoved: pl.obs.idleMoved, encSeen: pl.obs.encSeen }));
-    check('(SW) 既定 (?simul なし) で simulMode()=side', pl.mode === 'side', 'mode=' + pl.mode);
+    check('(SW) ?simul=side で simulMode()=side', pl.mode === 'side', 'mode=' + pl.mode);
     check('(OV) ★2a: 攻撃/判定アニメ (.dmgPop/.rollPop) が同時刻に 2 つ以上 出る瞬間がある (= 手番が重なる)',
       pl.obs.maxPops >= 2, '同時最大 ' + pl.obs.maxPops + ' 個');
     check('(GA) 行動ゲージの DOM (#simulGaugeLayer .simulGauge) が出る', pl.obs.maxGauges >= 1,
@@ -275,6 +276,12 @@ async function observePlain(browser, simulQS) {
     const off0 = await observePlain(browser, 'simul=0');
     check('(SW2) ?simul=0 で simulMode()=off・ゲージが出ない', off0.mode === 'off' && off0.obs.maxGauges === 0,
       'mode=' + off0.mode + ' maxGauges=' + off0.obs.maxGauges);
+
+    // ── 既定 (?simul なし) は 2026-12-22 から OFF = 順番制・ゲージなし ──
+    console.log('\n[rt] (SW3) 既定 (?simul なし) は順番制 (ゲージ層なし)');
+    const def0 = await observePlain(browser, '');
+    check('(SW3) 既定 (?simul なし) で simulMode()=off・ゲージが出ない', def0.mode === 'off' && def0.obs.maxGauges === 0,
+      'mode=' + def0.mode + ' maxGauges=' + def0.obs.maxGauges);
 
     check('(E1) pageerror / console error 0 件', pageErrors.length === 0,
       pageErrors.length ? pageErrors.slice(0, 5).join(' | ') : '0');
