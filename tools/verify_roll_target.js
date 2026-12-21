@@ -16,7 +16,9 @@
  *     (0b) 2 経路 … 期待値を**依頼書から写経せず、配信中の index.html から導出する**
  *                   ⭐ 生成点の本数を "3" と書かない (§2-1 の実測値を写経しない)。
  *                     3 つの**独立した数え方**が一致することだけを縛る:
- *                       ① `function showRollAt` の定義の数
+ *                       ① `function showRollAt` 定義のうち pop を作る (className を持つ) ものの数
+ *                          ⚠ 12-20 ATB で委譲専用ラッパ showRollAtAlly が増えたので「定義の総数」ではなく
+ *                            「生成点 (className を持つ定義) の数」で数える (委譲ラッパは除く)
  *                       ② `pop.className = "rollPop " + type;` の数 (= type を受け取る生成点)
  *                       ③ `pop.innerHTML = html2;` の数 (= 注釈を通した生成点)
  *                     かつ **どの定義の本体にも素の `pop.innerHTML = html;` が残っていない**。
@@ -255,15 +257,18 @@ const MUTATIONS = {
         + " /* neg:skillmangle-6 前置 */", '③前置')) return null;
       /* ④ #37 の検出ブロックを丸ごと外し、注釈の**後ろ**へ html2 を読む形で置き直す。 */
       const CR = '\r\n';
-      const DET =
-        "      if (html && html.indexOf('class=\"label\">SKILL') >= 0) {" + CR +
-        "        const m = html.match(new RegExp('class=\"big\">([^<]*)'));" + CR +
-        '        if (m && m[1]) RunChronicle.usedSkill(m[1]);' + CR +
-        '      }' + CR;
-      if (body.split(DET).length - 1 !== 1) return null;
-      body = body.split(DET).join('');
+      /* #37 の SKILL 検出ブロックを丸ごと外す。⚠ 12-20 の ATB 変更で内側の行に
+         「// ⚠ [項目1] …」の後置コメントが付いたので、行の byte 完全一致 (旧 DET 文字列) では
+         空振りする。開き行から同じインデントの閉じ `}` までを掴んで外す = 後置コメントに強い。 */
+      const DET_OPEN = "      if (html && html.indexOf('class=\"label\">SKILL') >= 0) {";
+      const dOpen = body.indexOf(DET_OPEN);
+      if (dOpen < 0 || body.indexOf(DET_OPEN, dOpen + 1) >= 0) return null;   // ちょうど 1 箇所
+      const DET_CLOSE = CR + '      }' + CR;
+      const dClose = body.indexOf(DET_CLOSE, dOpen);
+      if (dClose < 0) return null;
+      body = body.slice(0, dOpen) + body.slice(dClose + DET_CLOSE.length);
       const ANCHOR = '      const html2 = rollTargetLine(html, type);';
-      const at = body.lastIndexOf(ANCHOR);     // ⭐ showRollAtAlly = 3 関数のうち最後
+      const at = body.lastIndexOf(ANCHOR);     // ⭐ html2 を作る 3 関数のうち最後 = showRollAtAllyPop (12-20 ATB で showRollAtAlly から分離)
       if (at < 0) return null;
       body = body.slice(0, at + ANCHOR.length) + CR +
         "      if (html2 && html2.indexOf('class=\"label\">SKILL') >= 0) { /* neg:skillmangle-7 */" + CR +
@@ -1036,24 +1041,35 @@ const ASSERTS = [
     }],
 
   ['0b', '[2 経路] 吹き出しの生成点を**依頼書から写経せず配信中の index.html から導出する** —'
-    + ' ①`' + GEN_FN_PREFIX + '` の定義数 = ②`' + GEN_CLS_LINE + '` の数 = ③`' + GEN_SET_NEW + '` の数'
-    + ' かつ どの定義の本体にも素の `' + GEN_SET_OLD + '` が残っていない'
-    + ' ⭐ 生成点が 4 本目に増えたとき「注釈が抜けている」ならここで赤くなる',
+    + ' 生成点 (`' + GEN_CLS_LINE + '` を持つ `' + GEN_FN_PREFIX + '` 定義) の本数'
+    + ' = ②`' + GEN_CLS_LINE + '` の数 = ③`' + GEN_SET_NEW + '` の数'
+    + ' かつ どの定義の本体にも素の `' + GEN_SET_OLD + '` が残っていない (委譲専用の定義は数えない)'
+    + ' ⭐ 生成点が増えたとき「注釈が抜けている」ならここで赤くなる',
     m => {
       const g = m.gen;
       if (!g || !g.ok) return [false, '⛔ 配信バイトから生成点を切り出せない: ' + (g && g.err)];
-      const leftovers = g.defs.filter(d => d.oldSet > 0);
-      const missing = g.defs.filter(d => d.newSet !== 1);
-      const ok = g.nDef >= 1 && g.nDef === g.nCls && g.nDef === g.nNew
-        && leftovers.length === 0 && missing.length === 0;
+      /* ⭐ 12-20 の ATB 変更で showRollAtAlly が「pop を作らず showRollAtAllyPop へ委譲する」
+         ラッパへ分かれた (showRollAt* が 3→4 本に。委譲側は className も html2 も持たない)。
+         そこで「生成点」= pop を実際に作る定義 (className を持つ) に数え直す = 委譲専用の
+         ラッパは数に入れない。生成点の本数 = className の数 = html2 代入の数、かつ生成点はどれも
+         html2 を 1 回だけ通し、どの定義にも素の html 代入が残っていないこと。 */
+      const gens = g.defs.filter(d => d.clsLine > 0);        // 実際に pop を作る定義 (= 生成点)
+      const wrappers = g.defs.filter(d => d.clsLine === 0);  // 委譲専用 (showRollAtAlly)
+      const leftovers = g.defs.filter(d => d.oldSet > 0);    // 素の html 代入が残る定義 (どこでも不可)
+      const missing = gens.filter(d => d.newSet !== 1);      // 生成点なのに html2 を 1 回通していない
+      const strayNew = wrappers.filter(d => d.newSet > 0);   // 委譲側が html2 を書いている (想定外)
+      const ok = gens.length >= 1 && gens.length === g.nCls && gens.length === g.nNew
+        && leftovers.length === 0 && missing.length === 0 && strayNew.length === 0;
       return [ok,
-        '配信 ' + g.bytes + 'B  ①定義 ' + g.nDef + ' 本 ' + JSON.stringify(g.defs.map(d => d.name))
-        + '  ②"rollPop " + type の生成点 ' + g.nCls + ' 箇所'
-        + '  ③html2 代入 ' + g.nNew + ' 箇所 / 素の html 代入 ' + g.nOld + ' 箇所'
-        + '  内訳 ' + JSON.stringify(g.defs.map(d => d.name + ':new' + d.newSet + '/old' + d.oldSet))
+        '配信 ' + g.bytes + 'B  showRollAt* 定義 ' + g.nDef + ' 本 ' + JSON.stringify(g.defs.map(d => d.name))
+        + '  → 生成点 (className を持つ) ' + gens.length + ' 本'
+        + (wrappers.length ? ' / 委譲 ' + JSON.stringify(wrappers.map(d => d.name)) : '')
+        + '  ②"rollPop " + type ' + g.nCls + ' 箇所  ③html2 代入 ' + g.nNew + ' 箇所 / 素の html 代入 ' + g.nOld + ' 箇所'
+        + '  内訳 ' + JSON.stringify(g.defs.map(d => d.name + ':cls' + d.clsLine + '/new' + d.newSet + '/old' + d.oldSet))
         + (ok ? '' : '  ⛔ '
-          + (g.nDef !== g.nCls ? '定義数と生成点数が食い違う ' : '')
+          + ((gens.length !== g.nCls || gens.length !== g.nNew) ? '生成点数と className/html2 の数が食い違う ' : '')
           + (missing.length ? '注釈を通していない生成点: ' + missing.map(d => d.name).join(',') + ' ' : '')
+          + (strayNew.length ? '委譲側が html2 を書いている: ' + strayNew.map(d => d.name).join(',') + ' ' : '')
           + (leftovers.length ? '素の代入が残っている: ' + leftovers.map(d => d.name).join(',') : ''))];
     }],
 
