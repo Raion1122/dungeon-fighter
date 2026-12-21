@@ -11,6 +11,11 @@
  *   (DMG)     ダメージの数字 (.dmgPop) は従来どおり画面に出る (残す演出)。
  *   (LOGINIT) 戦闘ログ (#combatLog) にイニシアチブの行 (INITIATIVE) が出る。
  *   (LOGHIT)  戦闘ログに命中のダイスの行 (HIT … vs AC …) が出る。
+ *   (LOGSP0)  札の行 (1d20 を含む) をログで 1 行以上観測した (母集団)。
+ *   (LOGSP1)  判定の読み (出目/会心のみ/届かない) を含む札の行がある。
+ *   (LOGSP2)  札の行に「英数字→出目」「ラベル→1d20」の貼り付き (DC 12出目 / HIT1d20) が無い。
+ *   (SYN)     検証シーム window.__rollCardPlain に全種類の札 (攻撃/伝承/イニシ/前進/技/バフ/セーヴ) を
+ *             通し、LORE歴史 / DC 12出目 の貼り付きが解け、+3装+2 や 2タイル を割らずに空白が補われる。
  *   (RP1)     ?rollpop=1 では従来どおり札 (.rollPop) が画面に出る (元の見え方へ戻せる)。
  *   (E1)      pageerror / 真の console error 0 件。
  *
@@ -132,7 +137,8 @@ async function bootPlain(page, qs) {
 // 素の速度の戦闘を観測: .rollPop / .dmgPop の同時最大・ログ本文の到達を追う。
 async function observe(page) {
   await page.evaluate(() => {
-    window.__obs = { maxRollPops: 0, maxDmgPops: 0, encSeen: false, logInit: false, logHit: false };
+    window.__obs = { maxRollPops: 0, maxDmgPops: 0, encSeen: false, logInit: false, logHit: false, cardLines: [] };
+    const seenCard = {};   // [空白補い] 札の行 (#combatLog 内で 1d20 を含む logLine) を重複なく拾う
     const sampleOnce = () => {
       try {
         if (encounterActive) window.__obs.encSeen = true;
@@ -144,6 +150,11 @@ async function observe(page) {
         const txt = log ? (log.textContent || '') : '';
         if (/INITIATIVE/.test(txt)) window.__obs.logInit = true;
         if (/HIT/.test(txt) && /vs\s*AC/.test(txt)) window.__obs.logHit = true;
+        const lines = log ? log.querySelectorAll('.logLine') : [];
+        for (let i = 0; i < lines.length; i++) {
+          const t = lines[i].textContent || '';
+          if (t.indexOf('1d20(') >= 0 && !seenCard[t]) { seenCard[t] = 1; window.__obs.cardLines.push(t); }
+        }
       } catch (e) {}
     };
     window.__obsTimer = setInterval(sampleOnce, 45);
@@ -160,6 +171,38 @@ async function observe(page) {
   const mode = await page.evaluate(() => { try { return simulMode(); } catch (e) { return '?'; } });
   const obs = await page.evaluate(() => window.__obs);
   return { mode, obs };
+}
+
+// ── [空白補い 2026-12-21] 検証シーム window.__rollCardPlain に各種の札を通し素のテキストを得る ──
+//   ⭐ 実戦闘の運 (どの技能判定/技が出るか) に頼らず、全種類の札 (攻撃/伝承/イニシアチブ/前進/技/
+//      バフ/セーヴ) を決定論で確かめる。期待する「空白を補った形」を must[] で照合する。
+const SYN_CASES = [
+  { k: 'hit',   t: 'hit',   h: '<span class="label">HIT</span>1d20(<b>12</b>)+6 = <span class="big">18</span><br>vs AC 14',
+    must: ['HIT 1d20(', 'AC 14 出目'] },
+  { k: 'lore',  t: 'hit',   h: '<span class="label">LORE</span>歴史 1d20(<b>12</b>)+3 = <span class="big">15</span> vs DC 10',
+    must: ['LORE 歴史', 'DC 10 出目'] },
+  { k: 'init',  t: 'init',  h: '<span class="label">INITIATIVE</span>1d20(8)+1 = <span class="big">9</span>',
+    must: ['INITIATIVE 1d20('] },
+  { k: 'adv',   t: 'init',  h: '<span class="label">ADVANCE</span>前進 2タイル',
+    must: ['ADVANCE 前進 2タイル'] },
+  { k: 'skill', t: 'skill', h: '<span class="label">SKILL</span><span class="big">強斬り</span>',
+    must: ['SKILL 強斬り'] },
+  { k: 'buff',  t: 'buff',  h: '<span class="label">STRIKING</span>戦士: 武器 <span class="big">+1d6</span> ダメージ (3T)',
+    must: ['STRIKING 戦士:', '+1d6 ダメージ'] },
+  { k: 'save',  t: 'hit',   h: '<span class="label">SAVE</span>1d20(<b>14</b>)+3装+2 = 19<br>vs DC 15',
+    must: ['+3装+2', 'DC 15 出目'] },   // ⭐ 装 の 2 項を割らない (入れすぎ防止) + DC 15出目 の貼り付き解消
+];
+// 貼り付きの検出子 (札の行に出てはいけない形)。⛔ 「数字→漢字」総当たりはしない (+3装 を誤検出する)。
+const GLUE_OIME  = /[0-9A-Za-z]出目/;    // 例: DC 12出目
+const GLUE_LABEL = /[A-Za-z!]1d20\(/;    // 例: HIT1d20 / INITIATIVE1d20
+async function synSeam(page) {
+  return page.evaluate((cs) => {
+    const f = window.__rollCardPlain;
+    if (typeof f !== 'function') return { ok: false, rows: null };
+    const rows = {};
+    for (const c of cs) { try { rows[c.k] = f(c.h, c.t); } catch (e) { rows[c.k] = 'ERR:' + e.message; } }
+    return { ok: true, rows: rows };
+  }, SYN_CASES);
 }
 
 async function captureShots(browser, dir) {
@@ -202,9 +245,11 @@ async function captureShots(browser, dir) {
     const defPage = await newPage(browser, { tag: 'DEFAULT' });
     await bootPlain(defPage, 'diag=1&intel=0' + (defQS ? ('&' + defQS) : ''));
     const d = await observe(defPage);
+    const syn = await synSeam(defPage);   // [空白補い] 検証シームはページを閉じる前に採る
     await defPage.close();
     note('観測 = ' + JSON.stringify({ mode: d.mode, maxRollPops: d.obs.maxRollPops, maxDmgPops: d.obs.maxDmgPops,
-      logInit: d.obs.logInit, logHit: d.obs.logHit, encSeen: d.obs.encSeen }));
+      logInit: d.obs.logInit, logHit: d.obs.logHit, encSeen: d.obs.encSeen,
+      cardLines: (d.obs.cardLines || []).length }));
     if (!d.obs || !d.obs.encSeen) { hardFail = '戦闘を観測できなかった (n0 に入れなかった)'; throw new Error(hardFail); }
 
     check('(SW) 既定 (?simul なし) で simulMode()=side', d.mode === 'side', 'mode=' + d.mode);
@@ -216,6 +261,35 @@ async function captureShots(browser, dir) {
       d.obs.logInit ? 'あり' : 'なし');
     check('(LOGHIT) 戦闘ログに命中のダイスの行 (HIT … vs AC …) が出る', d.obs.logHit,
       d.obs.logHit ? 'あり' : 'なし');
+
+    // ── [空白補い 2026-12-21] 札の行で言葉の間の空白が抜けていないこと (依頼 項目1) ──
+    const cardLines = (d.obs && d.obs.cardLines) ? d.obs.cardLines : [];
+    const verdictLines = cardLines.filter(t => /出目|会心のみ|届かない/.test(t));
+    const gluedDom = cardLines.filter(t => GLUE_OIME.test(t) || GLUE_LABEL.test(t));
+    check('(LOGSP0) 札の行 (1d20 を含む) を 1 行以上ログで観測', cardLines.length >= 1,
+      cardLines.length + ' 行  例: ' + JSON.stringify((cardLines[0] || '').slice(0, 64)));
+    check('(LOGSP1) 判定の読み (出目/会心のみ/届かない) を含む札の行がある', verdictLines.length >= 1,
+      verdictLines.length + ' 行  例: ' + JSON.stringify((verdictLines[0] || '').slice(0, 72)));
+    check('(LOGSP2) 札の行に「英数字→出目」「ラベル→1d20」の貼り付きが無い', gluedDom.length === 0,
+      gluedDom.length ? '貼り付き: ' + JSON.stringify(gluedDom.slice(0, 3)) : 'なし');
+
+    // ── [空白補い] 検証シームで全種類の札を決定論で確かめる (LORE歴史 / DC 12出目 / +3装+2 ほか) ──
+    const synBad = [];
+    if (!syn || !syn.ok) synBad.push('seam なし (window.__rollCardPlain が無い)');
+    else {
+      for (const c of SYN_CASES) {
+        const out = syn.rows[c.k];
+        if (typeof out !== 'string') { synBad.push(c.k + '=非文字列(' + out + ')'); continue; }
+        if (/  /.test(out)) synBad.push(c.k + '=二重空白');
+        if (GLUE_OIME.test(out)) synBad.push(c.k + '=英数字出目の貼り付き');
+        if (GLUE_LABEL.test(out)) synBad.push(c.k + '=ラベル1d20の貼り付き');
+        for (const mm of c.must) if (out.indexOf(mm) < 0) synBad.push(c.k + '=「' + mm + '」欠落');
+      }
+    }
+    check('(SYN) 全種類の札 (攻撃/伝承/イニシ/前進/技/バフ/セーヴ) が空白補い済み', synBad.length === 0,
+      synBad.length ? synBad.join(' / ')
+        : 'seam あり  例(伝承)=' + JSON.stringify((syn.rows && syn.rows.lore) || '')
+          + '  例(攻撃)=' + JSON.stringify((syn.rows && syn.rows.hit) || ''));
 
     // ── ?rollpop=1 で従来どおり画面へ札が出る ──
     console.log('\n[rp] ?rollpop=1 で従来どおり画面へ札を出す');

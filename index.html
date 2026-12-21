@@ -26233,14 +26233,29 @@
       try { if (typeof encounterActive === "undefined" || !encounterActive) return true; } catch (e) { return true; }
       return false;
     }
+    /* [rollpop→log 空白補い] 札の HTML を 1 行の素のテキストへ畳む。タグをただ外すと部品どうしが
+       貼り付く (例: <span>LORE</span>歴史 → LORE歴史 / vs DC 12<span>出目… → DC 12出目)。そこで
+       タグ列を 1 個の目印 (\u0000) に置き換え、その両隣が「語」(英数字・かな・漢字) のときだけ空白を
+       1 つ補う。片側が括弧・記号・既存の空白なら足さない (1d20(12) / 12/15 / +3装+2 / 不屈! を
+       割らない = 入れすぎ防止)。最後に連続する空白を 1 つにまとめて trim。 */
+    function rollCardPlain(html, type) {
+      const full = rollTargetLine(html, type);   // 画面の札と同じ文面 (命中/外れに 成功/失敗 の判定が付く)
+      let plain = String(full == null ? "" : full)
+        .replace(/<br\s*\/?>/gi, " ")             // 改行は区切り (空白) に
+        .replace(/(?:<[^>]*>)+/g, "\u0000");      // 連続するタグ列は 1 個の目印へ (= 部品の境目)
+      const wordish = (ch) => ch !== "" &&
+        /[0-9A-Za-zぁ-ゖァ-ヺー㐀-鿿０-ｚｦ-ﾟ]/.test(ch);
+      plain = plain.replace(/\u0000/g, (m, off, str) => {
+        const a = off > 0 ? str.charAt(off - 1) : "";
+        const b = (off + 1 < str.length) ? str.charAt(off + 1) : "";
+        return (wordish(a) && wordish(b)) ? " " : "";   // 語どうしの境目だけ空白 1 つ
+      });
+      return plain.replace(/\s+/g, " ").trim();
+    }
+    window.__rollCardPlain = rollCardPlain;   // 検証シーム (純関数・本番挙動に影響しない)
     function rollPopToLog(actorName, html, type) {
       try {
-        const full = rollTargetLine(html, type);   // 画面の札と同じ文面 (命中/外れに 成功/失敗 の判定が付く)
-        let plain = String(full == null ? "" : full)
-          .replace(/<br\s*\/?>/gi, " ")
-          .replace(/<[^>]*>/g, "")
-          .replace(/\s+/g, " ")
-          .trim();
+        let plain = rollCardPlain(html, type);
         if (!plain) return;
         if (actorName) plain = actorName + ": " + plain;
         const cls = (type === "crit") ? "crit" : (type === "miss" || type === "fumble") ? "miss" : "roll";
