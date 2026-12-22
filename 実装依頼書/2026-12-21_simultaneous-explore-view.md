@@ -328,9 +328,55 @@ py tools/add_changelog.py "<b>探索中、仲間が同時に動くように</b> 
 
 ---
 
-## 11. 実装結果
+## 11. 実装結果(2026-12-22 実装窓・branch `duet/20261221-200904`)
 
-(実装窓が埋める)
+**承認どおり実装:** ①既定 ON(`?simulexplore=0` で今の 1 人ずつ)/ ②(あ)完全同時(ずらし 0)/ ③`exploreRallyToPlayer` も同時。
+
+### コミット
+- `47c7ed4` docs — 依頼書を承認済へ(+ `実装依頼書/README.md` の行)
+- `246387c` feat — 本体(`index.html`)+ changelog 1 行
+- `1e70483` test — `tools/verify_simul_explore.js`(素 14/14 + 負のコントロール 5 本)
+- (本コミット)docs — 本 §11 と README の行を完了へ
+
+### 実装の中身(§4 どおり)
+- 新規 `simulExploreMode()`(既定 on・`?simulexplore=0` で off)/ `simulExploreEngaged()`(安全弁 `autoplay>1 && !__simulForce → false`)/ `simulExploreReplay(turns)`(= **完全同時**。全手番の全 move を `Promise.all` で同時起動。`__simulCollapse`/`autoplay>1` では壁時計を畳む)。`window.__simulExploreReplay` シームも追加。
+- `exploreAllyTurn` / `exploreRallyToPlayer` を「**確定パス(今の電車順・`startTiles` スナップショットのまま 1 人ずつ論理を最終タイルへ + `slideAnim` の `__simulResolving` 分岐で from→to を控える)+ 再生パス(`simulExploreReplay` で重ねる)**」へ。engage しない(OFF / autoplay>1)ときは**今の直列ループを 1 バイトも変えない**。`exploreAllyTurnRunning` ラッチは確定+再生の両方を跨いで true のまま。
+- ⭐ 戦闘 ATB の `simulReplay` は**流用せず**、探索専用の `simulExploreReplay` を新設した(`simulReplay` は `simulMode()`=`?simul` と side/beat のずらしに依存し、既定 OFF では空再生になるため)。共有の `slideAnim` の `__simulResolving` 分岐・`__simulCurTurn`/`__simulTurns`・`simulDeferFx` の型はそのまま流用。
+- `apTryTravelCast` は確定パスの電車順で今どおり `await`(RNG/バフ/スロット消費点は不変)。
+
+### §2-6 再測定(基準が依頼書の `94a8381` → 現 `7063248` へ動いた件・§11 で差分を記録)
+- 名前での grep は依頼書どおり全一致(`exploreAllyTurn`/`exploreRallyToPlayer`/`exploreEnemyTurn`/`heroSlideOneTileExplore`/`allyAdvanceTowardPoint`/`apTryTravelCast`・`slideAnim`/`__simulResolving`/`__simulCurTurn`/`__simulTurns`/`simulReplay`/`simulEngaged`/`simulDeferFx`)。`simulexplore`/`simulExplore` は実装前 0 件(名前衝突なし)。
+- **差分**: `7063248` で戦闘の `simulMode()` 既定が **OFF**(`?simul` 無し=順番制。`?simul=side` で ATB 風)に戻っていた。だが §2-5 の流用部品(`slideAnim` の `__simulResolving` 分岐・`__simulCurTurn`/`__simulTurns`・`simulReplay`・`simulDeferFx`・`simulEngaged` の型)は**すべて残存**し、戦闘の既定が OFF でも探索側から使える(探索は `?simul` と独立の `?simulexplore` + 専用 `simulExploreReplay` で動く)。→ 依頼書の設計をそのまま適用できた。
+
+### 1 探索ターンの秒数(`measure_explore_turn.js`・廃坑 n0・素の速度・仲間 3 人)
+| 指標 | OFF(`?simulexplore=0`) | ON(既定) |
+|---|---|---|
+| 仲間 follow バースト | **≈ 1,840ms** | **≈ 620ms**(≈ 0.34×) |
+| 定常 1 探索ターン | **≈ 2,881ms** | **≈ 1,540ms**(≈ 0.53×) |
+| 仲間どうしの開始のずれ | **≈ 680ms**(直列) | **0ms**(完全同時) |
+| pageerror | 0 | 0 |
+
+### 受入 `tools/verify_simul_explore.js`(port 9105 既定)
+- **素 = 14/14 PASS**(0a-on/0a-off/0b/1a/1b/1c/1d/2a/2b/3a/3b/4a/4b/9a)。
+- **負のコントロール 5 本**(各クリーンな状態で個別実行・予告どおり赤 → exit 0):`logicdrift`→(1a)赤 / `serialvisual`→(2a)赤 / `latchearly`→(1c)赤 / `novalve`→(4b)赤 / `orderswap`→(1d)赤。
+- ⚠ 見せ方の観測アーム(2a/2b)は壁時計タイミングに依存し、**複数スイートを間髪入れず連続起動すると CPU 競合で rAF が詰まり maxConc がぶれる**。1 本ずつクリーンな状態(前の Chrome 終了後)で走らせること。
+- ⚠ `index.html` は CRLF。負のコントロールの複数行アンカー(orderswap)は `applyMutation` が CRLF へ正規化して当てる。
+
+### 非退行(既定 = simul ON で実行)
+- 素速度(本丸): `driver_grid_p5` **103/103** / `probe_raider_a2_realplay` **12/12** / `probe_arcane_realplay` **exit 0**(魔力暴発ナレ+ボス到達・defeat は塔の重さで既知) / `probe_temple_a2_realplay` **5/5** / `probe_wreck_realplay` **7/7**。すべて pageerror 0。
+- autoplay 系(安全弁で保護): `driver_trap_disarm` **44/44** / `driver_graph_arrows` **80/80**。
+- **未実行**(計画窓が後で流す): `driver_graph_sce1` / `driver_grid_s2`(どちらも autoplay>1 = 安全弁で従来経路のため非退行の見込み)。
+
+### 実機スクリーンショット
+- 素の速度で仲間が同時に滑っている瞬間を 1 枚保存: `C:/Users/PC_User/AppData/Local/df-duet/logs/20261222-091227/simul_explore_together.png`(捕捉スクリプト同梱・repo 外)。
+
+### 判断したこと
+- `simulReplay` 流用 vs 専用 `simulExploreReplay` 新設 → **新設**を選んだ(理由は上記。完全同時=ずらし 0 が目的で、side/beat は探索に不要)。
+- 負のコントロール `logicdrift` は当初 `ty+1` 歪めだったが A* が水平優先で同着になり空振り → **確定パスの target を自分の start へ(= 移動を取り消す)**歪めに変更し、着地・歩数の両方が確実にずれるようにした。
+- (3a) の「敵は Promise.all のまま」は、当初ページ内 `fetch` で確認して負モードの `res.end(string)` 配信と相性が悪くハングしたため、**Node 側で配信ソースを直読み**する方式へ変更した。
+
+### 残(実機/依頼者判断)
+- §9 の実機での目視・体感(iPhone 実機でのフレーム落ち、扉の単線・狭通路での重なり、再生頭の一瞬のカクつき、道中詠唱の見せ場、置き去り救済の見え方)。
 
 ---
 
