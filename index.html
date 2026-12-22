@@ -24059,6 +24059,17 @@
     const HERO_SLIDE_MS = 380;
     const HERO_POST_SLIDE_MS = 120;
 
+    // [フェーズ④ 2026-12-22 — 依頼書 2026-12-22_smooth-motion-ease.md] 動きの ease と「間」の滑らか化。
+    //   ?curve=0 で従来(easeInOutQuad・間 120ms)へ戻せる。既定 ON。見せ方だけ = セーブには書かない。
+    //   ⛔ slideAnim の __simulResolving 枝は ease も「間」も通らない = ?curve の値に関わらず simul 系はバイト不変。
+    function curveMode() {                 // "off" | "on"
+      try { return new URLSearchParams(location.search).get("curve") === "0" ? "off" : "on"; }
+      catch (e) { return "on"; }           // 既定 ON(判断点1〜3のおすすめを ON 側に置く)
+    }
+    function postSlideMs(baseMs) {         // タイル境界の「間」: ON=80ms に詰める / ?curve=0 は元値(120)
+      return curveMode() === "on" ? 80 : baseMs;
+    }
+
     // 壁衝突判定(プレイヤー全体ヒットボックス)
     function canMovePlayerTo(newX, newY) {
       return !wouldOverlapWall(newX + 28, newY + 34, newX + 68, newY + 82);
@@ -24318,7 +24329,7 @@
         await exploreAllyTurn(oldPlayerTile);
         await exploreEnemyTurn();
         if (typeof checkTrapTrigger === "function") checkTrapTrigger();
-        await sleepMs(HERO_POST_SLIDE_MS);
+        await sleepMs(postSlideMs(HERO_POST_SLIDE_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
         heroTurnPause = TURN_PAUSE_TICKS;
       } finally {
         heroSliding = false;
@@ -25791,7 +25802,11 @@
         const startTime = performance.now();
         function step(now) {
           const t = Math.min((now - startTime) / durationMs, 1);
-          const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          // [フェーズ④] ?curve ON = smootherstep 5次(両端 jerk 0・ピーク×1.875=速くならない) /
+          //   ?curve=0 = 従来 easeInOutQuad。⛔ 上の __simulResolving 枝は ease を通らないので無関係。
+          const eased = (curveMode() === "on")
+            ? t * t * t * (t * (t * 6 - 15) + 10)
+            : (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
           setPos(fromX + (toX - fromX) * eased, fromY + (toY - fromY) * eased);
           if (t < 1) requestAnimationFrame(step);
           else resolve();
@@ -26077,14 +26092,14 @@
           playerX = x; playerY = y; playerMovingThisFrame = true;
         }, fromX, fromY, toX, toY, MOVE_SLIDE_MS);
         playerMovingThisFrame = false;
-        await sleepMs(MOVE_POST_MS);
+        await sleepMs(postSlideMs(MOVE_POST_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
       }
     }
 
     // 敵を1タイル前進 (targetCX/CY 省略時はプレイヤーへ)
     async function enemyAdvanceOneTile(idx, targetCX, targetCY, opts = {}) {
       const slideMs   = (opts.slideMs   != null) ? opts.slideMs   : MOVE_SLIDE_MS;
-      const postSleep = (opts.postSleep != null) ? opts.postSleep : MOVE_POST_MS;
+      const postSleep = (opts.postSleep != null) ? opts.postSleep : postSlideMs(MOVE_POST_MS);
       const silent    = !!opts.silent;
       if (targetCX == null) targetCX = playerX + 48;
       if (targetCY == null) targetCY = playerY + 58;
@@ -34847,7 +34862,7 @@
     // 仲間を1タイル前進 (任意座標へ)。戦士・他仲間・敵のタイルを回避
     async function allyAdvanceTowardPoint(ally, targetWX, targetWY, opts = {}) {
       const slideMs   = (opts.slideMs   != null) ? opts.slideMs   : MOVE_SLIDE_MS;
-      const postSleep = (opts.postSleep != null) ? opts.postSleep : MOVE_POST_MS;
+      const postSleep = (opts.postSleep != null) ? opts.postSleep : postSlideMs(MOVE_POST_MS);
       const silent    = !!opts.silent;  // ログ/ロール表示を抑制 (探索中向け)
       /* ⚠ opts.steps は探索フェーズ用の明示指定 (exploreAllyTurn / exploreRallyToPlayer が 1 を渡す)。
        *   探索は戦闘手番ではないので D&D の Speed (6 マス) を適用しない。
