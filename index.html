@@ -26157,8 +26157,11 @@
           playerX = x; playerY = y; playerMovingThisFrame = true;
         }, fromX, fromY, toX, toY, MOVE_SLIDE_MS, glHint);
         playerMovingThisFrame = false;
-        // [フェーズ①] 直線の途中(glideOut)は「間」を飛ばす。角・末尾(判断点3)は従来の 80/120ms を残す。
-        if (!(glHint && glHint.out)) await sleepMs(postSlideMs(MOVE_POST_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
+        // [フェーズ①] 直線の途中(glideOut)は「間」を 0ms にする(飛ばさない)。角・末尾(判断点3)は従来の 80/120ms を残す。
+        // ⭐ sleepMs を丸ごと飛ばすと await(マクロタスク)の回数が変わり、同じ乱数でも戦闘結果がずれる
+        //   (probe_simul_realtime は sleepMs を setTimeout(0) に差し替えるため)。0ms でも必ず await し、
+        //   待ちの回数を変えない=結果を変えない(§12 訂正)。見た目は 0ms なので止まりは出ない。
+        await sleepMs((glHint && glHint.out) ? 0 : postSlideMs(MOVE_POST_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
       }
     }
 
@@ -26255,8 +26258,9 @@
           } finally {
             enemy.slideTargetTile = null;
           }
-          // [フェーズ①] 直線の途中(glideOut)は「間」を飛ばす。角・末尾(判断点3)は従来の postSleep を残す。
-          if (!(glHint && glHint.out)) await sleepMs(postSleep);
+          // [フェーズ①] 直線の途中(glideOut)は「間」を 0ms にする(飛ばさない)。角・末尾(判断点3)は従来の postSleep を残す。
+          // ⭐ sleepMs を丸ごと飛ばすと await(マクロタスク)の回数が変わり結果がずれる(§12 訂正)。0ms でも必ず await=待ちの回数を変えない=結果を変えない。
+          await sleepMs((glHint && glHint.out) ? 0 : postSleep);
         }
       } finally {
         /* ⚠ state の復帰はループの外で 1 回だけ。中で idle へ戻すと 1 歩ごとに
@@ -35022,8 +35026,9 @@
           ally.slideTargetTile = null;
           ally.playerMovingThisFrame = false;
         }
-        // [フェーズ①] 直線の途中(glideOut)は「間」を飛ばす。角・末尾(判断点3)は従来の postSleep を残す。
-        if (!(glHint && glHint.out)) await sleepMs(postSleep);
+        // [フェーズ①] 直線の途中(glideOut)は「間」を 0ms にする(飛ばさない)。角・末尾(判断点3)は従来の postSleep を残す。
+        // ⭐ sleepMs を丸ごと飛ばすと await(マクロタスク)の回数が変わり結果がずれる(§12 訂正)。0ms でも必ず await=待ちの回数を変えない=結果を変えない。
+        await sleepMs((glHint && glHint.out) ? 0 : postSleep);
       }
     }
 
