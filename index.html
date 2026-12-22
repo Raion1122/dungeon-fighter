@@ -24070,6 +24070,15 @@
       return curveMode() === "on" ? 80 : baseMs;
     }
 
+    // [フェーズ① 2026-12-22 — 依頼書 2026-12-22_smooth-motion-glidewalk.md] 戦闘の前進を「止まらず続けて歩く」。
+    //   同方向に続くタイルを 1 本の加減速(走り出し→巡航→着地)にまとめ、途中の速さ 0 の谷と「間」を飛ばす。
+    //   ?glidewalk=0 で従来(1 マスごとに止まる=フェーズ④だけの姿)へ戻せる。既定 ON。?curve とは独立(4 通り)。
+    //   ⛔ slideAnim の __simulResolving 枝・記録 moves には一切効かない(非 resolving の見た目だけ)。探索は steps:1 で no-op。
+    function glidewalkMode() {              // "off" | "on"
+      try { return new URLSearchParams(location.search).get("glidewalk") === "0" ? "off" : "on"; }
+      catch (e) { return "on"; }           // 既定 ON(判断点①=計画書で承認済み)
+    }
+
     // 壁衝突判定(プレイヤー全体ヒットボックス)
     function canMovePlayerTo(newX, newY) {
       return !wouldOverlapWall(newX + 28, newY + 34, newX + 68, newY + 82);
@@ -25765,6 +25774,11 @@
      * ⚠ 探索フェーズの主人公は別系統 (HERO_SLIDE_MS)。ここでは触らない。 */
     const MOVE_SLIDE_MS = 380;   // タイル間のスライド
     const MOVE_POST_MS  = 120;   // 着地後の間
+    /* [フェーズ① 2026-12-22] 直線グライドの巡航速度(px/ms)。巡航は **1 か所**(この定数)で決まる
+     *   = 後で「歩きを速く」する改修はここだけ触る(今回は値を変えない)。現行のピーク速さ
+     *   (≈0.47px/ms = smootherstep の山)を上限に、試作値 0.30 を採用 = 連続で歩いても
+     *   **どの瞬間も今より速く動かない**(measure の vmax(glide) ≤ OFF×1.1 を満たす・判断点③)。 */
+    const GLIDE_CRUISE_PXMS = 0.30;
 
     /* ── [卓上グリッド P5] D&D 3.5 準拠の移動距離 (1 マス = 5 ft) ──────────────
      * 旧仕様は **全ユニット 1 マス/手番** = D&D の 6 分の 1 だった。近接射程 1 マス = 5ft も
@@ -25783,7 +25797,7 @@
       catch (e) { return false; }
     })();
 
-    function slideAnim(setPos, fromX, fromY, toX, toY, durationMs) {
+    function slideAnim(setPos, fromX, fromY, toX, toY, durationMs, glide) {
       /* ── [simul 試作 項目0 — 依頼書 2026-12-20_simultaneous-combat-view.md §4-3 罠C] ──
        *   「確定パス」(window.__simulResolving) の間は、移動の **論理座標だけを同期で最終位置へ確定**し、
        *   from→to を再生予定として控える (= 計算は厳密イニシアチブ順のまま滑り途中の座標を読ませない)。
@@ -25799,15 +25813,35 @@
         return Promise.resolve();
       }
       return new Promise((resolve) => {
+        /* [フェーズ① 2026-12-22] 直線グライド: 同方向に続くタイルを巡航で連結する速度プロファイル。
+         *   glide.in / glide.out = 走り出し / 着地で加減速するか。どちらも偽(単発・角・探索)= 従来の ease(④)。
+         *   ⛔ 上の __simulResolving 枝は glide を通らない(記録 moves/dur は不変)。?glidewalk=0 では
+         *      呼び出し側が glide を渡さない = この枝は使われず従来どおり。 */
+        const gi = !!(glide && glide.in), go = !!(glide && glide.out);
+        const useGlide = gi || go;
+        if (useGlide) {
+          const dist = Math.hypot(toX - fromX, toY - fromY);
+          const cruiseDur = (dist > 0) ? (dist / GLIDE_CRUISE_PXMS) : durationMs;
+          durationMs = (gi && go) ? cruiseDur : 2 * cruiseDur;   // 途中=巡航で定速 / 走り出し・着地=加減速(巡航に合わせ 2 倍尺)
+          const __sp = window.__autoplay || 1;                   // autoplay(全検証ツール)は壁時計を畳む(sleepMs と同じ=見た目の尺は結果に出ない)
+          if (__sp > 1) durationMs = Math.max(8, Math.floor(durationMs / __sp));
+        }
         const startTime = performance.now();
         function step(now) {
           const t = Math.min((now - startTime) / durationMs, 1);
-          // [フェーズ④] ?curve ON = smootherstep 5次(両端 jerk 0・ピーク×1.875=速くならない) /
-          //   ?curve=0 = 従来 easeInOutQuad。⛔ 上の __simulResolving 枝は ease を通らないので無関係。
-          const eased = (curveMode() === "on")
-            ? t * t * t * (t * (t * 6 - 15) + 10)
-            : (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-          setPos(fromX + (toX - fromX) * eased, fromY + (toY - fromY) * eased);
+          let p;
+          if (useGlide) {
+            // 途中(in&&out)=定速 t / 走り出し(!in&&out)=加速 t² / 着地(in&&!out)=減速 2t-t²。巡航を超える瞬間は無い。
+            p = (gi && go) ? t : (go ? t * t : t * (2 - t));
+          } else {
+            // [フェーズ④] ?curve ON = smootherstep 5次(両端 jerk 0・ピーク×1.875=速くならない) /
+            //   ?curve=0 = 従来 easeInOutQuad。⛔ 上の __simulResolving 枝は ease を通らないので無関係。
+            const eased = (curveMode() === "on")
+              ? t * t * t * (t * (t * 6 - 15) + 10)
+              : (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+            p = eased;
+          }
+          setPos(fromX + (toX - fromX) * p, fromY + (toY - fromY) * p);
           if (t < 1) requestAnimationFrame(step);
           else resolve();
         }
@@ -25993,6 +26027,19 @@
       return null;   // 壁だけを見ても届かない = 本当に進めない (ここで初めて CAN'T ADVANCE)
     }
 
+    /* [フェーズ①] 直線グライドの先読み: 次の 1 歩が今と同じ向きに続くか(=角でないか)だけを覗く。
+     *   ⛔ firstTileStep は呼ばない = window.__pathRescue.calls(歩数計測シーム・driver_grid_p5)を汚さない。
+     *   aStar は決定論(RNG 無し・盤面不変)なので余分に引いても乱数列・ゲーム状態は 1 バイトも動かない。
+     *   戻り: { dx, dy } 次の 1 歩の向き(符号) / 行けない・到達済みは null(= 角として着地させる)。 */
+    function glideNextDir(fromTX, fromTY, goalTX, goalTY, avoidTiles) {
+      try {
+        let p = aStar(fromTX, fromTY, goalTX, goalTY, avoidTiles);
+        if ((!p || !p.length) && avoidTiles) p = aStar(fromTX, fromTY, goalTX, goalTY, null);
+        if (!p || !p.length) return null;
+        return { dx: Math.sign(p[0].tx - fromTX), dy: Math.sign(p[0].ty - fromTY) };
+      } catch (e) { return null; }
+    }
+
     // 戦闘移動の上限タイル数を一元管理。base=1 / ヘイスト・ブレスで +1 / 鈍足で -1。
     // unit: "player"(=リーダー) | ally オブジェクト | enemy オブジェクト
     // (STEP3) 旧来 playerAdvanceOneTile/allyAdvanceTowardPoint の blessMoveRemaining 判定と
@@ -26061,6 +26108,9 @@
       const moveTag = steps + "タイル" +
         ((_pb && _pb.hastedRemaining > 0) ? "(HASTE)"
          : ((_pb && _pb.blessMoveRemaining > 0) ? "(BLESS)" : ""));
+      // [フェーズ①] 直線グライド: 同方向に続くタイルは巡航で連結し途中の「間」を飛ばす(?glidewalk=0 で従来・探索 steps:1 は no-op)。
+      const glideOn = (glidewalkMode() === "on") && steps >= 2 && !window.__simulResolving;
+      let glPrevDX = 0, glPrevDY = 0;
       for (let s = 0; s < steps; s++) {
         const pTX = Math.floor((playerX + 48) / TILE_SIZE);
         const pTY = Math.floor((playerY + 58) / TILE_SIZE);
@@ -26084,15 +26134,31 @@
         if (s === 0) showRollAtPlayer(`<span class="label">ADVANCE</span>前進 ${moveTag}`, "init");
         flashAction(player, "move");
 
+        // [フェーズ①] この 1 歩を直線グライドで繋ぐか(角/末尾は従来どおり着地)。
+        let glHint;   // undefined = 従来の 1 タイル ease
+        if (glideOn) {
+          const glIsLast = (s === steps - 1);
+          const sdx = Math.sign(next.tx - pTX), sdy = Math.sign(next.ty - pTY);
+          const gIn = (glPrevDX !== 0 || glPrevDY !== 0) && sdx === glPrevDX && sdy === glPrevDY;
+          let gOut = false;
+          if (!glIsLast) {
+            const nd = glideNextDir(next.tx, next.ty, gTX, gTY, avoidSet);
+            gOut = !!(nd && nd.dx === sdx && nd.dy === sdy);
+          }
+          glHint = { in: gIn, out: gOut };
+          glPrevDX = sdx; glPrevDY = sdy;
+        }
+
         const fromX = playerX, fromY = playerY;
         const toX = next.tx * TILE_SIZE + SNAP_X_OFFSET;
         const toY = next.ty * TILE_SIZE + SNAP_Y_OFFSET;
         playerMovingThisFrame = true;
         await slideAnim((x, y) => {
           playerX = x; playerY = y; playerMovingThisFrame = true;
-        }, fromX, fromY, toX, toY, MOVE_SLIDE_MS);
+        }, fromX, fromY, toX, toY, MOVE_SLIDE_MS, glHint);
         playerMovingThisFrame = false;
-        await sleepMs(postSlideMs(MOVE_POST_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
+        // [フェーズ①] 直線の途中(glideOut)は「間」を飛ばす。角・末尾(判断点3)は従来の 80/120ms を残す。
+        if (!(glHint && glHint.out)) await sleepMs(postSlideMs(MOVE_POST_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
       }
     }
 
@@ -26120,6 +26186,9 @@
         await sleepMs(silent ? 80 : 450);
         return;
       }
+      // [フェーズ①] 直線グライド: 同方向に続くタイルは巡航で連結し途中の「間」を飛ばす(?glidewalk=0 で従来・探索 steps:1 は no-op)。
+      const glideOn = (glidewalkMode() === "on") && steps >= 2 && !window.__simulResolving;
+      let glPrevDX = 0, glPrevDY = 0;
       const prevState = enemy.state;
       try {
         for (let st = 0; st < steps; st++) {
@@ -26159,6 +26228,21 @@
           }
           flashAction(enemyElements[idx], "move");
 
+          // [フェーズ①] この 1 歩を直線グライドで繋ぐか(角/末尾は従来どおり着地)。
+          let glHint;   // undefined = 従来の 1 タイル ease
+          if (glideOn) {
+            const glIsLast = (st === steps - 1);
+            const sdx = Math.sign(next.tx - eTX), sdy = Math.sign(next.ty - eTY);
+            const gIn = (glPrevDX !== 0 || glPrevDY !== 0) && sdx === glPrevDX && sdy === glPrevDY;
+            let gOut = false;
+            if (!glIsLast) {
+              const nd = glideNextDir(next.tx, next.ty, goalTX, goalTY, avoidSet);
+              gOut = !!(nd && nd.dx === sdx && nd.dy === sdy);
+            }
+            glHint = { in: gIn, out: gOut };
+            glPrevDX = sdx; glPrevDY = sdy;
+          }
+
           const fromX = enemy.x, fromY = enemy.y;
           const toX = next.tx * TILE_SIZE + TILE_SIZE / 2 - def.displaySize / 2;
           const toY = next.ty * TILE_SIZE + TILE_SIZE / 2 - def.displaySize / 2;
@@ -26167,11 +26251,12 @@
           try {
             await slideAnim((x, y) => {
               enemy.x = x; enemy.y = y;
-            }, fromX, fromY, toX, toY, slideMs);
+            }, fromX, fromY, toX, toY, slideMs, glHint);
           } finally {
             enemy.slideTargetTile = null;
           }
-          await sleepMs(postSleep);
+          // [フェーズ①] 直線の途中(glideOut)は「間」を飛ばす。角・末尾(判断点3)は従来の postSleep を残す。
+          if (!(glHint && glHint.out)) await sleepMs(postSleep);
         }
       } finally {
         /* ⚠ state の復帰はループの外で 1 回だけ。中で idle へ戻すと 1 歩ごとに
@@ -34882,6 +34967,9 @@
       const moveTag = steps + "タイル" +
         ((ally.buffs && ally.buffs.hastedRemaining > 0) ? "(HASTE)"
          : ((ally.buffs && ally.buffs.blessMoveRemaining > 0) ? "(BLESS)" : ""));
+      // [フェーズ①] 直線グライド: 同方向に続くタイルは巡航で連結し途中の「間」を飛ばす(?glidewalk=0 で従来・探索 steps:1 は no-op)。
+      const glideOn = (glidewalkMode() === "on") && steps >= 2 && !window.__simulResolving;
+      let glPrevDX = 0, glPrevDY = 0;
       for (let s = 0; s < steps; s++) {
         const aCX = ally.x + ally.def.displaySize / 2;
         const aCY = ally.y + ally.def.displaySize / 2;
@@ -34905,6 +34993,22 @@
 
         if (s === 0 && !silent) showRollAtAlly(ally, `<span class="label">ADVANCE</span>前進 ${moveTag}`, "init");
         flashAction(ally.el, "move");
+
+        // [フェーズ①] この 1 歩を直線グライドで繋ぐか(角/末尾は従来どおり着地)。
+        let glHint;   // undefined = 従来の 1 タイル ease
+        if (glideOn) {
+          const glIsLast = (s === steps - 1);
+          const sdx = Math.sign(next.tx - aTX), sdy = Math.sign(next.ty - aTY);
+          const gIn = (glPrevDX !== 0 || glPrevDY !== 0) && sdx === glPrevDX && sdy === glPrevDY;
+          let gOut = false;
+          if (!glIsLast) {
+            const nd = glideNextDir(next.tx, next.ty, gTX, gTY, avoidSet);
+            gOut = !!(nd && nd.dx === sdx && nd.dy === sdy);
+          }
+          glHint = { in: gIn, out: gOut };
+          glPrevDX = sdx; glPrevDY = sdy;
+        }
+
         const fromX = ally.x, fromY = ally.y;
         const toX = next.tx * TILE_SIZE + TILE_SIZE / 2 - ally.def.displaySize / 2;
         const toY = next.ty * TILE_SIZE + TILE_SIZE / 2 - ally.def.displaySize / 2;
@@ -34913,12 +35017,13 @@
         try {
           await slideAnim((x, y) => {
             ally.x = x; ally.y = y; ally.playerMovingThisFrame = true;
-          }, fromX, fromY, toX, toY, slideMs);
+          }, fromX, fromY, toX, toY, slideMs, glHint);
         } finally {
           ally.slideTargetTile = null;
           ally.playerMovingThisFrame = false;
         }
-        await sleepMs(postSleep);
+        // [フェーズ①] 直線の途中(glideOut)は「間」を飛ばす。角・末尾(判断点3)は従来の postSleep を残す。
+        if (!(glHint && glHint.out)) await sleepMs(postSleep);
       }
     }
 
