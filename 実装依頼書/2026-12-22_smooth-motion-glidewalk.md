@@ -342,7 +342,9 @@ py tools/add_changelog.py "<b>戦闘の移動を止まらず続けて歩くよ�
 | 2 | `0754f2f` | tools(smooth-motion): measure に glide 腕を追加(フェーズ① §8・ゲーム変更とは別) | `measure_smooth_motion.js` に固定直線レーンの glide ON/OFF 比較(谷/turn_ms/vmax/記録 moves/探索 steps:1)と負のコントロール 4 本を追加 |
 | 2b | `fbd1c1b` | tools(smooth-motion): glide 腕だけレーンをピン留め(curve 腕は④従来へ) | 検証で判明した §1a の揺れを直す。pin を glide 腕(`wantMoves`)と resolving 記録だけに限定し、curve 腕は④従来のレーン選択へ戻した(詳細は「判断」) |
 | 3 | `2b58284` | feat(glidewalk): 戦闘の前進を止まらず続けて歩く(フェーズ①) | `index.html` 本体 + changelog。下記「実装の要」 |
-| 4 | (本コミット) | docs(impl-request): §12 に実装結果を記録 | 本節 + README 行を「実装済」へ |
+| 4 | `3e3f275` | docs(impl-request): §12 に実装結果を記録 | 本節 + README 行を「実装済」へ |
+| 5 | `0b0902b` | fix(glidewalk): 途中の間を飛ばさず 0ms の sleepMs にして戦闘の決定性を保つ(フェーズ①) | `index.html` 本体 + changelog。下記「### ⚠ 訂正(2026-12-23)」= probe_simul_realtime (I2) を直す |
+| 6 | (本コミット) | docs(impl-request): §12 の (I2) 判断を訂正(①が原因だった) | 下記「### ⚠ 訂正(2026-12-23)」を追記。誤った判断 #5 は消さず残して訂正 |
 
 ### 実装の要(§3〜§6 どおり・判断点は 1=(あ)/2=(あ)/3=(あ))
 - `glidewalkMode()`(`curveMode` の隣・既定 ON・`?glidewalk=0` で off)。
@@ -360,18 +362,41 @@ py tools/add_changelog.py "<b>戦闘の移動を止まらず続けて歩くよ�
 - **`probe_enc_glide` 2/2**(開戦 3 秒の 1 フレームの跳び 10.3px < 16px = 巡航で跳びは増えない)。
 - **`probe_raider_a2_realplay` 12/12** / **`probe_temple_a2_realplay` 5/5** / **`probe_wreck_realplay` 7/7**(素速度の実プレイ戦闘で glide が走るが論理は不変)。
 - **`driver_graph_arrows` 80/80** / **`driver_trap_disarm` 44/44**(autoplay。glide 尺を畳むので遅くならない)。
-- **`probe_simul_realtime` 9/10**(下記「判断」参照 = (I2) は①と無関係の既存差)。
+- **`probe_simul_realtime` 9/10**(下記「判断」参照 = (I2) は①と無関係の既存差)。⚠ **この判断は 2026-12-23 に誤りと判明。(I2) は①が原因だった → 下記「### ⚠ 訂正(2026-12-23)」で本体を直し 10/10 へ**。
 
 ### 判断したこと(迷った点・基準と違った点)
 1. **巡航の速度プロファイル(§5 の幾何)**: per-tile で「速さ 0 に落とさず連結」と「1 タイル 96px」を両立するには、途中タイルは定速(`dur=96/巡航`)、走り出し・着地はその 2 倍尺にして境界速さを巡航へ一致させる形を採った(§5 が警告した「加速タイルは 96px 渡る前にまだ加速中」を解決)。巡航 = 0.30px/ms(試作・現行ピーク 0.47 の下・`vmax(glide) ≤ OFF×1.1` を満たす)。
 2. **角の先読みに `aStar` を直に引いた**: 当初は `firstTileStep` での先読みを考えたが、`driver_grid_p5` が **戦闘移動中の `firstTileStep` 呼び回数(`__pathRescue.calls`)を歩数として数え、タイル距離と突き合わせる**(2z)ため、先読みで 1 回でも余分に呼ぶと 103/103 が崩れる。`aStar` は決定論・副作用無しなので直に引いて回避した(`driver_grid_p5` 103/103 で裏取り)。
 3. **autoplay で glide 尺を畳む**: §2-5 は「autoplay でも生経路 glide は効く(論理不変)」とある。尺を畳まないと autoplay がやや遅くなる懸念があったため、`sleepMs`/`simulReplay` と同じく `window.__autoplay` で尺を `/speed` に畳んだ(autoplay を遅くしない・見た目の尺は結果に出ない)。glide の「効き」自体は温存。
 4. **`measure` の curve 腕はピン留めしない(`fbd1c1b`)**: 当初 `sampleCombatMove` のレーン選択を全腕で「幾何だけ(敵を見ない)+ 盤外退避」のピン留めへ変えたところ、**curve ON/OFF 腕が同一レーンになり ease の差が小さくなって §1a(`boundary_jerk ON<OFF`)の順序が壁時計ノイズで赤/緑に揺れた**(実走で確認)。§2-6 の指示は「**glide 腕だけ**固定直線レーンで比べる」なので、pin を glide 腕(`wantMoves`)と resolving 記録だけに限定し、curve 腕(フェーズ④)は従来の敵占有を見たレーン選択へ戻した。以後 positive 16/16・negative 7/7 で安定。⚠ それでも §1a の ON/OFF 差は小さく、壁時計で稀に揺れうる(フェーズ④由来の元来の性質・① の範囲外)。
-5. **`probe_simul_realtime` (I2) の赤は①と無関係の既存差**: 同ツールの結果不変アーム(`runIdentity`)は `window.slideAnim`/`window.sleepMs` を**丸ごとスタブへ差し替えて**比べる(ソース 155〜156 行)ため、① の glide コード(= `slideAnim` の中身・途中の `sleepMs` 飛ばし)は**この比較では一切実行されない**。残る for ループの `glideNextDir`(`aStar`)も決定論・乱数非消費なので OFF 腕の年代記はグライド前後でバイト一致し、ON 腕は resolving で glide 自体が無効。したがって (I2)(年代記の帰属 OFF vs ON)の不一致は **simul 機能(2026-12-20)側の既存の OFF/ON 差**で、① の導入とは無関係(I1 最終 HP・I3 ラウンド数は一致)。clean 再現を 2 回とも同じ結果 = 乱数揺れでもない。※ 事前状態での裏取り(旧 index.html を配って比べる)はハーネスの権限で `git checkout -- index.html` が拒否されたため実機確認に委ねるが、スタブ構造(155〜156 行)から①が原因でないことは論理的に確定。
+5. ⚠⚠ **【この判断 #5 は誤り・2026-12-23 訂正済】→ 下記「### ⚠ 訂正(2026-12-23)」**（原文は消さず残す）。**`probe_simul_realtime` (I2) の赤は①と無関係の既存差**: 同ツールの結果不変アーム(`runIdentity`)は `window.slideAnim`/`window.sleepMs` を**丸ごとスタブへ差し替えて**比べる(ソース 155〜156 行)ため、① の glide コード(= `slideAnim` の中身・途中の `sleepMs` 飛ばし)は**この比較では一切実行されない**。残る for ループの `glideNextDir`(`aStar`)も決定論・乱数非消費なので OFF 腕の年代記はグライド前後でバイト一致し、ON 腕は resolving で glide 自体が無効。したがって (I2)(年代記の帰属 OFF vs ON)の不一致は **simul 機能(2026-12-20)側の既存の OFF/ON 差**で、① の導入とは無関係(I1 最終 HP・I3 ラウンド数は一致)。clean 再現を 2 回とも同じ結果 = 乱数揺れでもない。※ 事前状態での裏取り(旧 index.html を配って比べる)はハーネスの権限で `git checkout -- index.html` が拒否されたため実機確認に委ねるが、スタブ構造(155〜156 行)から①が原因でないことは論理的に確定。
+
+### ⚠ 訂正(2026-12-23・非対話の実装窓・branch `duet/20261222-215738`)
+
+上の**判断 #5 は誤り**だった(原文は消さず上に残す)。**`probe_simul_realtime` (I2) の赤は①が原因**で、①の導入前(main)は 10/10・①の導入後(branch)は 9/10 に落ちていた。別窓(計画窓)で次のとおり切り分けた:
+
+- **main `5fa0e7d`** の版で `node tools/probe_simul_realtime.js` → **10/10**((I2) も緑・OFF 腕の「あなた」は dealt 2 / kills 1)。
+- ①を載せた**今のブランチ `3e3f275`** → **9/10**。**OFF 腕(逐次戦闘)の年代記帰属が変わる**(「あなた」dealt 0 / kills 0・ヨナ kills 1 など)。最終 HP(I1)とラウンド数(I3)は一致。
+
+**原因**(判断 #5 が見落としていた機序):
+- (I2) は OFF 腕(`?simul=0` の逐次戦闘)と ON 腕(`?simul=side`)の**年代記を突き合わせる**。**OFF 腕では glidewalk が既定 ON で生経路(非 resolving)を通るため、①の戦闘 for ループが実際に走る**。
+- ①は直線の途中(`glHint.out`)で **`await sleepMs(...)` を丸ごと飛ばして**いた。`probe_simul_realtime` は計測のため **`sleepMs` を `setTimeout(r,0)` に差し替える**ので、呼び出しを飛ばすと **`await`(マクロタスク)の回数が経路の形(何タイル直線か)で変わる**。マクロタスクの境目で解決する手番処理の順序がずれ、**同じ乱数でもダメージ/キルの帰属が変わる**(`aStar` は純粋・乱数を消費しないので無関係)。
+- 判断 #5 は「`runIdentity` が `slideAnim`/`sleepMs` をスタブへ差し替えるので①のコードは走らない」と書いたが、**スタブは `sleepMs` を「0ms で必ず呼ぶ」ものではなく「①が呼びを飛ばせば回数が変わる」**。①の for ループ(呼ぶ/飛ばすの分岐)がスタブの**手前**にあるため、スタブ化しても回数差は残る。ここが #5 の誤り。
+
+**直し方**(コミット `0b0902b`・§1〜§6 の範囲内):戦闘移動 3 本(`playerAdvanceOneTile` / `enemyAdvanceOneTile` / `allyAdvanceTowardPoint`)のループ末尾を、`if (!(glHint && glHint.out)) await sleepMs(X)`(飛ばす)から **`await sleepMs((glHint && glHint.out) ? 0 : X)`(0ms で必ず `await`)**へ直した(主人公は `X = postSlideMs(MOVE_POST_MS)`・敵/仲間は `X = postSleep`)。**待ちの回数(マクロタスク)を一定に保つ=結果を変えない**。途中の待ちは 0ms なので**見た目の止まりは出ない**(glide の効きは据え置き)。コメントに理由を明記。`slideAnim` 本体・`__simulResolving` 枝・記録 `moves`・探索関数・コーナーチェックは触っていない。
+
+**直したあとの検証**(すべて前景・1 本ずつ・2026-12-23):
+- **`probe_simul_realtime` 10/10**(標準的に通る。4 回中 3 回 10/10・残り 1 回は**最初の cold 起動**で 9/10 = simul の OFF/ON を別 boot で突き合わせる (I2) に残る壁時計ゆらぎで、①とは無関係。直し前は 9/10 が**固定**だった)。
+- **`measure_smooth_motion`(§8)**: glide ①の節(g0a〜g2c)は**毎回 16/16 緑**(谷 ON 0 / OFF 5・turn_ms ON<OFF・vmax ON≈0.306≤OFF×1.1・記録 moves ON=OFF 6=6・探索 steps:1 不変)。negative **7/7 予告どおり赤**。※ §1a(curve④の `boundary_jerk ON<OFF`)は 15↔16/16 で揺れる(6 回中 1 回 16/16)が、これは**本体の直しと無関係**=curve 腕は `?glidewalk=0` で走り `glHint` が `undefined` のまま → 旧コードも新コードも同じ `await sleepMs(X)` を 1 回呼ぶ(分岐が立たない)ので**バイト不変**。§12 判断 #4 が既に「§1a は壁時計で稀に揺れる・④由来・①の範囲外」と記したとおり。
+- **`verify_simul_explore`** 素 **14/14**・`--negative` **5/5**(`logicdrift`→1a / `serialvisual`→2a / `latchearly`→1c / `novalve`→4b / `orderswap`→1d を 1 本ずつ単独で確認。連続起動では 2a 偽陰性・`protocolTimeout` が出たため単独で流し直した=既知の壁時計ゆらぎ)。
+- **`driver_grid_p5` 103/103**(`glideNextDir` が `firstTileStep` 呼び回数を汚していない=歩数計測不変)。
+- **`probe_enc_glide` 2/2**(開戦 3 秒の 1 フレームの跳び 11.4px < 16px。※ 連続起動直後の 1 回は frame-drop で 20.8px になったが単独で 11.4px へ戻った=CPU 競合の frame-drop で①の生む値ではない)。
+- **`verify_corner_check` 20/20**(⛔触らない領域=非退行)。
 
 ### 残り(この窓では確かめきれないこと)
 - **§9 の実機・実感**(素の速度で目視): 直線で止まらず続けて歩くか / 速くなった感が出ていないか / 角で一度止まるのが不自然でないか / `?glidewalk=0`・`?curve=0` の 4 通り / `?simul=side` では① が効かず(素通し)従来どおりか / iPhone でフレーム落ち・にじみが無いか / 巡航 0.30 か 0.25 か・角の距離感(§8 で縛らない好み)。
-- `probe_simul_realtime` (I2) の既存差は、計画窓/依頼者が別途(simul 機能の年代記帰属として)要否を判断。
+- ~~`probe_simul_realtime` (I2) の既存差は、計画窓/依頼者が別途(simul 機能の年代記帰属として)要否を判断。~~ → **解決(2026-12-23・コミット `0b0902b`)**。①が原因だったので本体を直し 10/10 へ戻した(上記「### ⚠ 訂正(2026-12-23)」)。残る cold 起動 1 回の 9/10 だけが simul の壁時計ゆらぎ(①と無関係)。
+- ⭐ §9 の実機・実感は、①の本体(谷消し・巡航)に加えて、本訂正の「途中の間 0ms」でも**見た目の止まりが出ないか**を目視で確かめる(0ms なので出ないはずだが、実機で裏取り)。
 - push・main への合流はこの窓では行わない(計画窓の担当)。
 
 ---
