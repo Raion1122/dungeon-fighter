@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
- * measure_smooth_motion.js — 「動きの角ばり」を数字で測る計測 + フェーズ④の受入
+ * measure_smooth_motion.js — 「動きの角ばり」を数字で測る計測 + フェーズ④/① の受入
  * ════════════════════════════════════════════════════════════════════════════════
- *   目的（2026-12-22 坂田さんの会議「全体的に滑らかに動かしたい」の下調べ → フェーズ④受入）:
+ *   目的（2026-12-22 坂田さんの会議「全体的に滑らかに動かしたい」の下調べ → フェーズ④/① 受入）:
  *     本番 index.html を実 Chrome（puppeteer-core）・http 配信で開き、
  *       A) 探索フェーズで主人公を**素の速度**（?autoplay 無し）で自動歩行させ、
  *          主人公と仲間1人のワールド座標を 1 フレームごとに記録する。
@@ -17,16 +17,29 @@
  *       - const 直読み    … index.html を Node 側で読み、HERO_POST_SLIDE_MS / MOVE_POST_MS の現値・
  *                          postSlideMs の ON 値・const eased の式を summary に出す（表を写経しない）。
  *       - 2 腕比較        … 既定（?curve ON）と ?curve=0 を 2 回測り、§0/§1/§2 の assert で ON<OFF を確かめる。
+ *
+ *   ⭐⭐ 2026-12-22 フェーズ①（依頼書 2026-12-22_smooth-motion-glidewalk.md §8）で**glide 腕**を追加:
+ *       戦闘の直線走行の「止まりの谷」を消す案。glide ON（既定）vs glide OFF（?glidewalk=0）を
+ *       **同じ固定直線レーン**で比べ（§2-6 のレーンぶれ対策＝レーンは幾何だけで選び他ユニットを盤外へ退ける）、
+ *         (g1a) 谷が消えた（stop_valleys ≤ 1） (g1b) combat.turn_ms が縮んだ (g1c) 速くなっていない（vmax ≤ OFF×1.1）
+ *         (g2a) 記録 moves（from/to/dur・tile 正規化）が ON=OFF（__simulResolving 不破壊）
+ *         (g2b) span/turns が ON=OFF（着地タイル列＝論理不変） (g2c) 探索 steps:1 の dwell/valleys が ON=OFF
+ *       を確かめる。④の §0/§1/§2 は**消さず**、curve 腕は ?glidewalk=0 で測って glide に食われないようにする。
+ *       ⚠ curve 腕も glide 腕も**レーンをピン留め**（幾何選択＋盤外退避）＝§2-6 の偽赤（ON/OFF 別レーン）を根絶。
+ *
  *       - --negative      … 本番 index.html を配信時に 1 箇所だけ壊し、担当の節が**赤くなる**ことを確かめる
- *                          （sharpstep=1a / nodwelltrim=1b-const / fastcruise=1c）。赤くならなければ exit 1。
- *       ⚠ 既存の出力（stop_valleys・right_angle_turns・vmax・span）は消さずに残す（④では谷数・直角回数は不変のはず）。
+ *                          （curve: sharpstep=1a / nodwelltrim=1b-const / fastcruise=1c /
+ *                            glide: glidekeepstop=g1a / fastglide=g1c / glidesnap=g2a / glidetouchexplore=g2c）。
+ *                          赤くならなければ exit 1。
+ *       ⚠ 既存の出力（stop_valleys・right_angle_turns・vmax・span）は消さずに残す。
  *
  *   ⚠ これは**計測 + 受入専用**。ゲームの振る舞いは一切変えない（verify_simul_explore.js の起動レシピを流用）。
  *      本体ファイルへは書かない（--negative の変異も「配信時のソースだけ」を壊し、ディスクの index.html は無改変）。
  *
  *   使い方:  node tools/measure_smooth_motion.js [--headful] [--port 9131]
- *            node tools/measure_smooth_motion.js --negative [sharpstep|nodwelltrim|fastcruise]
- *              （変異名を省くと 3 変異すべてを順に当てる）
+ *            node tools/measure_smooth_motion.js --negative [sharpstep|nodwelltrim|fastcruise|
+ *                                                            glidekeepstop|fastglide|glidesnap|glidetouchexplore]
+ *              （変異名を省くと 7 変異すべてを順に当てる）
  *   exit 0=すべて緑（negative では予告どおり赤）/ 1=assert 赤（negative では空振り）/
  *        2=環境不足（puppeteer/ブラウザ無し）/ 3=計測を作れなかった
  */
@@ -47,26 +60,44 @@ const URL  = 'http://localhost:' + PORT;
 const OUTDIR = 'C:/Users/PC_User/AppData/Local/df-duet/logs/20261222-150253';
 
 // ── 負のコントロール（依頼書 §8 の表）────────────────────────────────────────────
-//   配信時に index.html を 1 箇所だけ壊す。すべて curve ON 側だけを壊す（OFF 腕を正しい基準に保つため）。
-//   anchors はフェーズ④実装後の index.html に実在するユニーク文字列（見つからなければ throw）。
-const KNOWN_NEG = ['sharpstep', 'nodwelltrim', 'fastcruise'];
+//   配信時に index.html を 1 箇所だけ壊す。
+//   curve 変異は curve ON 側だけを壊す（OFF 腕を正しい基準に保つ）。
+//   glide 変異は glide の枝/定数/記録を壊す（glide ON 腕だけに出る）。
+//   anchors はフェーズ④/① 実装後の index.html に実在するユニーク文字列（見つからなければ throw）。
+const KNOWN_NEG = ['sharpstep', 'nodwelltrim', 'fastcruise',
+                   'glidekeepstop', 'fastglide', 'glidesnap', 'glidetouchexplore'];
 const MUT = {
+  // ── curve（フェーズ④）の負のコントロール（従来どおり）──
   // ease の ON 枝（smootherstep）に 3 周期のさざ波（0.14·sin(6πt)・両端は 0 で着地位置は不変）を
   //   足して「とげとげ」にする = 速さが細かく振れて boundary_jerk が OFF(quad) を**桁違い**に超え、
   //   1a が確実に赤になる。負のコントロールの判定は「担当の節(1a)が赤」= 巻き添えの赤（1c/2a 等）は許容。
-  //   （位置ステップ t<1?0:1 はワープ化で jerk→0、線形 t も cubic もピーク依存で quad との差が
-  //     小さく不安定だった・2026-12-22 実測。さざ波は jerk 差が大きく安定して赤になる。）
   sharpstep:   [['t * t * t * (t * (t * 6 - 15) + 10)', '(t * t * t * (t * (t * 6 - 15) + 10) + 0.14 * Math.sin(t * 18.84955592307))']],
   // 「間」を詰めない（ON でも 80→120） = dwell が縮まず const 直読みも 120 のまま
   nodwelltrim: [['return curveMode() === "on" ? 80 : baseMs;', 'return curveMode() === "on" ? 120 : baseMs;']],
   // ON のときだけ巡航を速く = vmax が OFF×1.05 を超える（巡航据え置き違反）
   fastcruise:  [['(now - startTime) / durationMs', '(now - startTime) / (curveMode() === "on" ? durationMs / 2.8 : durationMs)']],
+
+  // ── glide（フェーズ①）の負のコントロール ──
+  // glidekeepstop: glide ON でも「途中の谷を消さない」= glide の速度プロファイルを 0→0 ease(smootherstep)へ
+  //   すり替える。間飛ばしは起きても各タイルが速さ 0 へ落ちるので谷が残り、(g1a) が赤。
+  glidekeepstop: [['(gi && go) ? t : (go ? t * t : t * (2 - t))', '(t * t * t * (t * (t * 6 - 15) + 10))']],
+  // fastglide: 巡航速度を現行ピーク超へ（0.30 → 0.75）= glide ON の vmax が OFF×1.1 を超え、(g1c) が赤。
+  fastglide:   [['const GLIDE_CRUISE_PXMS = 0.30;', 'const GLIDE_CRUISE_PXMS = 0.75;']],
+  // glidesnap（§2-2 の罠）: __simulResolving の記録 dur を glidewalk 依存にする = glide ON と OFF で
+  //   記録 moves の dur がズレ、(g2a) が赤（= resolving/記録を触ると simul が崩れることの機械検査）。
+  glidesnap:   [['toX: toX, toY: toY, dur: durationMs });', 'toX: toX, toY: toY, dur: (typeof glidewalkMode === "function" && glidewalkMode() === "on" ? durationMs + 13 : durationMs) });']],
+  // glidetouchexplore: steps>=2 ガードと末尾ガードを外し、steps:1（探索）でも glide を効かせる =
+  //   探索 steps:1 が「間飛ばし」で dwell が縮み、(g2c) が赤（= ①が探索へ漏れることの機械検査）。
+  glidetouchexplore: [['steps >= 2', 'steps >= 1'], ['if (!glIsLast) {', 'if (true) {']],
 };
-const NEG_EXPECT = { sharpstep: ['1a'], nodwelltrim: ['1b-const'], fastcruise: ['1c'] };
+const NEG_EXPECT = {
+  sharpstep: ['1a'], nodwelltrim: ['1b-const'], fastcruise: ['1c'],
+  glidekeepstop: ['g1a'], fastglide: ['g1c'], glidesnap: ['g2a'], glidetouchexplore: ['g2c'],
+};
 
 const negArgRaw = arg('negative', null);
 const NEG     = (negArgRaw && KNOWN_NEG.includes(negArgRaw)) ? negArgRaw : null;
-const NEG_ALL = flag('negative') && !NEG;   // --negative 単独（or 不明名）= 3 変異すべて
+const NEG_ALL = flag('negative') && !NEG;   // --negative 単独（or 不明名）= 7 変異すべて
 
 let CURRENT_MUT = null;   // 配信中に適用する変異名（null = 無改変）
 
@@ -128,7 +159,7 @@ function startServer(port) {
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-// ── const 直読み（§8 (0b)）: 配信ソース（変異込み）と同じものを Node 側でも読んで拾う ──
+// ── const 直読み（§8 (0b)/(g0b)）: 配信ソース（変異込み）と同じものを Node 側でも読んで拾う ──
 function readIndexConsts(mutName) {
   let src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   src = transformSource(src, mutName || null);
@@ -141,10 +172,16 @@ function readIndexConsts(mutName) {
   const curveOnPostMs = gp ? parseInt(gp[1], 10) : null;
   const ge = src.match(/const\s+eased\s*=[\s\S]{0,220}?;/);
   const easedExpr = ge ? ge[0].replace(/\s+/g, ' ').trim() : null;
+  // [フェーズ①] glide の実ファイル確認（表を写経しない）
+  const gc = src.match(/const\s+GLIDE_CRUISE_PXMS\s*=\s*([0-9.]+)/);
+  const glideCruise = gc ? parseFloat(gc[1]) : null;
+  const hasGlidewalkMode = /function\s+glidewalkMode\s*\(/.test(src);
+  const hasGlideBranch = src.indexOf('(gi && go) ? t : (go ? t * t : t * (2 - t))') >= 0;
   return {
     heroPostBase, movePostBase, heroSlide, moveSlide, curveOnPostMs, easedExpr,
     easedUsesCurveMode: easedExpr ? /curveMode\(\)\s*===\s*"on"/.test(easedExpr) : false,
     easedHasSmootherstep: easedExpr ? /t \* t \* t \* \( ?t \* \( ?t \* 6 - 15 ?\) \+ 10 ?\)/.test(easedExpr) : false,
+    glideCruise, hasGlidewalkMode, hasGlideBranch,
   };
 }
 
@@ -244,35 +281,76 @@ async function sampleExplore(page) {
   });
 }
 
+// ── 固定直線レーンを選ぶ（幾何だけ＝敵湧きの座標差でぶれない・§2-6 の偽赤対策）＋他ユニットを盤外へ退ける。
+//    ブラウザ内で走る共通セットアップ（戦闘サンプル・探索 steps サンプルで流用）。
+const PIN_LANE_SETUP = function (minLen) {
+  const T = TILE_SIZE;
+  if (typeof MAPDEF === 'undefined' || !MAPDEF || !MAPDEF.rooms) return { err: 'no MAPDEF' };
+  const best = MAPDEF.rooms.reduce(function (b, r) { const a = (r.rect[2] - r.rect[0] + 1) * (r.rect[3] - r.rect[1] + 1); return (!b || a > b.a) ? { a: a, r: r } : b; }, null);
+  const rc = best.r.rect;
+  let lane = null;
+  for (let ty = rc[0]; ty <= rc[2]; ty++) {
+    let run = 0, start = 0;
+    for (let tx = rc[1]; tx <= rc[3]; tx++) {
+      const freeTile = !isTileWall(tx, ty);              // ⭐ 敵は見ない（幾何だけ）＝レーンはブート間で不変
+      if (freeTile) { if (run === 0) start = tx; run++; if (!lane || run > lane.len) lane = { ty: ty, x0: start, len: run }; } else run = 0;
+    }
+  }
+  if (!lane || lane.len < minLen) return { err: 'lane too short', len: lane ? lane.len : 0 };
+  // 盤外退避（測定ページ限り）: 敵・他仲間・主人公・heroPath をレーンから外して直線を完全に空ける。
+  if (typeof enemies !== 'undefined') for (const e of enemies) { if (e) { e.x = -99999; e.y = -99999; } }
+  const a0 = allies.filter(function (a) { return a && a.alive; })[0];
+  if (!a0) return { err: 'no ally' };
+  for (const a of allies.filter(function (a) { return a && a.alive; })) { if (a !== a0) { a.x = -99999; a.y = -99999; } }
+  try { playerX = -99999; playerY = -99999; } catch (e) {}
+  try { if (typeof heroPath !== 'undefined' && heroPath) heroPath.length = 0; } catch (e) {}
+  a0.x = lane.x0 * T + T / 2 - a0.def.displaySize / 2;
+  a0.y = lane.ty * T + T / 2 - a0.def.displaySize / 2;
+  return { ok: true, lane: lane, ds: a0.def.displaySize };
+};
+
 // ── B) 戦闘移動：allyAdvanceTowardPoint を素の timing で 6 タイル直接駆動し、仲間のワールド座標を記録 ──
-async function sampleCombatMove(page, durMs) {
-  const setup = await page.evaluate(() => {
+//    opts.resolvingCapture = true のときは __simulResolving で確定パスを 1 本走らせ、記録 moves を返す（§g2a）。
+async function sampleCombatMove(page, durMs, opts) {
+  opts = opts || {};
+  const setup = await page.evaluate((pinSrc) => {
     try {
+      // eslint-disable-next-line no-eval
+      const pin = eval('(' + pinSrc + ')')(8);
+      if (pin.err) return pin;
       const T = TILE_SIZE;
-      if (typeof MAPDEF === 'undefined' || !MAPDEF || !MAPDEF.rooms) return { err: 'no MAPDEF' };
-      const best = MAPDEF.rooms.reduce((b, r) => { const a = (r.rect[2] - r.rect[0] + 1) * (r.rect[3] - r.rect[1] + 1); return (!b || a > b.a) ? { a, r } : b; }, null);
-      const rc = best.r.rect;
-      const occ = new Set();
-      if (typeof enemies !== 'undefined') for (const e of enemies) if (e && e.alive) occ.add(Math.floor((e.x + e.def.displaySize / 2) / T) + ',' + Math.floor((e.y + e.def.displaySize / 2) / T));
-      let lane = null;
-      for (let ty = rc[0]; ty <= rc[2]; ty++) {
-        let run = 0, start = 0;
-        for (let tx = rc[1]; tx <= rc[3]; tx++) {
-          const free = !isTileWall(tx, ty) && !occ.has(tx + ',' + ty);
-          if (free) { if (run === 0) start = tx; run++; if (!lane || run > lane.len) lane = { ty, x0: start, len: run }; } else run = 0;
-        }
-      }
-      if (!lane || lane.len < 8) return { err: 'lane too short', len: lane ? lane.len : 0 };
-      const a0 = allies.filter(a => a && a.alive)[0];
-      if (!a0) return { err: 'no ally' };
-      a0.x = lane.x0 * T + T / 2 - a0.def.displaySize / 2;
-      a0.y = lane.ty * T + T / 2 - a0.def.displaySize / 2;
-      for (const a of allies.filter(a => a && a.alive).slice(1)) { a.x = -9999; a.y = -9999; }
-      window.__mv = { x0: lane.x0, ty: lane.ty, targetWX: (lane.x0 + 7) * T + T / 2, targetWY: lane.ty * T + T / 2 };
-      return { ok: true, lane };
+      window.__mv = { x0: pin.lane.x0, ty: pin.lane.ty, ds: pin.ds,
+        targetWX: (pin.lane.x0 + 7) * T + T / 2, targetWY: pin.lane.ty * T + T / 2 };
+      return { ok: true, lane: pin.lane };
     } catch (e) { return { err: String((e && e.message) || e) }; }
-  });
+  }, PIN_LANE_SETUP.toString());
   if (setup.err) return { err: setup.err };
+
+  if (opts.resolvingCapture) {
+    // 記録 moves を tile 正規化で控える（displaySize＝職業がブートで割れても差が出ないように）。
+    const moves = await page.evaluate(async () => {
+      try {
+        const T = TILE_SIZE;
+        const ds = window.__mv.ds;
+        window.__simulResolving = true;
+        window.__simulTurns = [];
+        window.__simulCurTurn = { moves: [], fx: [] };
+        const a0 = allies.filter(a => a && a.alive)[0];
+        await allyAdvanceTowardPoint(a0, window.__mv.targetWX, window.__mv.targetWY, { steps: 6, silent: true });
+        const raw = (window.__simulCurTurn.moves || []);
+        const mv = raw.map(m => ({
+          fromTX: Math.round((m.fromX + ds / 2 - T / 2) / T),
+          fromTY: Math.round((m.fromY + ds / 2 - T / 2) / T),
+          toTX:   Math.round((m.toX + ds / 2 - T / 2) / T),
+          toTY:   Math.round((m.toY + ds / 2 - T / 2) / T),
+          dur: m.dur,
+        }));
+        window.__simulResolving = false; window.__simulCurTurn = null; window.__simulTurns = null;
+        return mv;
+      } catch (e) { window.__simulResolving = false; return { err: String((e && e.message) || e) }; }
+    });
+    return { moves, lane: setup.lane };
+  }
 
   const samples = await page.evaluate(async (durMs) => {
     const out = [];
@@ -298,8 +376,47 @@ async function sampleCombatMove(page, durMs) {
   return { samples, lane: setup.lane };
 }
 
+// ── C) 探索 steps:1：allyAdvanceTowardPoint を {steps:1} で**何度も**叩いて直線を歩かせ、仲間の座標を記録。
+//    ①は steps:1 では構造的に no-op のはず（§2-3）＝ glide ON/OFF で dwell/valleys が不変（§g2c）。
+//    glidetouchexplore（ガードを外す変異）だと steps:1 にも glide が漏れて dwell が縮む＝(g2c) が赤。
+async function sampleExploreStep(page) {
+  const setup = await page.evaluate((pinSrc) => {
+    try {
+      // eslint-disable-next-line no-eval
+      const pin = eval('(' + pinSrc + ')')(7);
+      if (pin.err) return pin;
+      const T = TILE_SIZE;
+      window.__es = { x0: pin.lane.x0, ty: pin.lane.ty, n: 5,
+        goalWX: (pin.lane.x0 + 6) * T + T / 2, goalWY: pin.lane.ty * T + T / 2 };
+      return { ok: true, lane: pin.lane };
+    } catch (e) { return { err: String((e && e.message) || e) }; }
+  }, PIN_LANE_SETUP.toString());
+  if (setup.err) return { err: setup.err };
+  const samples = await page.evaluate(async () => {
+    const out = [];
+    const t0 = performance.now();
+    let running = true;
+    function tick(now) {
+      const t = now - t0;
+      try { const a0 = allies.filter(a => a && a.alive)[0]; out.push({ t, ax: a0 ? a0.x : null, ay: a0 ? a0.y : null }); } catch (e) {}
+      if (running) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    try {
+      const a0 = allies.filter(a => a && a.alive)[0];
+      for (let i = 0; i < window.__es.n; i++) {
+        await allyAdvanceTowardPoint(a0, window.__es.goalWX, window.__es.goalWY, { steps: 1, silent: true });
+      }
+    } catch (e) {}
+    await new Promise(r => setTimeout(r, 300));
+    running = false;
+    return out;
+  });
+  return { samples };
+}
+
 // ── 数値解析：速さ（px/ms）系列を作り、ゼロ付近の谷と直角ターンを数える ──
-const TELEPORT_PX = 60;   // TILE_SIZE(48) を超える単フレーム移動＝ワープ扱い
+const TELEPORT_PX = 120;  // TILE_SIZE(96) を超える単フレーム移動＝ワープ扱い
 function percentile(arr, p) {
   if (!arr.length) return 0;
   const s = [...arr].sort((a, b) => a - b);
@@ -352,10 +469,6 @@ function analyze(samples, key) {
 }
 
 // ── [フェーズ④ 受入の目盛り] boundary_jerk・dwell_ms ─────────────────────────────
-//   boundary_jerk = 平滑速さの 2 階差分（|a[i+1]-2a[i]+a[i-1]|）の、境界近傍の代表値。
-//     frame 数に依らずタイル境界だけを拾うため「上位 2×nBoundaries 個の平均」を返す
-//     （各タイルは加速の山と減速の谷で 2 個の鋭い曲率を持つ）。smootherstep は両端 jerk 0 なので
-//     quad より小さく、鋭いステップ（sharpstep）では巨大化する。
 function boundaryJerk(sp, nBoundaries) {
   if (!sp || sp.length < 4) return 0;
   const j = [];
@@ -365,9 +478,6 @@ function boundaryJerk(sp, nBoundaries) {
   const top = j.slice(0, Math.min(j.length, k));
   return top.reduce((s, v) => s + v, 0) / top.length;
 }
-//   dwell_ms = 各谷（速さが movingThresh 未満で連続する区間）の継続時間の中央値。
-//     先頭 idle（動き始める前）と末尾 idle（動き終えた後）は除外＝タイル境界の「間」だけを見る。
-//     *_POST_MS を詰めると縮む。
 function dwellMs(sp, vmax) {
   if (!sp || !sp.length) return 0;
   const thresh = (vmax || 1) * 0.15;
@@ -383,20 +493,49 @@ function dwellMs(sp, vmax) {
   durs.sort((a, b) => a - b);
   return durs[Math.floor(durs.length / 2)];
 }
+// [フェーズ①] turn_ms = 最初に動き出したフレームから最後に動いていたフレームまでの実時間。
+//   ①で途中の「間」と速さ 0 の谷が消えると縮む（§g1b）。
+function movingSpanMs(sp) {
+  if (!sp || !sp.length) return 0;
+  const vmax = percentile(sp.map(s => s.v), 0.95) || 1;
+  const th = vmax * 0.15;
+  let first = -1, last = -1;
+  for (let i = 0; i < sp.length; i++) { if (sp[i].v > th) { if (first < 0) first = i; last = i; } }
+  if (first < 0 || last <= first) return 0;
+  return Math.round(sp[last].t - sp[first].t);
+}
 
-// 1 腕（curve ON or OFF）を測って metrics を返す。
+// 1 腕（curve / glide の ON or OFF）を測って metrics を返す。
+//   opts.curveOff / opts.glideOff … ?curve=0 / ?glidewalk=0 を付ける。
+//   opts.wantExplore … 探索 L 字（PNG / §0a 用）。opts.wantMoves … 記録 moves（§g2a）。
+//   opts.wantExploreStep … 探索 steps:1（§g2c）。
 async function measureArm(browser, opts) {
-  const qs = opts.curveOff ? 'curve=0' : '';
-  const result = { curveOff: !!opts.curveOff };
-  // B) 戦闘移動（受入の主サンプル）
+  const parts = [];
+  if (opts.curveOff) parts.push('curve=0');
+  if (opts.glideOff) parts.push('glidewalk=0');
+  const qs = parts.join('&');
+  const result = { curveOff: !!opts.curveOff, glideOff: !!opts.glideOff };
+  // B) 戦闘移動（受入の主サンプル・レーンはピン留め）
   const pageB = await boot(browser, qs);
   await sleep(400);
   const cm = await sampleCombatMove(pageB, 6000);
-  await pageB.close();
-  if (cm.err) throw new Error('combat sample failed: ' + cm.err);
+  if (cm.err) { await pageB.close(); throw new Error('combat sample failed: ' + cm.err); }
   const cA = analyze(cm.samples, 'a');
   result.combat = { jerk: boundaryJerk(cA.sp, 6), dwell: dwellMs(cA.sp, cA.vmax), vmax: cA.vmax,
-    valleys: cA.valleys, turns: cA.turns, span: cA.span, movingFrac: cA.movingFrac, samples: cm.samples.length, sp: cA.sp };
+    valleys: cA.valleys, turns: cA.turns, span: cA.span, movingFrac: cA.movingFrac,
+    turnMs: movingSpanMs(cA.sp), samples: cm.samples.length, sp: cA.sp };
+  // 記録 moves（§g2a・同じピン留めレーンで確定パスを 1 本）
+  if (opts.wantMoves) {
+    const rc = await sampleCombatMove(pageB, 0, { resolvingCapture: true });
+    result.moves = (rc && Array.isArray(rc.moves)) ? rc.moves : null;
+  }
+  // 探索 steps:1（§g2c）
+  if (opts.wantExploreStep) {
+    const es = await sampleExploreStep(pageB);
+    if (!es.err && es.samples) { const eA = analyze(es.samples, 'a');
+      result.exploreStep = { valleys: eA.valleys, dwell: dwellMs(eA.sp, eA.vmax), vmax: eA.vmax, span: eA.span }; }
+  }
+  await pageB.close();
   // A) 探索（positive の PNG / §0a 用）
   if (opts.wantExplore) {
     const pageA = await boot(browser, qs);
@@ -416,7 +555,7 @@ async function measureArm(browser, opts) {
   return result;
 }
 
-// §0/§1/§2 の assert（戦闘移動を主サンプルに ON vs OFF を比べる）。
+// §0/§1/§2 の assert（curve・フェーズ④。戦闘移動を主サンプルに curve ON vs OFF を比べる）。
 function runAsserts(A) {
   const R = [];
   const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
@@ -446,6 +585,41 @@ function runAsserts(A) {
     `span ON=${oc.span} OFF=${fc.span} turns ON=${oc.turns} OFF=${fc.turns}`);
   return R;
 }
+
+// §g0/§g1/§g2 の assert（glide・フェーズ①。固定直線レーンで glide ON vs OFF を比べる）。
+function runGlideAsserts(A) {
+  const R = [];
+  const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
+  const on = A.on, off = A.off, c = A.consts;
+  const oc = on.combat, fc = off.combat;
+  // §g0 装置
+  add('g0a', 'glide combat サンプルが取れている（両腕とも span>0・同一ピン留めレーン）',
+    (oc.span > 0 && fc.span > 0 && Math.abs(oc.span - fc.span) <= 2 && oc.turns === fc.turns),
+    `on.span=${oc.span} off.span=${fc.span} on.turns=${oc.turns} off.turns=${fc.turns}`);
+  add('g0b', 'glidewalkMode / GLIDE_CRUISE_PXMS / glide 分岐が実ファイルに在る',
+    (c.hasGlidewalkMode && c.glideCruise != null && c.hasGlideBranch),
+    `glidewalkMode=${c.hasGlidewalkMode} GLIDE_CRUISE_PXMS=${c.glideCruise} glideBranch=${c.hasGlideBranch}`);
+  // §g1 ①の効き（glide ON＝既定）
+  add('g1a', 'stop_valleys glide ON ≤ 1（OFF＝直線の谷が並ぶ）',
+    (oc.valleys <= 1 && fc.valleys >= 2), `valleys ON=${oc.valleys} OFF=${fc.valleys}`);
+  add('g1b', 'combat.turn_ms glide ON < OFF（途中の間と速さの脈動が消えて縮む）',
+    (oc.turnMs > 0 && fc.turnMs > 0 && oc.turnMs < fc.turnMs), `turn_ms ON=${oc.turnMs} OFF=${fc.turnMs}`);
+  add('g1c', 'vmax glide ON ≤ OFF × 1.1（巡航が現行ピークを超えない＝速くなっていない）',
+    (oc.vmax <= fc.vmax * 1.1), `vmax ON=${oc.vmax.toFixed(4)} OFF=${fc.vmax.toFixed(4)} (OFF×1.1=${(fc.vmax * 1.1).toFixed(4)})`);
+  // §g2 恒等（非退行）
+  const movesEq = !!(on.moves && off.moves && on.moves.length > 0 && JSON.stringify(on.moves) === JSON.stringify(off.moves));
+  add('g2a', '記録 moves（from/to/dur・tile 正規化）が glide ON=OFF（__simulResolving を触っていない）',
+    movesEq, `on=${on.moves ? on.moves.length : '-'}件 off=${off.moves ? off.moves.length : '-'}件 equal=${movesEq}`);
+  add('g2b', 'span / right_angle_turns が glide ON=OFF（着地タイル列＝論理が不変）',
+    (Math.abs(oc.span - fc.span) <= 2 && oc.turns === fc.turns),
+    `span ON=${oc.span} OFF=${fc.span} turns ON=${oc.turns} OFF=${fc.turns}`);
+  const e1 = on.exploreStep, e0 = off.exploreStep;
+  const escOk = !!(e1 && e0 && Math.abs(e1.dwell - e0.dwell) <= 25 && Math.abs(e1.valleys - e0.valleys) <= 1);
+  add('g2c', '探索 steps:1 の dwell/valleys が glide ON=OFF（①が探索へ漏れていない＝§2-3）',
+    escOk, `dwell ON=${e1 ? e1.dwell.toFixed(0) : '-'} OFF=${e0 ? e0.dwell.toFixed(0) : '-'} valleys ON=${e1 ? e1.valleys : '-'} OFF=${e0 ? e0.valleys : '-'}`);
+  return R;
+}
+
 function printAsserts(R) {
   for (const r of R) console.log(`    ${r.pass ? '🟢' : '🔴'} §${r.sec} ${r.name} :: ${r.detail}`);
 }
@@ -499,17 +673,21 @@ async function plot(browser, data) {
       series.forEach(s => { g.fillStyle = s.color; g.fillText('■ ' + s.label, x + 8, ly); ly += 16; });
     }
     g.fillStyle = '#f2e9d0'; g.font = 'bold 20px sans-serif';
-    g.fillText('ダンジョンファイターズ — 動きの「角ばり」計測 (2026-12-22・素の速度・?curve ON)', 24, 30);
+    g.fillText('ダンジョンファイターズ — 動きの「角ばり」計測 (2026-12-22・素の速度)', 24, 30);
 
-    speedPanel(40, 70, 880, 220, '① 探索フェーズ 主人公のワールド速さ（谷=1マスごとの止まり）', d.explore.hero.sp, d.explore.hero.vmax, '#79c0ff',
+    speedPanel(40, 70, 880, 170, '① 探索フェーズ 主人公のワールド速さ（谷=1マスごとの止まり・?glidewalk=0）', d.explore.hero.sp, d.explore.hero.vmax, '#79c0ff',
       '止まりの谷=' + d.explore.hero.valleys + '回 / 直角ターン=' + d.explore.hero.turns + '回');
-    speedPanel(40, 330, 880, 200, '② 探索フェーズ 仲間のワールド速さ', d.explore.ally.sp, d.explore.ally.vmax, '#7ee787',
+    speedPanel(40, 270, 880, 150, '② 探索フェーズ 仲間のワールド速さ', d.explore.ally.sp, d.explore.ally.vmax, '#7ee787',
       '止まりの谷=' + d.explore.ally.valleys + '回 / 直角ターン=' + d.explore.ally.turns + '回');
-    if (d.combat) {
-      speedPanel(40, 570, 880, 200, '③ 戦闘移動プリミティブ 仲間のワールド速さ（6タイル連続・timingは本番と同一）', d.combat.sp, d.combat.vmax, '#ffa657',
-        '止まりの谷=' + d.combat.valleys + '回（＝タイル境界ごとに速さが0へ）');
+    if (d.combatOff) {
+      speedPanel(40, 450, 880, 160, '③ 戦闘移動 glide OFF（?glidewalk=0）— 6タイル直線（谷＝タイル境界ごとに速さ0へ）', d.combatOff.sp, d.combatOff.vmax, '#ffa657',
+        '止まりの谷=' + d.combatOff.valleys + '回 / turn_ms=' + d.combatOff.turnMs + 'ms');
     }
-    trajPanel(40, 810, 880, 200, '④ 探索の軌跡（直角に折れる＝4方向パスの角）', [
+    if (d.combatOn) {
+      speedPanel(40, 640, 880, 160, '④ 戦闘移動 glide ON（既定・フェーズ①）— 同じ直線を巡航で連結（谷が消える）', d.combatOn.sp, d.combatOn.vmax, '#ffd479',
+        '止まりの谷=' + d.combatOn.valleys + '回 / turn_ms=' + d.combatOn.turnMs + 'ms');
+    }
+    trajPanel(40, 830, 880, 180, '⑤ 探索の軌跡（直角に折れる＝4方向パスの角）', [
       { label: '主人公', color: '#79c0ff', pts: d.explore.heroPts },
       { label: '仲間', color: '#7ee787', pts: d.explore.allyPts },
     ]);
@@ -533,13 +711,21 @@ async function plot(browser, data) {
     try {
       for (const v of variants) {
         CURRENT_MUT = v;
-        console.log('\n[measure] === 負のコントロール: ' + v + ' ===');
-        const consts = readIndexConsts(v);
-        const on  = await measureArm(browser, { curveOff: false, wantExplore: false });
-        const off = await measureArm(browser, { curveOff: true,  wantExplore: false });
-        on.consts = consts;
-        const R = runAsserts({ on, off });
         const expect = NEG_EXPECT[v] || [];
+        const isGlide = expect.length && expect[0].charAt(0) === 'g';
+        console.log('\n[measure] === 負のコントロール: ' + v + (isGlide ? ' (glide)' : ' (curve)') + ' ===');
+        const consts = readIndexConsts(v);
+        let R;
+        if (isGlide) {
+          const on  = await measureArm(browser, { glideOff: false, wantMoves: true, wantExploreStep: true });
+          const off = await measureArm(browser, { glideOff: true,  wantMoves: true, wantExploreStep: true });
+          R = runGlideAsserts({ on, off, consts });
+        } else {
+          const on  = await measureArm(browser, { curveOff: false, glideOff: true });
+          const off = await measureArm(browser, { curveOff: true,  glideOff: true });
+          on.consts = consts;
+          R = runAsserts({ on, off });
+        }
         const reds = R.filter(r => !r.pass).map(r => r.sec);
         const caught = expect.every(sec => reds.includes(sec));
         printAsserts(R);
@@ -556,41 +742,50 @@ async function plot(browser, data) {
     process.exit(allCaught ? 0 : 1);
   }
 
-  // ── 本番（positive）: ON / OFF を測って PNG + summary + assert ──
+  // ── 本番（positive）: curve(④) と glide(①) を測って PNG + summary + assert ──
   try {
     CURRENT_MUT = null;
     const consts = readIndexConsts(null);
-    console.log('[measure] ON 腕（既定・?curve ON）を測定…');
-    const on  = await measureArm(browser, { curveOff: false, wantExplore: true });
-    console.log('[measure] OFF 腕（?curve=0）を測定…');
-    const off = await measureArm(browser, { curveOff: true,  wantExplore: true });
-    on.consts = consts;
+    // curve 腕（フェーズ④）: glide に食われないよう **?glidewalk=0** で per-tile ease を見る。
+    console.log('[measure] curve ON 腕（既定 ease・?glidewalk=0）を測定…');
+    const curveOn  = await measureArm(browser, { curveOff: false, glideOff: true, wantExplore: true });
+    console.log('[measure] curve OFF 腕（?curve=0 & ?glidewalk=0）を測定…');
+    const curveOff = await measureArm(browser, { curveOff: true,  glideOff: true });
+    curveOn.consts = consts;
+    const Rcurve = runAsserts({ on: curveOn, off: curveOff });
+    // glide 腕（フェーズ①）: 固定直線レーンで glide ON（既定）vs OFF（?glidewalk=0）。
+    console.log('[measure] glide ON 腕（既定・直線グライド）を測定…');
+    const glideOn  = await measureArm(browser, { glideOff: false, wantMoves: true, wantExploreStep: true });
+    console.log('[measure] glide OFF 腕（?glidewalk=0）を測定…');
+    const glideOff = await measureArm(browser, { glideOff: true,  wantMoves: true, wantExploreStep: true });
+    const Rglide = runGlideAsserts({ on: glideOn, off: glideOff, consts });
 
     const data = {
       explore: {
-        hero: { sp: on.exploreHero.sp, vmax: on.exploreHero.vmax, valleys: on.exploreHero.valleys, turns: on.exploreHero.turns },
-        ally: { sp: on.exploreAlly.sp, vmax: on.exploreAlly.vmax, valleys: on.exploreAlly.valleys, turns: on.exploreAlly.turns },
-        heroPts: on.exploreSamples.map(s => [s.px, s.py]),
-        allyPts: on.exploreSamples.map(s => [s.ax, s.ay]),
+        hero: { sp: curveOn.exploreHero.sp, vmax: curveOn.exploreHero.vmax, valleys: curveOn.exploreHero.valleys, turns: curveOn.exploreHero.turns },
+        ally: { sp: curveOn.exploreAlly.sp, vmax: curveOn.exploreAlly.vmax, valleys: curveOn.exploreAlly.valleys, turns: curveOn.exploreAlly.turns },
+        heroPts: curveOn.exploreSamples.map(s => [s.px, s.py]),
+        allyPts: curveOn.exploreSamples.map(s => [s.ax, s.ay]),
       },
-      combat: { sp: on.combat.sp, vmax: on.combat.vmax, valleys: on.combat.valleys, turns: on.combat.turns },
+      combatOff: { sp: glideOff.combat.sp, vmax: glideOff.combat.vmax, valleys: glideOff.combat.valleys, turnMs: glideOff.combat.turnMs },
+      combatOn:  { sp: glideOn.combat.sp,  vmax: glideOn.combat.vmax,  valleys: glideOn.combat.valleys,  turnMs: glideOn.combat.turnMs },
     };
     const png = await plot(browser, data);
     const outPng = path.join(OUTDIR, 'smooth_motion_overview.png');
     fs.writeFileSync(outPng, png);
 
-    const R = runAsserts({ on, off });
+    const R = Rcurve.concat(Rglide);
 
     const summary = {
-      consts: on.consts,
-      on: {
-        combat: { jerk: +on.combat.jerk.toFixed(5), dwell_ms: Math.round(on.combat.dwell), vmax: +on.combat.vmax.toFixed(4), stop_valleys: on.combat.valleys, right_angle_turns: on.combat.turns, span: on.combat.span },
-        explore_hero: { jerk: +on.exploreHero.jerk.toFixed(5), dwell_ms: Math.round(on.exploreHero.dwell), vmax: +on.exploreHero.vmax.toFixed(4), stop_valleys: on.exploreHero.valleys, right_angle_turns: on.exploreHero.turns, span: on.exploreHero.span },
-        explore_ally: { jerk: +on.exploreAlly.jerk.toFixed(5), dwell_ms: Math.round(on.exploreAlly.dwell), vmax: +on.exploreAlly.vmax.toFixed(4), stop_valleys: on.exploreAlly.valleys, right_angle_turns: on.exploreAlly.turns, span: on.exploreAlly.span },
+      consts: consts,
+      curve: {
+        on: { jerk: +curveOn.combat.jerk.toFixed(5), dwell_ms: Math.round(curveOn.combat.dwell), vmax: +curveOn.combat.vmax.toFixed(4), stop_valleys: curveOn.combat.valleys, right_angle_turns: curveOn.combat.turns, span: curveOn.combat.span },
+        off: { jerk: +curveOff.combat.jerk.toFixed(5), dwell_ms: Math.round(curveOff.combat.dwell), vmax: +curveOff.combat.vmax.toFixed(4), stop_valleys: curveOff.combat.valleys, right_angle_turns: curveOff.combat.turns, span: curveOff.combat.span },
+        explore_hero: { jerk: +curveOn.exploreHero.jerk.toFixed(5), dwell_ms: Math.round(curveOn.exploreHero.dwell), vmax: +curveOn.exploreHero.vmax.toFixed(4), stop_valleys: curveOn.exploreHero.valleys, right_angle_turns: curveOn.exploreHero.turns, span: curveOn.exploreHero.span },
       },
-      off: {
-        combat: { jerk: +off.combat.jerk.toFixed(5), dwell_ms: Math.round(off.combat.dwell), vmax: +off.combat.vmax.toFixed(4), stop_valleys: off.combat.valleys, right_angle_turns: off.combat.turns, span: off.combat.span },
-        explore_hero: { jerk: +off.exploreHero.jerk.toFixed(5), dwell_ms: Math.round(off.exploreHero.dwell), vmax: +off.exploreHero.vmax.toFixed(4), stop_valleys: off.exploreHero.valleys, right_angle_turns: off.exploreHero.turns, span: off.exploreHero.span },
+      glide: {
+        on:  { turn_ms: glideOn.combat.turnMs,  vmax: +glideOn.combat.vmax.toFixed(4),  stop_valleys: glideOn.combat.valleys,  right_angle_turns: glideOn.combat.turns,  span: glideOn.combat.span,  moves: glideOn.moves ? glideOn.moves.length : null, explore_step: glideOn.exploreStep || null },
+        off: { turn_ms: glideOff.combat.turnMs, vmax: +glideOff.combat.vmax.toFixed(4), stop_valleys: glideOff.combat.valleys, right_angle_turns: glideOff.combat.turns, span: glideOff.combat.span, moves: glideOff.moves ? glideOff.moves.length : null, explore_step: glideOff.exploreStep || null },
       },
       asserts: R.map(r => ({ sec: r.sec, pass: r.pass, detail: r.detail })),
       png: outPng,
@@ -598,7 +793,7 @@ async function plot(browser, data) {
     fs.writeFileSync(path.join(OUTDIR, 'smooth_motion_summary.json'), JSON.stringify(summary, null, 2));
     console.log('\n[measure] === 数値サマリ ===');
     console.log(JSON.stringify(summary, null, 2));
-    console.log('\n[measure] === 受入 assert ===');
+    console.log('\n[measure] === 受入 assert（§0/§1/§2＝curve④ / §g0/§g1/§g2＝glide①）===');
     printAsserts(R);
     const anyFail = R.some(r => !r.pass);
     const n = R.length, ok = R.filter(r => r.pass).length;
