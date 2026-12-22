@@ -23739,6 +23739,46 @@
     const BACKLINE_SIDE     = 88;   // バックラインの左右オフセット (2列配置)
     const BACKLINE_IN_POSITION_TOLERANCE = 160; // この距離以内なら「配置についた」扱い
 
+    /* ══════════════════════════════════════════════════════════════════════════
+     * simulExplore — 探索フェーズの仲間追従を「全員同時に動いて見える」へ (依頼書 2026-12-21)
+     *   ⭐ 追従先 (どのタイルへ動くか) の計算は今の電車方式のまま 1 人ずつ確定する。変えるのは
+     *      **見た目の滑りだけ** = 確定パスで論理を最終タイルへ置き from→to を控え、再生パスで重ねて流す。
+     *      敵は既に exploreEnemyTurn の Promise.all で同時 = 仲間をそれへ揃える。
+     *   ⚠⚠ 戦闘 ATB (?simul) と違い、探索は**素の速度で走る検証** (realplay probe) がある。本丸は
+     *      「論理バイト一致」= 素朴な Promise.all は不可 (getUnitOccupiedTiles が滑り途中座標を読み合い
+     *      firstTileStep の 1 歩が変わる) → 確定 (今の順) + 再生 (重ねる) の型を使う (依頼書 §4)。
+     *   撤退 ?simulexplore=0 で今の「1 人ずつ」直列へ戻す。autoplay>1 (検証ツール) は従来経路 (安全弁)。
+     * ══════════════════════════════════════════════════════════════════════════ */
+    function simulExploreMode() {                 // "off" | "on"
+      try { return new URLSearchParams(location.search).get("simulexplore") === "0" ? "off" : "on"; }
+      catch (e) { return "on"; }                  // 既定 ON (依頼書 判断1)
+    }
+    function simulExploreEngaged() {
+      if (simulExploreMode() === "off") return false;
+      // ⭐ 安全弁 (依頼書 §4-4): autoplay>1 (graph 系 driver) は従来の直列経路 = 着地/ラッチ不変。
+      //   ⚠ 素の速度 probe (realplay) は autoplay を立てないので**ここは通る** = 本丸は確定パスの論理一致。
+      if ((window.__autoplay || 1) > 1 && !window.__simulForce) return false; /*VALVE_EXPLORE*/
+      return true;
+    }
+    /* 確定パスで控えた仲間の滑り (__simulTurns[].moves) を「完全同時」(ずらし 0・依頼書 判断2 あ) で
+     * 重ねて流す (= 敵の exploreEnemyTurn と同じ Promise.all)。論理座標はもう最終位置 = ここは見た目専用。
+     *   決定論テスト (window.__simulCollapse) / autoplay>1: 壁時計を畳んで即座に最終位置へ置く。 */
+    async function simulExploreReplay(turns) {
+      if (!turns || !turns.length) return;
+      const speed = (window.__autoplay || 1);
+      const dms = (ms) => (speed > 1 ? Math.max(8, Math.floor(ms / speed)) : ms);
+      const pending = [];
+      for (const t of turns) {
+        for (const f of (t.fx || [])) { try { f.play(); } catch (e) {} }
+        for (const m of (t.moves || [])) {
+          if (window.__simulCollapse || speed > 1) { try { m.setPos(m.toX, m.toY); } catch (e) {} continue; }
+          pending.push(slideAnim(m.setPos, m.fromX, m.fromY, m.toX, m.toY, dms(m.dur || MOVE_SLIDE_MS)).catch(() => {}));
+        }
+      }
+      if (pending.length) await Promise.all(pending);
+    }
+    if (typeof window !== "undefined") window.__simulExploreReplay = function () { return simulExploreReplay(window.__simulTurns); };  // 検証用シーム
+
     // 探索ターン: プレイヤーが 1 タイル移動するたびに、仲間が「電車方式」で跡を辿る
     //   先頭仲間 → プレイヤーの旧タイル
     //   2人目以降 → 前の仲間の旧タイル
@@ -23759,24 +23799,47 @@
           const cy = a.y + a.def.displaySize / 2;
           return { tx: Math.floor(cx / TILE_SIZE), ty: Math.floor(cy / TILE_SIZE) };
         });
-        for (let i = 0; i < aliveAllies.length; i++) {
-          if (encounterActive || encounterRunning) break;
-          const ally = aliveAllies[i];
-          const targetTile = (i === 0) ? oldPlayerTile : startTiles[i - 1];
-          const myStart = startTiles[i];
-          // 1 タイル追従。行き先が無い / 既に到達しているなら **移動だけ** を飛ばす。
-          // ⚠ ここを continue で抜けると、定位置に居る仲間が下の道中詠唱まで飛ばされる。
-          if (targetTile && myStart && !(myStart.tx === targetTile.tx && myStart.ty === targetTile.ty)) {
-            const wx = targetTile.tx * TILE_SIZE + TILE_SIZE / 2;
-            const wy = targetTile.ty * TILE_SIZE + TILE_SIZE / 2;
-            await allyAdvanceTowardPoint(ally, wx, wy, {
-              steps: 1, slideMs: 600, postSleep: 40, silent: true,   // ★探索は 1 タイル (P5)
-            });
+        /* ── [simulExplore 依頼書 §4-2] 確定パス + 再生パス ──
+         *   engage 時は下の for ループを「即時に解決する確定パス」として回し (slideAnim が論理を同期確定し
+         *   from→to を控える・sleepMs は畳む)、ループ後に simulExploreReplay が全員の滑りを完全同時 (ずらし
+         *   0) で重ねて再生する。⭐ 電車順 (この i ループ・startTiles スナップショット) は 1 バイトも変えない。
+         *   ⚠ exploreAllyTurnRunning は確定+再生の両方を跨いで true のまま (grid_p5 の waitQuiet 不破壊)。*/
+        const __simulOn = simulExploreEngaged();
+        if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; }
+        try {
+          for (let i = 0; i < aliveAllies.length; i++) {
+            if (encounterActive || encounterRunning) break;
+            const ally = aliveAllies[i];
+            let targetTile = (i === 0) ? oldPlayerTile : startTiles[i - 1];
+            const myStart = startTiles[i];
+            /*SIMUL_EXPLORE_DRIFT*/
+            if (__simulOn) {
+              // 仲間 1 人 = 1 手番。slideAnim で控えた滑りはここへ束ねられ、再生でまとめて同時に出る。
+              window.__simulCurTurn = { actor: { kind: "ally", ally: ally }, side: "party", moves: [], fx: [] };
+              window.__simulTurns.push(window.__simulCurTurn);
+            }
+            // 1 タイル追従。行き先が無い / 既に到達しているなら **移動だけ** を飛ばす。
+            // ⚠ ここを continue で抜けると、定位置に居る仲間が下の道中詠唱まで飛ばされる。
+            if (targetTile && myStart && !(myStart.tx === targetTile.tx && myStart.ty === targetTile.ty)) {
+              const wx = targetTile.tx * TILE_SIZE + TILE_SIZE / 2;
+              const wy = targetTile.ty * TILE_SIZE + TILE_SIZE / 2;
+              await allyAdvanceTowardPoint(ally, wx, wy, {
+                steps: 1, slideMs: 600, postSleep: 40, silent: true,   // ★探索は 1 タイル (P5)
+              });
+            }
+            // ★#19 STEP5 道中詠唱。exploreAllyTurn の呼び口は 1 箇所 (heroAI の 1 タイル到達) だけ
+            //   なので「たまに呼ばれない」経路は原理的に存在しない (依頼書 §2-7)。
+            // 主人公はここに入れない。heroAI は 1 タイル前進の同期ループで、await を挟むと前進が止まる。
+            if (ACTION_PRIORITY_ON) await apTryTravelCast(ally);
           }
-          // ★#19 STEP5 道中詠唱。exploreAllyTurn の呼び口は 1 箇所 (heroAI の 1 タイル到達) だけ
-          //   なので「たまに呼ばれない」経路は原理的に存在しない (依頼書 §2-7)。
-          // 主人公はここに入れない。heroAI は 1 タイル前進の同期ループで、await を挟むと前進が止まる。
-          if (ACTION_PRIORITY_ON) await apTryTravelCast(ally);
+        } finally {
+          if (__simulOn) {
+            window.__simulResolving = false;
+            window.__simulCurTurn = null;
+            /*SIMUL_EXPLORE_LATCH*/
+            try { await simulExploreReplay(window.__simulTurns); } catch (e) {}   // 完全同時に重ねて再生 (見た目専用)
+            window.__simulTurns = null;
+          }
         }
       } finally {
         exploreAllyTurnRunning = false;
@@ -23865,13 +23928,29 @@
         const wx = pTX * TILE_SIZE + TILE_SIZE / 2;
         const wy = pTY * TILE_SIZE + TILE_SIZE / 2;
         const aliveAllies = allies.filter(a => a.alive);
-        for (const ally of aliveAllies) {
-          if (encounterActive || encounterRunning) break;
-          const d = Math.hypot(ally.x - playerX, ally.y - playerY);
-          if (d < 160) continue;  // 既に近い仲間は動かさない
-          await allyAdvanceTowardPoint(ally, wx, wy, {
-            steps: 1, slideMs: 600, postSleep: 30, silent: true,   // ★探索は 1 タイル (P5)
-          });
+        // [simulExplore 判断3] 置き去り救済も同じ「確定 + 再生」で同時化する (exploreAllyTurn と同型)。
+        const __simulOn = simulExploreEngaged();
+        if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; }
+        try {
+          for (const ally of aliveAllies) {
+            if (encounterActive || encounterRunning) break;
+            const d = Math.hypot(ally.x - playerX, ally.y - playerY);
+            if (d < 160) continue;  // 既に近い仲間は動かさない
+            if (__simulOn) {
+              window.__simulCurTurn = { actor: { kind: "ally", ally: ally }, side: "party", moves: [], fx: [] };
+              window.__simulTurns.push(window.__simulCurTurn);
+            }
+            await allyAdvanceTowardPoint(ally, wx, wy, {
+              steps: 1, slideMs: 600, postSleep: 30, silent: true,   // ★探索は 1 タイル (P5)
+            });
+          }
+        } finally {
+          if (__simulOn) {
+            window.__simulResolving = false;
+            window.__simulCurTurn = null;
+            try { await simulExploreReplay(window.__simulTurns); } catch (e) {}
+            window.__simulTurns = null;
+          }
         }
       } finally {
         exploreAllyTurnRunning = false;
