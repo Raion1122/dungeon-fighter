@@ -313,17 +313,45 @@ const PIN_LANE_SETUP = function (minLen) {
 //    opts.resolvingCapture = true のときは __simulResolving で確定パスを 1 本走らせ、記録 moves を返す（§g2a）。
 async function sampleCombatMove(page, durMs, opts) {
   opts = opts || {};
-  const setup = await page.evaluate((pinSrc) => {
+  // pin = glide 腕（§2-6 の指示どおり glide 腕だけレーンをピン留め）。resolving 記録は必ず pin。
+  //   curve 腕（フェーズ④）は pin しない＝従来どおりの敵占有を見たレーン選択で、④の測り方を 1 バイトも変えない。
+  const pin = !!(opts.pin || opts.resolvingCapture);
+  const setup = await page.evaluate((pinSrc, pinArg) => {
     try {
-      // eslint-disable-next-line no-eval
-      const pin = eval('(' + pinSrc + ')')(8);
-      if (pin.err) return pin;
       const T = TILE_SIZE;
-      window.__mv = { x0: pin.lane.x0, ty: pin.lane.ty, ds: pin.ds,
-        targetWX: (pin.lane.x0 + 7) * T + T / 2, targetWY: pin.lane.ty * T + T / 2 };
-      return { ok: true, lane: pin.lane };
+      if (typeof MAPDEF === 'undefined' || !MAPDEF || !MAPDEF.rooms) return { err: 'no MAPDEF' };
+      if (pinArg) {
+        // eslint-disable-next-line no-eval
+        const p = eval('(' + pinSrc + ')')(8);
+        if (p.err) return p;
+        window.__mv = { x0: p.lane.x0, ty: p.lane.ty, ds: p.ds,
+          targetWX: (p.lane.x0 + 7) * T + T / 2, targetWY: p.lane.ty * T + T / 2 };
+        return { ok: true, lane: p.lane };
+      }
+      // 非 pin（curve 腕＝フェーズ④ 従来）: 敵占有を見てレーンを選ぶ（主人公・敵は動かさない）。
+      const best = MAPDEF.rooms.reduce((b, r) => { const a = (r.rect[2] - r.rect[0] + 1) * (r.rect[3] - r.rect[1] + 1); return (!b || a > b.a) ? { a, r } : b; }, null);
+      const rc = best.r.rect;
+      const occ = new Set();
+      if (typeof enemies !== 'undefined') for (const e of enemies) if (e && e.alive) occ.add(Math.floor((e.x + e.def.displaySize / 2) / T) + ',' + Math.floor((e.y + e.def.displaySize / 2) / T));
+      let lane = null;
+      for (let ty = rc[0]; ty <= rc[2]; ty++) {
+        let run = 0, start = 0;
+        for (let tx = rc[1]; tx <= rc[3]; tx++) {
+          const freeTile = !isTileWall(tx, ty) && !occ.has(tx + ',' + ty);
+          if (freeTile) { if (run === 0) start = tx; run++; if (!lane || run > lane.len) lane = { ty, x0: start, len: run }; } else run = 0;
+        }
+      }
+      if (!lane || lane.len < 8) return { err: 'lane too short', len: lane ? lane.len : 0 };
+      const a0 = allies.filter(a => a && a.alive)[0];
+      if (!a0) return { err: 'no ally' };
+      a0.x = lane.x0 * T + T / 2 - a0.def.displaySize / 2;
+      a0.y = lane.ty * T + T / 2 - a0.def.displaySize / 2;
+      for (const a of allies.filter(a => a && a.alive).slice(1)) { a.x = -9999; a.y = -9999; }
+      window.__mv = { x0: lane.x0, ty: lane.ty, ds: a0.def.displaySize,
+        targetWX: (lane.x0 + 7) * T + T / 2, targetWY: lane.ty * T + T / 2 };
+      return { ok: true, lane };
     } catch (e) { return { err: String((e && e.message) || e) }; }
-  }, PIN_LANE_SETUP.toString());
+  }, PIN_LANE_SETUP.toString(), pin);
   if (setup.err) return { err: setup.err };
 
   if (opts.resolvingCapture) {
@@ -515,10 +543,10 @@ async function measureArm(browser, opts) {
   if (opts.glideOff) parts.push('glidewalk=0');
   const qs = parts.join('&');
   const result = { curveOff: !!opts.curveOff, glideOff: !!opts.glideOff };
-  // B) 戦闘移動（受入の主サンプル・レーンはピン留め）
+  // B) 戦闘移動（受入の主サンプル）。glide 腕（wantMoves）だけレーンをピン留め、curve 腕は④従来の選び方。
   const pageB = await boot(browser, qs);
   await sleep(400);
-  const cm = await sampleCombatMove(pageB, 6000);
+  const cm = await sampleCombatMove(pageB, 6000, { pin: !!opts.wantMoves });
   if (cm.err) { await pageB.close(); throw new Error('combat sample failed: ' + cm.err); }
   const cA = analyze(cm.samples, 'a');
   result.combat = { jerk: boundaryJerk(cA.sp, 6), dwell: dwellMs(cA.sp, cA.vmax), vmax: cA.vmax,
