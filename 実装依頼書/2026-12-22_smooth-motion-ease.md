@@ -246,9 +246,59 @@ py tools/add_changelog.py "<b>キャラの動きをなめらかに</b> — 1マ�
 
 ---
 
-## 12. 実装結果
+## 12. 実装結果（2026-12-22・非対話の実装窓・branch `duet/20261222-191248`）
 
-（実装窓が埋める）
+### コミット（それぞれ別・依頼どおり4本）
+| # | hash | 件名 |
+|---|---|---|
+| 1 | `03de4a7` | docs(impl-request): フェーズ④『ease をやわらげ間を詰める』を承認済へ(おすすめのまま) ＝本依頼書 §3 ステータス＋`README.md` 行を**承認済(2026-12-22・おすすめのまま)**へ |
+| 2 | `34447c5` | tools(smooth-motion): measure に受入の目盛りを追加(§8・ゲーム変更とは別) |
+| 3 | `cf392ad` | feat(smooth-motion): 1タイルの ease を smootherstep へ・着地後の間を80msへ(§4〜§6)＋ changelog |
+| 4 | （本コミット） | docs(impl-request): §12 実装結果を記録 |
+
+### 実装した中身（判断点のおすすめのまま）
+- **判断点1 = (あ) smootherstep 5次**。`slideAnim` の**非 resolving 枝の `const eased` 1行だけ**を
+  `(curveMode()==="on") ? t*t*t*(t*(t*6-15)+10) : 従来 easeInOutQuad` に。⛔ `__simulResolving` 枝は**バイト不変**（`git diff --cached index.html` で確認・差分は意図した5 hunk のみ、cornerCheck 混入なし）。
+- **判断点2 = (あ) 120→80**。`postSlideMs(baseMs){ return curveMode()==="on" ? 80 : baseMs; }` を新設し、
+  `sleepMs(HERO_POST_SLIDE_MS)`（探索主人公・1か所）/ `sleepMs(MOVE_POST_MS)`（直読み1か所）/ 戦闘移動の既定
+  `const postSleep = … : MOVE_POST_MS`（`enemyAdvanceOneTile`・`allyAdvanceTowardPoint` の2か所）を `postSlideMs(…)` 経由へ。
+  定数 `HERO_POST_SLIDE_MS` / `MOVE_POST_MS` の値（120）自体は不変＝`?curve=0` で元値に戻る。
+  ⛔ 探索の仲間追従の explicit `postSleep:40/30` は**触っていない**（既定を通らないため不変）。
+- **判断点3 = 据え置き**。`HERO_SLIDE_MS` / `MOVE_SLIDE_MS`（380）は不変。
+- `curveMode()`（`?curve=0`→off / それ以外→on・try/catch・既定 ON）を新設。セーブには一切書かない。
+
+### 受入（`measure_smooth_motion.js`・§8）— すべて緑
+- **positive 2腕（ON vs OFF）= 8/8 緑**: boundary_jerk ON=0.020 < OFF=0.061 / const curveOnPostMs=80(<120) /
+  dwell ON=173 < OFF=182 / vmax ON=0.463 ≤ OFF 0.465×1.05 / stop_valleys 5=5 / span 576=576・turns 0=0 /
+  §0 装置（サンプル取得・const 実読み smootherstep=true）も緑。
+- **負のコントロール 3 変異 = 3/3 予告どおり赤**: `nodwelltrim`→1b-const 赤（curveOnPost=120）/ `fastcruise`→1c 赤（vmax 1.19 > OFF×1.05）/
+  `sharpstep`→1a 赤（jerk ON=0.134 > OFF=0.066）。
+
+### golden 非退行（素速度 realplay / autoplay・いずれも基準どおり）
+`verify_simul_explore` 素 **14/14** ＋ `--negative` **5/5**（logicdrift/serialvisual/latchearly/novalve/orderswap 全て予告どおり赤。
+serialvisual・latchearly は 5 連続起動で protocolTimeout(exit3)になり**単独で再実行して赤を確認**＝壁時計由来の空振り）/
+`driver_grid_p5` **103/103** / `probe_raider_a2_realplay` **12/12** / `probe_temple_a2_realplay` **5/5** /
+`probe_wreck_realplay` **7/7** / `driver_graph_arrows` **80/80** / `driver_trap_disarm` **44/44**。
+（OFF 腕の探索は仲間の 640ms 直列ずらしが維持＝`verify_simul_explore` 2b で gaps≈[656,672]ms を実測・探索の `postSleep` 不変の裏取り）
+
+### 判断したこと（非対話なので妥当側を選んだ点）
+1. **§8 sharpstep の変異内容を依頼書の `t<1?0:1` から替えた**。`t<1?0:1`（位置ステップ）は 1 フレーム 48px のワープ状になり
+   `vmax` が p95=0→`||1` フォールバックへ落ち jerk が 0 になって**担当の 1a を鳴らせなかった**（実測）。線形 `t` もピークが低く
+   jerk が quad を下回り不発。最終的に **smootherstep＋3周期のさざ波**（両端 0 で着地位置不変）にして jerk を quad の約2倍へ押し上げ、
+   安定して 1a を赤にした（負のコントロールの判定は「担当の節が赤」＝巻き添えの 1c/2a 赤は許容）。この経緯は `measure_smooth_motion.js` のコメントに明記。
+2. **touchresolving（§8 の罠の手検査）は「resolving 枝の setPos を ease 経由にしても verify_simul_explore は赤にならない」という結果**だった。
+   静的な中点 setPos も、非同期の smootherstep アニメ setPos も試したが**どちらも 14/14 のまま**。`probe_simul_realtime`（戦闘）も 10/10 のまま。
+   理由＝控える `moves` 配列（from/to/dur）は不変なので**再生が最終位置へ正しく着地**し、探索の論理は**事前スナップショット（電車順）**を読むため
+   瞬間の confirm 座標は論理の着地に効かない。つまり罠が効くのは**記録する moves/confirm のターゲットを壊したとき**で、それは
+   組み込み負のコントロール `logicdrift`（confirm のターゲットを壊す）が**1a で赤**になり既に担保している。いずれにせよ ④ は resolving 枝を
+   **バイト不変**にしているので simul は影響なし（素 14/14・realtime 10/10 で確認）。手検査の一時変更は**元に戻し済み・コミットに入れていない**。
+3. **dwell の縮みは実測 9ms（ON 173 / OFF 182）と小さい**。smootherstep は quad より両端がゆるく「間」の前後に低速の尾が伸びるため、
+   120→80 の 40ms 差が尾で相殺される。判定の本体は **const 直読み（ON=80）**＝確実側で、dwell は補助。ON<OFF は満たしている。
+
+### 残り（実機・依頼者判断＝§9）
+- 素の速度での**体感**: 歩き・前進の“とげとげ”が和らいだか／速くなった感が出ていないか／`?curve=0` で従来へ戻るか／iPhone でのフレーム落ち・絵のにじみ。
+- smootherstep か easeInOutSine か・80ms か 70/90ms か＝**目で好みを決める余地**（§承認前1・2）。計測は ON<OFF を裏取るだけで好みは判定しない。
+- 参考スクショ（コミットしない）= 作業場所 `tmp/curve_on.png` / `tmp/curve_off.png`（素速度・探索フェーズ）。計測グラフ = `logs/20261222-150253/smooth_motion_overview.png`。
 
 ---
 
