@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /*
- * measure_smooth_motion.js — 「動きの角ばり」を数字で測る計測スクリプト（ゲーム本体は触らない）
+ * measure_smooth_motion.js — 「動きの角ばり」を数字で測る計測 + フェーズ④の受入
  * ════════════════════════════════════════════════════════════════════════════════
- *   目的（2026-12-22 坂田さんの会議「全体的に滑らかに動かしたい」の下調べ）:
+ *   目的（2026-12-22 坂田さんの会議「全体的に滑らかに動かしたい」の下調べ → フェーズ④受入）:
  *     本番 index.html を実 Chrome（puppeteer-core）・http 配信で開き、
  *       A) 探索フェーズで主人公を**素の速度**（?autoplay 無し）で自動歩行させ、
  *          主人公と仲間1人のワールド座標を 1 フレームごとに記録する。
@@ -11,11 +11,24 @@
  *     そこから「速さが 0 になる瞬間（1 マスごとの止まり）」「直角に曲がる所」を数える。
  *     最後にブラウザ内の canvas へ速度カーブ＋軌跡を描き、PNG で logs に保存する。
  *
- *   ⚠ これは**計測専用**。ゲームの振る舞いは一切変えない（verify_simul_explore.js の
- *      起動レシピを流用）。本体ファイルへは書かない。
+ *   ⭐ 2026-12-22 フェーズ④（依頼書 2026-12-22_smooth-motion-ease.md §8）で**受入の目盛り**を追加:
+ *       - boundary_jerk … 平滑速さの 2 階差分の、タイル境界近傍の代表値（smootherstep は quad より小）。
+ *       - dwell_ms       … 各谷で速さが movingThresh 未満で連続した時間の中央値（*_POST_MS を詰めると縮む）。
+ *       - const 直読み    … index.html を Node 側で読み、HERO_POST_SLIDE_MS / MOVE_POST_MS の現値・
+ *                          postSlideMs の ON 値・const eased の式を summary に出す（表を写経しない）。
+ *       - 2 腕比較        … 既定（?curve ON）と ?curve=0 を 2 回測り、§0/§1/§2 の assert で ON<OFF を確かめる。
+ *       - --negative      … 本番 index.html を配信時に 1 箇所だけ壊し、担当の節が**赤くなる**ことを確かめる
+ *                          （sharpstep=1a / nodwelltrim=1b-const / fastcruise=1c）。赤くならなければ exit 1。
+ *       ⚠ 既存の出力（stop_valleys・right_angle_turns・vmax・span）は消さずに残す（④では谷数・直角回数は不変のはず）。
+ *
+ *   ⚠ これは**計測 + 受入専用**。ゲームの振る舞いは一切変えない（verify_simul_explore.js の起動レシピを流用）。
+ *      本体ファイルへは書かない（--negative の変異も「配信時のソースだけ」を壊し、ディスクの index.html は無改変）。
  *
  *   使い方:  node tools/measure_smooth_motion.js [--headful] [--port 9131]
- *   exit 0=計測できた / 2=環境不足（puppeteer/ブラウザ無し）/ 3=計測を作れなかった
+ *            node tools/measure_smooth_motion.js --negative [sharpstep|nodwelltrim|fastcruise]
+ *              （変異名を省くと 3 変異すべてを順に当てる）
+ *   exit 0=すべて緑（negative では予告どおり赤）/ 1=assert 赤（negative では空振り）/
+ *        2=環境不足（puppeteer/ブラウザ無し）/ 3=計測を作れなかった
  */
 'use strict';
 
@@ -32,6 +45,42 @@ const HEADFUL = flag('headful');
 const PORT = parseInt(arg('port', '9131'), 10);
 const URL  = 'http://localhost:' + PORT;
 const OUTDIR = 'C:/Users/PC_User/AppData/Local/df-duet/logs/20261222-150253';
+
+// ── 負のコントロール（依頼書 §8 の表）────────────────────────────────────────────
+//   配信時に index.html を 1 箇所だけ壊す。すべて curve ON 側だけを壊す（OFF 腕を正しい基準に保つため）。
+//   anchors はフェーズ④実装後の index.html に実在するユニーク文字列（見つからなければ throw）。
+const KNOWN_NEG = ['sharpstep', 'nodwelltrim', 'fastcruise'];
+const MUT = {
+  // ease の ON 枝（smootherstep）に 3 周期のさざ波（0.14·sin(6πt)・両端は 0 で着地位置は不変）を
+  //   足して「とげとげ」にする = 速さが細かく振れて boundary_jerk が OFF(quad) を**桁違い**に超え、
+  //   1a が確実に赤になる。負のコントロールの判定は「担当の節(1a)が赤」= 巻き添えの赤（1c/2a 等）は許容。
+  //   （位置ステップ t<1?0:1 はワープ化で jerk→0、線形 t も cubic もピーク依存で quad との差が
+  //     小さく不安定だった・2026-12-22 実測。さざ波は jerk 差が大きく安定して赤になる。）
+  sharpstep:   [['t * t * t * (t * (t * 6 - 15) + 10)', '(t * t * t * (t * (t * 6 - 15) + 10) + 0.14 * Math.sin(t * 18.84955592307))']],
+  // 「間」を詰めない（ON でも 80→120） = dwell が縮まず const 直読みも 120 のまま
+  nodwelltrim: [['return curveMode() === "on" ? 80 : baseMs;', 'return curveMode() === "on" ? 120 : baseMs;']],
+  // ON のときだけ巡航を速く = vmax が OFF×1.05 を超える（巡航据え置き違反）
+  fastcruise:  [['(now - startTime) / durationMs', '(now - startTime) / (curveMode() === "on" ? durationMs / 2.8 : durationMs)']],
+};
+const NEG_EXPECT = { sharpstep: ['1a'], nodwelltrim: ['1b-const'], fastcruise: ['1c'] };
+
+const negArgRaw = arg('negative', null);
+const NEG     = (negArgRaw && KNOWN_NEG.includes(negArgRaw)) ? negArgRaw : null;
+const NEG_ALL = flag('negative') && !NEG;   // --negative 単独（or 不明名）= 3 変異すべて
+
+let CURRENT_MUT = null;   // 配信中に適用する変異名（null = 無改変）
+
+function transformSource(src, mutName) {
+  if (!mutName) return src;
+  const rules = MUT[mutName];
+  if (!rules) throw new Error('unknown negative variant: ' + mutName);
+  let out = src;
+  for (const [from, to] of rules) {
+    if (out.indexOf(from) < 0) throw new Error('mutation anchor not found [' + mutName + ']: ' + from);
+    out = out.split(from).join(to);
+  }
+  return out;
+}
 
 function loadPuppeteer() {
   try { return require('puppeteer-core'); } catch (e) {}
@@ -60,16 +109,44 @@ function startServer(port) {
         if (u === '/') u = '/index.html';
         const fp = path.join(ROOT, u);
         if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.statusCode = 404; res.end('404'); return; }
+        // index.html だけは --negative の変異をかけて配る（ディスクは無改変）。
+        if (u === '/index.html' && CURRENT_MUT) {
+          const src = transformSource(fs.readFileSync(fp, 'utf8'), CURRENT_MUT);
+          res.setHeader('Content-Type', MIME['.html']);
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(src);
+          return;
+        }
         res.setHeader('Content-Type', MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
         res.setHeader('Cache-Control', 'no-store');
         fs.createReadStream(fp).pipe(res);
-      } catch (e) { res.statusCode = 500; res.end('500'); }
+      } catch (e) { res.statusCode = 500; res.end('500 ' + ((e && e.message) || e)); }
     });
     srv.on('error', reject);
     srv.listen(port, () => resolve(srv));
   });
 }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+// ── const 直読み（§8 (0b)）: 配信ソース（変異込み）と同じものを Node 側でも読んで拾う ──
+function readIndexConsts(mutName) {
+  let src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  src = transformSource(src, mutName || null);
+  const num = (re) => { const m = src.match(re); return m ? parseInt(m[1], 10) : null; };
+  const heroPostBase = num(/const\s+HERO_POST_SLIDE_MS\s*=\s*(\d+)/);
+  const movePostBase = num(/const\s+MOVE_POST_MS\s*=\s*(\d+)/);
+  const heroSlide    = num(/const\s+HERO_SLIDE_MS\s*=\s*(\d+)/);
+  const moveSlide    = num(/const\s+MOVE_SLIDE_MS\s*=\s*(\d+)/);
+  const gp = src.match(/function\s+postSlideMs[\s\S]{0,180}?curveMode\(\)\s*===\s*"on"\s*\?\s*(\d+)\s*:/);
+  const curveOnPostMs = gp ? parseInt(gp[1], 10) : null;
+  const ge = src.match(/const\s+eased\s*=[\s\S]{0,220}?;/);
+  const easedExpr = ge ? ge[0].replace(/\s+/g, ' ').trim() : null;
+  return {
+    heroPostBase, movePostBase, heroSlide, moveSlide, curveOnPostMs, easedExpr,
+    easedUsesCurveMode: easedExpr ? /curveMode\(\)\s*===\s*"on"/.test(easedExpr) : false,
+    easedHasSmootherstep: easedExpr ? /t \* t \* t \* \( ?t \* \( ?t \* 6 - 15 ?\) \+ 10 ?\)/.test(easedExpr) : false,
+  };
+}
 
 async function newPage(browser) {
   const page = await browser.newPage();
@@ -110,12 +187,7 @@ async function boot(browser, qs) {
 
 // ── A) 探索：探索スライドの本番プリミティブ heroSlideOneTileExplore を**素の timing**で
 //        L 字パス（右→下）に沿って駆動し、主人公＋仲間1人のワールド座標をフレーム記録する。
-//   なぜ自動歩行を直に測らないか: headless では開幕 DM ナレ/バックライン整列待ちで前進が
-//   止まり素の自動歩行が進まない。heroSlideOneTileExplore は自動歩行が 1 タイルごとに呼ぶ
-//   まさにその関数なので、アニメの性質（タイルごとの ease + 停止 + 仲間追従）は本番と同一。
-//   L 字にするのは 4 方向パスの「直角の折れ」を 1 回必ず通すため。
 async function sampleExplore(page) {
-  // 自分で駆動するため、フレーム駆動の自動歩行/敵接近を止める
   await page.evaluate(() => { try { window.heroAI = function () {}; window.moveEnemies = function () {}; } catch (e) {} });
   return page.evaluate(async () => {
     const T = TILE_SIZE;
@@ -124,7 +196,6 @@ async function sampleExplore(page) {
     const occ = new Set();
     if (typeof enemies !== 'undefined') for (const e of enemies) if (e && e.alive) occ.add(Math.floor((e.x + e.def.displaySize / 2) / T) + ',' + Math.floor((e.y + e.def.displaySize / 2) / T));
     const free = (tx, ty) => !isTileWall(tx, ty) && !occ.has(tx + ',' + ty);
-    // 部屋内で、右へ 6・下へ 4 の L 字が全部床になる起点を探す
     let start = null, goal = null;
     for (let ty = rc[0]; ty <= rc[2] - 4 && !start; ty++) {
       for (let tx = rc[1]; tx <= rc[3] - 6; tx++) {
@@ -138,16 +209,12 @@ async function sampleExplore(page) {
     const path = aStar(start.tx, start.ty, goal.tx, goal.ty, null);   // 4 方向パス（必ず直角に折れる）
     if (!path || !path.length) return { err: 'aStar 失敗' };
 
-    // 開幕のスライド/ダイアログで固まった状態を解除し、移動アニメだけを隔離する。
-    //   （skill-check / 罠 / ナレ待ちは探索ターンの副作用で、移動アニメ本体ではない。
-    //     headless では誰も閉じないので待ちが固まる → stub して外す。仲間追従 exploreAllyTurn は残す。）
     try { heroSliding = false; encounterActive = false; } catch (e) {}
     window.waitSkillCheckIdle = () => Promise.resolve();
     window.runRoomSearchCheck = () => {};
     window.runTrapDisarmCheck = () => {};
     window.checkTrapTrigger = () => {};
 
-    // 主人公を起点へ、仲間は 1 タイル後ろへ縦に並べる
     playerX = start.tx * T + SNAP_X_OFFSET; playerY = start.ty * T + SNAP_Y_OFFSET;
     const al = allies.filter(a => a && a.alive);
     for (let i = 0; i < al.length; i++) { const a = al[i]; a.x = (start.tx - 1 - i) * T + T / 2 - a.def.displaySize / 2; a.y = start.ty * T + T / 2 - a.def.displaySize / 2; }
@@ -178,10 +245,7 @@ async function sampleExplore(page) {
 }
 
 // ── B) 戦闘移動：allyAdvanceTowardPoint を素の timing で 6 タイル直接駆動し、仲間のワールド座標を記録 ──
-//   戦闘の 1 手番は base 1 タイルだが、per-tile のスライド（380ms ease ＋ 120ms 停止）は同一。
-//   連続タイルの「速さの脈動」を測るため steps=6 を明示して 1 本の直線走行を作る（timing は本番と同じ）。
 async function sampleCombatMove(page, durMs) {
-  // 開いている水平レーンを 1 本選び、仲間をその左端へ置き、右へ 6 タイル進ませる
   const setup = await page.evaluate(() => {
     try {
       const T = TILE_SIZE;
@@ -203,7 +267,6 @@ async function sampleCombatMove(page, durMs) {
       if (!a0) return { err: 'no ally' };
       a0.x = lane.x0 * T + T / 2 - a0.def.displaySize / 2;
       a0.y = lane.ty * T + T / 2 - a0.def.displaySize / 2;
-      // ほかの仲間・主人公をどかして経路を塞がせない
       for (const a of allies.filter(a => a && a.alive).slice(1)) { a.x = -9999; a.y = -9999; }
       window.__mv = { x0: lane.x0, ty: lane.ty, targetWX: (lane.x0 + 7) * T + T / 2, targetWY: lane.ty * T + T / 2 };
       return { ok: true, lane };
@@ -211,7 +274,6 @@ async function sampleCombatMove(page, durMs) {
   });
   if (setup.err) return { err: setup.err };
 
-  // サンプラ（rAF）を回しつつ allyAdvanceTowardPoint を 6 タイル駆動
   const samples = await page.evaluate(async (durMs) => {
     const out = [];
     const t0 = performance.now();
@@ -227,7 +289,6 @@ async function sampleCombatMove(page, durMs) {
     requestAnimationFrame(tick);
     try {
       const a0 = allies.filter(a => a && a.alive)[0];
-      // silent:true でログ/ロール表示を抑制、steps=6 で 6 タイル連続（timing は本番と同一）
       await allyAdvanceTowardPoint(a0, window.__mv.targetWX, window.__mv.targetWY, { steps: 6, silent: true });
     } catch (e) {}
     await new Promise(r => setTimeout(r, 400));
@@ -238,9 +299,6 @@ async function sampleCombatMove(page, durMs) {
 }
 
 // ── 数値解析：速さ（px/ms）系列を作り、ゼロ付近の谷と直角ターンを数える ──
-//   頑健化: ①1 フレームで 1 タイル超（>60px）動いたらワープ/場面転換とみなし除外（アニメではない）
-//           ②速さは 4 フレームの移動平均で均す（rAF のゆらぎ・単発スパイクを消す）
-//           ③vmax は 95 パーセンタイル（単発スパイクに引っ張られない）
 const TELEPORT_PX = 60;   // TILE_SIZE(48) を超える単フレーム移動＝ワープ扱い
 function percentile(arr, p) {
   if (!arr.length) return 0;
@@ -270,31 +328,126 @@ function analyze(samples, key) {
   const vmax = percentile(sp.map(s => s.v), 0.95) || 1;
   const movingThresh = vmax * 0.15;
   const moving = sp.filter(s => s.v > movingThresh);
-  // 谷検出：動いていた速さが谷（< 30% vmax）まで落ち込み、その前後に山（> 60% vmax）がある箇所＝タイル境界
   let valleys = 0; let inPeak = false;
   for (let i = 0; i < sp.length; i++) {
     const v = sp[i].v;
     if (v > vmax * 0.6) { inPeak = true; }
     else if (v < vmax * 0.30 && inPeak) {
-      // 谷に落ちた。次に再び山へ戻れば 1 回の「止まり」
       let rebound = false;
       for (let j = i + 1; j < Math.min(sp.length, i + 40); j++) { if (sp[j].v > vmax * 0.6) { rebound = true; break; } if (sp[j].v > vmax * 0.30) continue; }
       if (rebound) { valleys++; inPeak = false; }
     }
   }
-  // 直角ターン検出：動いている間に、速度ベクトルが水平主体→垂直主体（またはその逆）へ切り替わった回数
   let turns = 0; let prevAxis = null;
   for (const s of sp) {
-    if (s.v < vmax * 0.3) { continue; }          // 停止中は無視（軸を持ち越す）
+    if (s.v < vmax * 0.3) { continue; }
     const axis = Math.abs(s.vx) >= Math.abs(s.vy) ? 'H' : 'V';
     if (prevAxis && axis !== prevAxis) turns++;
     prevAxis = axis;
   }
-  // 位置レンジ（本当に移動したかの裏取り）
   const xs = samples.map(s => s[kx]).filter(v => v != null);
   const ys = samples.map(s => s[ky]).filter(v => v != null);
   const span = (xs.length && ys.length) ? Math.round(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))) : 0;
   return { sp, vmax, movingFrac: sp.length ? moving.length / sp.length : 0, valleys, turns, teleports, span };
+}
+
+// ── [フェーズ④ 受入の目盛り] boundary_jerk・dwell_ms ─────────────────────────────
+//   boundary_jerk = 平滑速さの 2 階差分（|a[i+1]-2a[i]+a[i-1]|）の、境界近傍の代表値。
+//     frame 数に依らずタイル境界だけを拾うため「上位 2×nBoundaries 個の平均」を返す
+//     （各タイルは加速の山と減速の谷で 2 個の鋭い曲率を持つ）。smootherstep は両端 jerk 0 なので
+//     quad より小さく、鋭いステップ（sharpstep）では巨大化する。
+function boundaryJerk(sp, nBoundaries) {
+  if (!sp || sp.length < 4) return 0;
+  const j = [];
+  for (let i = 1; i < sp.length - 1; i++) j.push(Math.abs(sp[i + 1].v - 2 * sp[i].v + sp[i - 1].v));
+  j.sort((a, b) => b - a);
+  const k = Math.max(4, 2 * Math.max(1, nBoundaries || 1));
+  const top = j.slice(0, Math.min(j.length, k));
+  return top.reduce((s, v) => s + v, 0) / top.length;
+}
+//   dwell_ms = 各谷（速さが movingThresh 未満で連続する区間）の継続時間の中央値。
+//     先頭 idle（動き始める前）と末尾 idle（動き終えた後）は除外＝タイル境界の「間」だけを見る。
+//     *_POST_MS を詰めると縮む。
+function dwellMs(sp, vmax) {
+  if (!sp || !sp.length) return 0;
+  const thresh = (vmax || 1) * 0.15;
+  let firstMove = -1, lastMove = -1;
+  for (let i = 0; i < sp.length; i++) { if (sp[i].v > thresh) { if (firstMove < 0) firstMove = i; lastMove = i; } }
+  if (firstMove < 0 || lastMove <= firstMove) return 0;
+  const durs = []; let runStart = -1;
+  for (let i = firstMove; i <= lastMove; i++) {
+    if (sp[i].v < thresh) { if (runStart < 0) runStart = i; }
+    else { if (runStart >= 0) { durs.push(sp[i].t - sp[runStart].t); runStart = -1; } }
+  }
+  if (!durs.length) return 0;
+  durs.sort((a, b) => a - b);
+  return durs[Math.floor(durs.length / 2)];
+}
+
+// 1 腕（curve ON or OFF）を測って metrics を返す。
+async function measureArm(browser, opts) {
+  const qs = opts.curveOff ? 'curve=0' : '';
+  const result = { curveOff: !!opts.curveOff };
+  // B) 戦闘移動（受入の主サンプル）
+  const pageB = await boot(browser, qs);
+  await sleep(400);
+  const cm = await sampleCombatMove(pageB, 6000);
+  await pageB.close();
+  if (cm.err) throw new Error('combat sample failed: ' + cm.err);
+  const cA = analyze(cm.samples, 'a');
+  result.combat = { jerk: boundaryJerk(cA.sp, 6), dwell: dwellMs(cA.sp, cA.vmax), vmax: cA.vmax,
+    valleys: cA.valleys, turns: cA.turns, span: cA.span, movingFrac: cA.movingFrac, samples: cm.samples.length, sp: cA.sp };
+  // A) 探索（positive の PNG / §0a 用）
+  if (opts.wantExplore) {
+    const pageA = await boot(browser, qs);
+    await sleep(800);
+    const ex = await sampleExplore(pageA);
+    await pageA.close();
+    if (ex.err) throw new Error('explore sample failed: ' + ex.err);
+    const hero = analyze(ex.samples, 'p');
+    const ally = analyze(ex.samples, 'a');
+    result.exploreHero = { jerk: boundaryJerk(hero.sp, ex.pathLen), dwell: dwellMs(hero.sp, hero.vmax), vmax: hero.vmax,
+      valleys: hero.valleys, turns: hero.turns, span: hero.span, sp: hero.sp };
+    result.exploreAlly = { jerk: boundaryJerk(ally.sp, ex.pathLen), dwell: dwellMs(ally.sp, ally.vmax), vmax: ally.vmax,
+      valleys: ally.valleys, turns: ally.turns, span: ally.span, sp: ally.sp };
+    result.exploreSamples = ex.samples;
+    result.pathLen = ex.pathLen;
+  }
+  return result;
+}
+
+// §0/§1/§2 の assert（戦闘移動を主サンプルに ON vs OFF を比べる）。
+function runAsserts(A) {
+  const R = [];
+  const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
+  const c = A.on.consts, oc = A.on.combat, fc = A.off.combat;
+  // §0 装置
+  add('0a', 'combat（＋explore）サンプルが取れている',
+    (oc.span > 0 && (!A.on.exploreHero || A.on.exploreHero.span > 0)),
+    `combat.span=${oc.span} exploreHero.span=${A.on.exploreHero ? A.on.exploreHero.span : '-'}`);
+  add('0b', 'const eased / *_POST_MS / postSlideMs を実ファイルから拾えている',
+    (!!c.easedExpr && c.heroPostBase != null && c.movePostBase != null && c.curveOnPostMs != null && c.easedUsesCurveMode && c.easedHasSmootherstep),
+    `eased=${c.easedExpr ? '拾えた' : 'MISSING'} usesCurveMode=${c.easedUsesCurveMode} smootherstep=${c.easedHasSmootherstep} heroPost=${c.heroPostBase} movePost=${c.movePostBase} curveOnPost=${c.curveOnPostMs}`);
+  // §1 ④の効き（ON＝既定）
+  add('1a', 'boundary_jerk ON < OFF（曲線がやわらかい）',
+    (oc.jerk < fc.jerk), `jerk ON=${oc.jerk.toFixed(5)} OFF=${fc.jerk.toFixed(5)}`);
+  add('1b-const', 'const: curve ON の *_POST_MS = 80（< 基準 120）',
+    (c.curveOnPostMs === 80 && c.heroPostBase != null && c.curveOnPostMs < c.heroPostBase && c.curveOnPostMs < c.movePostBase),
+    `curveOnPostMs=${c.curveOnPostMs} base=${c.heroPostBase}/${c.movePostBase}`);
+  add('1b-dwell', 'dwell_ms ON < OFF（間が縮んだ）',
+    (oc.dwell < fc.dwell), `dwell ON=${oc.dwell.toFixed(0)} OFF=${fc.dwell.toFixed(0)}`);
+  add('1c', 'vmax ON ≤ OFF × 1.05（速くなっていない）',
+    (oc.vmax <= fc.vmax * 1.05), `vmax ON=${oc.vmax.toFixed(4)} OFF=${fc.vmax.toFixed(4)} (OFF×1.05=${(fc.vmax * 1.05).toFixed(4)})`);
+  // §2 恒等（非退行）
+  add('2a', 'stop_valleys ON ≒ OFF（谷の数はほぼ不変）',
+    (Math.abs(oc.valleys - fc.valleys) <= 1), `valleys ON=${oc.valleys} OFF=${fc.valleys}`);
+  add('2b', 'span / right_angle_turns ON = OFF（経路不変）',
+    (Math.abs(oc.span - fc.span) <= 2 && oc.turns === fc.turns),
+    `span ON=${oc.span} OFF=${fc.span} turns ON=${oc.turns} OFF=${fc.turns}`);
+  return R;
+}
+function printAsserts(R) {
+  for (const r of R) console.log(`    ${r.pass ? '🟢' : '🔴'} §${r.sec} ${r.name} :: ${r.detail}`);
 }
 
 // ── canvas 描画（ブラウザ内）→ PNG スクショ ──
@@ -313,7 +466,6 @@ async function plot(browser, data) {
     function speedPanel(x, y, w, h, title, sp, vmax, color, note) {
       panelFrame(x, y, w, h, title);
       const tmax = sp.length ? sp[sp.length - 1].t : 1;
-      // y=0 基線
       g.strokeStyle = '#3a3324'; g.beginPath(); g.moveTo(x, y + h - 20); g.lineTo(x + w, y + h - 20); g.stroke();
       g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath();
       sp.forEach((s, i) => {
@@ -328,7 +480,6 @@ async function plot(browser, data) {
     }
     function trajPanel(x, y, w, h, title, series) {
       panelFrame(x, y, w, h, title);
-      // バウンディング
       let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
       series.forEach(s => s.pts.forEach(p => { if (p[0] == null) return; minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]); }));
       const sx = (maxx - minx) || 1, sy = (maxy - miny) || 1;
@@ -339,7 +490,6 @@ async function plot(browser, data) {
         let started = false;
         s.pts.forEach(p => { if (p[0] == null) return; const px = ox + p[0] * sc, py = oy + p[1] * sc; if (!started) { g.moveTo(px, py); started = true; } else g.lineTo(px, py); });
         g.stroke();
-        // 始点/終点
         const first = s.pts.find(p => p[0] != null), last = [...s.pts].reverse().find(p => p[0] != null);
         if (first) { g.fillStyle = s.color; g.beginPath(); g.arc(ox + first[0] * sc, oy + first[1] * sc, 4, 0, 7); g.fill(); }
         if (last) { g.fillStyle = '#fff'; g.beginPath(); g.arc(ox + last[0] * sc, oy + last[1] * sc, 3, 0, 7); g.fill(); }
@@ -349,7 +499,7 @@ async function plot(browser, data) {
       series.forEach(s => { g.fillStyle = s.color; g.fillText('■ ' + s.label, x + 8, ly); ly += 16; });
     }
     g.fillStyle = '#f2e9d0'; g.font = 'bold 20px sans-serif';
-    g.fillText('ダンジョンファイターズ — 動きの「角ばり」計測 (2026-12-22・素の速度)', 24, 30);
+    g.fillText('ダンジョンファイターズ — 動きの「角ばり」計測 (2026-12-22・素の速度・?curve ON)', 24, 30);
 
     speedPanel(40, 70, 880, 220, '① 探索フェーズ 主人公のワールド速さ（谷=1マスごとの止まり）', d.explore.hero.sp, d.explore.hero.vmax, '#79c0ff',
       '止まりの谷=' + d.explore.hero.valleys + '回 / 直角ターン=' + d.explore.hero.turns + '回');
@@ -375,61 +525,91 @@ async function plot(browser, data) {
   const browserPath = findBrowser();
   const srv = await startServer(PORT);
   const browser = await puppeteer.launch({ executablePath: browserPath, headless: !HEADFUL, args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
-  try {
-    // A) 探索（探索スライドのプリミティブを素の timing で L 字駆動）
-    console.log('[measure] A) 探索スライドを素の timing で L 字パス駆動…');
-    const pageA = await boot(browser, '');
-    await sleep(800);
-    const ex = await sampleExplore(pageA);
-    await pageA.close();
-    if (ex.err) { console.error('  探索サンプル作成失敗: ' + ex.err); throw new Error('explore sample failed: ' + ex.err); }
-    const exSamples = ex.samples;
-    const hero = analyze(exSamples, 'p');   // px/py
-    const ally = analyze(exSamples, 'a');   // ax/ay
-    console.log('  探索 pathLen=' + ex.pathLen + ' samples=' + exSamples.length);
 
-    // B) 戦闘移動プリミティブ（素の timing・6 タイル）
-    console.log('[measure] B) 戦闘移動プリミティブを素の timing で 6 タイル駆動…');
-    const pageB = await boot(browser, '');
-    await sleep(400);
-    const cm = await sampleCombatMove(pageB, 6000);
-    let combat = null;
-    if (!cm.err) combat = analyze(cm.samples, 'a');
-    else console.error('  戦闘移動サンプル作成失敗: ' + cm.err);
-    await pageB.close();
+  // ── 負のコントロール（--negative）: 担当の節が赤くなることを確かめる ──
+  if (NEG || NEG_ALL) {
+    const variants = NEG ? [NEG] : KNOWN_NEG;
+    let allCaught = true;
+    try {
+      for (const v of variants) {
+        CURRENT_MUT = v;
+        console.log('\n[measure] === 負のコントロール: ' + v + ' ===');
+        const consts = readIndexConsts(v);
+        const on  = await measureArm(browser, { curveOff: false, wantExplore: false });
+        const off = await measureArm(browser, { curveOff: true,  wantExplore: false });
+        on.consts = consts;
+        const R = runAsserts({ on, off });
+        const expect = NEG_EXPECT[v] || [];
+        const reds = R.filter(r => !r.pass).map(r => r.sec);
+        const caught = expect.every(sec => reds.includes(sec));
+        printAsserts(R);
+        console.log('  期待赤=' + expect.join(',') + ' / 実赤=' + (reds.join(',') || '(なし)') + ' → ' + (caught ? 'OK(予告どおり赤)' : 'NG(赤くならない)'));
+        if (!caught) allCaught = false;
+      }
+    } catch (e) {
+      console.error('[measure] negative 失敗: ' + (e && e.stack || e));
+      try { await browser.close(); } catch (_) {} srv.close(); process.exit(3);
+    }
+    CURRENT_MUT = null;
+    await browser.close(); srv.close();
+    console.log('\n[measure] negative: ' + (allCaught ? 'すべて予告どおり赤 ✅' : '空振りあり ❌'));
+    process.exit(allCaught ? 0 : 1);
+  }
+
+  // ── 本番（positive）: ON / OFF を測って PNG + summary + assert ──
+  try {
+    CURRENT_MUT = null;
+    const consts = readIndexConsts(null);
+    console.log('[measure] ON 腕（既定・?curve ON）を測定…');
+    const on  = await measureArm(browser, { curveOff: false, wantExplore: true });
+    console.log('[measure] OFF 腕（?curve=0）を測定…');
+    const off = await measureArm(browser, { curveOff: true,  wantExplore: true });
+    on.consts = consts;
 
     const data = {
       explore: {
-        hero: { sp: hero.sp, vmax: hero.vmax, valleys: hero.valleys, turns: hero.turns },
-        ally: { sp: ally.sp, vmax: ally.vmax, valleys: ally.valleys, turns: ally.turns },
-        heroPts: exSamples.map(s => [s.px, s.py]),
-        allyPts: exSamples.map(s => [s.ax, s.ay]),
+        hero: { sp: on.exploreHero.sp, vmax: on.exploreHero.vmax, valleys: on.exploreHero.valleys, turns: on.exploreHero.turns },
+        ally: { sp: on.exploreAlly.sp, vmax: on.exploreAlly.vmax, valleys: on.exploreAlly.valleys, turns: on.exploreAlly.turns },
+        heroPts: on.exploreSamples.map(s => [s.px, s.py]),
+        allyPts: on.exploreSamples.map(s => [s.ax, s.ay]),
       },
-      combat: combat ? { sp: combat.sp, vmax: combat.vmax, valleys: combat.valleys, turns: combat.turns } : null,
+      combat: { sp: on.combat.sp, vmax: on.combat.vmax, valleys: on.combat.valleys, turns: on.combat.turns },
     };
-
     const png = await plot(browser, data);
     const outPng = path.join(OUTDIR, 'smooth_motion_overview.png');
     fs.writeFileSync(outPng, png);
 
-    // 数値サマリ
+    const R = runAsserts({ on, off });
+
     const summary = {
-      explore_hero: { samples: exSamples.length, span_px: hero.span, vmax_px_per_ms: +hero.vmax.toFixed(3), moving_frac: +hero.movingFrac.toFixed(2), stop_valleys: hero.valleys, right_angle_turns: hero.turns, teleports: hero.teleports },
-      explore_ally: { span_px: ally.span, vmax_px_per_ms: +ally.vmax.toFixed(3), moving_frac: +ally.movingFrac.toFixed(2), stop_valleys: ally.valleys, right_angle_turns: ally.turns, teleports: ally.teleports },
-      combat_move: combat ? { samples: cm.samples.length, span_px: combat.span, vmax_px_per_ms: +combat.vmax.toFixed(3), moving_frac: +combat.movingFrac.toFixed(2), stop_valleys: combat.valleys, teleports: combat.teleports } : ('FAILED: ' + (cm && cm.err)),
+      consts: on.consts,
+      on: {
+        combat: { jerk: +on.combat.jerk.toFixed(5), dwell_ms: Math.round(on.combat.dwell), vmax: +on.combat.vmax.toFixed(4), stop_valleys: on.combat.valleys, right_angle_turns: on.combat.turns, span: on.combat.span },
+        explore_hero: { jerk: +on.exploreHero.jerk.toFixed(5), dwell_ms: Math.round(on.exploreHero.dwell), vmax: +on.exploreHero.vmax.toFixed(4), stop_valleys: on.exploreHero.valleys, right_angle_turns: on.exploreHero.turns, span: on.exploreHero.span },
+        explore_ally: { jerk: +on.exploreAlly.jerk.toFixed(5), dwell_ms: Math.round(on.exploreAlly.dwell), vmax: +on.exploreAlly.vmax.toFixed(4), stop_valleys: on.exploreAlly.valleys, right_angle_turns: on.exploreAlly.turns, span: on.exploreAlly.span },
+      },
+      off: {
+        combat: { jerk: +off.combat.jerk.toFixed(5), dwell_ms: Math.round(off.combat.dwell), vmax: +off.combat.vmax.toFixed(4), stop_valleys: off.combat.valleys, right_angle_turns: off.combat.turns, span: off.combat.span },
+        explore_hero: { jerk: +off.exploreHero.jerk.toFixed(5), dwell_ms: Math.round(off.exploreHero.dwell), vmax: +off.exploreHero.vmax.toFixed(4), stop_valleys: off.exploreHero.valleys, right_angle_turns: off.exploreHero.turns, span: off.exploreHero.span },
+      },
+      asserts: R.map(r => ({ sec: r.sec, pass: r.pass, detail: r.detail })),
       png: outPng,
     };
     fs.writeFileSync(path.join(OUTDIR, 'smooth_motion_summary.json'), JSON.stringify(summary, null, 2));
     console.log('\n[measure] === 数値サマリ ===');
     console.log(JSON.stringify(summary, null, 2));
+    console.log('\n[measure] === 受入 assert ===');
+    printAsserts(R);
+    const anyFail = R.some(r => !r.pass);
+    const n = R.length, ok = R.filter(r => r.pass).length;
+    console.log('[measure] ' + ok + '/' + n + ' 緑' + (anyFail ? ' ❌' : ' ✅'));
     console.log('[measure] PNG: ' + outPng);
+    await browser.close(); srv.close();
+    process.exit(anyFail ? 1 : 0);
   } catch (e) {
     console.error('[measure] 失敗: ' + (e && e.stack || e));
     try { await browser.close(); } catch (_) {}
     srv.close();
     process.exit(3);
   }
-  await browser.close();
-  srv.close();
-  process.exit(0);
 })();
