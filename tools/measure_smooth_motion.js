@@ -33,13 +33,25 @@
  *                          赤くならなければ exit 1。
  *       ⚠ 既存の出力（stop_valleys・right_angle_turns・vmax・span）は消さずに残す。
  *
+ *   ⭐⭐⭐ 2026-12-23 フェーズ②（依頼書 2026-12-23_smooth-motion-pace.md §8）で**pace 腕**を追加:
+ *       戦闘の巡航を上げ（GLIDE_CRUISE_PXMS_PACE）、共通の手番の待ちを paceMs() で縮める案。
+ *       pace ON（既定＝glide ON 腕を流用）vs pace OFF（?pace=0）を**同じ固定直線レーン**で比べ、
+ *         (p0a) 両腕 span>0・同一レーン (p0b) paceMode / PACE_FACTOR / glideCruisePxMs が実ファイルに在る
+ *         (p1a) 6 マス turn_ms ON < OFF かつ目標帯 (p1b) 待ちの合計 ON < OFF（paceMs をページで実読み）
+ *         (p2a) ピーク速さ（窓 400ms 平均の最大）ON ≤ 0.47（現行ピーク・早送りでない） (p2b) 最大 1 フレームの跳び < 16px
+ *         (p2c) ダイス／ダメージの待ちが床（300 / 200ms）を割らない
+ *         (p3a) 記録 moves が ON=OFF (p3b) span/turns が ON=OFF
+ *       負のコントロール = nopace=p1b / slowcruise=p1a / fastforward=p2a+p2b。
+ *       （paceskip＝呼び出し削除の罠は probe_simul_realtime 側で見る＝この道具の外）
+ *
  *   ⚠ これは**計測 + 受入専用**。ゲームの振る舞いは一切変えない（verify_simul_explore.js の起動レシピを流用）。
  *      本体ファイルへは書かない（--negative の変異も「配信時のソースだけ」を壊し、ディスクの index.html は無改変）。
  *
  *   使い方:  node tools/measure_smooth_motion.js [--headful] [--port 9131]
  *            node tools/measure_smooth_motion.js --negative [sharpstep|nodwelltrim|fastcruise|
- *                                                            glidekeepstop|fastglide|glidesnap|glidetouchexplore]
- *              （変異名を省くと 7 変異すべてを順に当てる）
+ *                                                            glidekeepstop|fastglide|glidesnap|glidetouchexplore|
+ *                                                            nopace|slowcruise|fastforward]
+ *              （変異名を省くと 10 変異すべてを順に当てる）
  *   exit 0=すべて緑（negative では予告どおり赤）/ 1=assert 赤（negative では空振り）/
  *        2=環境不足（puppeteer/ブラウザ無し）/ 3=計測を作れなかった
  */
@@ -57,7 +69,7 @@ const flag = (n) => argv.includes('--' + n);
 const HEADFUL = flag('headful');
 const PORT = parseInt(arg('port', '9131'), 10);
 const URL  = 'http://localhost:' + PORT;
-const OUTDIR = 'C:/Users/PC_User/AppData/Local/df-duet/logs/20261222-150253';
+const OUTDIR = 'C:/Users/PC_User/AppData/Local/df-duet/logs/20261223-095508';   // フェーズ②の実行の記録先（①の記録は 20261222-150253 に残す）
 
 // ── 負のコントロール（依頼書 §8 の表）────────────────────────────────────────────
 //   配信時に index.html を 1 箇所だけ壊す。
@@ -65,7 +77,8 @@ const OUTDIR = 'C:/Users/PC_User/AppData/Local/df-duet/logs/20261222-150253';
 //   glide 変異は glide の枝/定数/記録を壊す（glide ON 腕だけに出る）。
 //   anchors はフェーズ④/① 実装後の index.html に実在するユニーク文字列（見つからなければ throw）。
 const KNOWN_NEG = ['sharpstep', 'nodwelltrim', 'fastcruise',
-                   'glidekeepstop', 'fastglide', 'glidesnap', 'glidetouchexplore'];
+                   'glidekeepstop', 'fastglide', 'glidesnap', 'glidetouchexplore',
+                   'nopace', 'slowcruise', 'fastforward'];
 const MUT = {
   // ── curve（フェーズ④）の負のコントロール（従来どおり）──
   // ease の ON 枝（smootherstep）に 3 周期のさざ波（0.14·sin(6πt)・両端は 0 で着地位置は不変）を
@@ -82,22 +95,33 @@ const MUT = {
   //   すり替える。間飛ばしは起きても各タイルが速さ 0 へ落ちるので谷が残り、(g1a) が赤。
   glidekeepstop: [['(gi && go) ? t : (go ? t * t : t * (2 - t))', '(t * t * t * (t * (t * 6 - 15) + 10))']],
   // fastglide: 巡航速度を現行ピーク超へ（0.30 → 0.75）= glide ON の vmax が OFF×1.1 を超え、(g1c) が赤。
-  fastglide:   [['const GLIDE_CRUISE_PXMS = 0.30;', 'const GLIDE_CRUISE_PXMS = 0.75;']],
+  //   [フェーズ②以降] 巡航は ?pace で 2 本（OFF=GLIDE_CRUISE_PXMS / ON=GLIDE_CRUISE_PXMS_PACE）＝両方を上げる。
+  fastglide:   [['const GLIDE_CRUISE_PXMS = 0.30;', 'const GLIDE_CRUISE_PXMS = 0.75;'],
+                ['const GLIDE_CRUISE_PXMS_PACE = 0.44;', 'const GLIDE_CRUISE_PXMS_PACE = 0.75;']],
   // glidesnap（§2-2 の罠）: __simulResolving の記録 dur を glidewalk 依存にする = glide ON と OFF で
   //   記録 moves の dur がズレ、(g2a) が赤（= resolving/記録を触ると simul が崩れることの機械検査）。
   glidesnap:   [['toX: toX, toY: toY, dur: durationMs });', 'toX: toX, toY: toY, dur: (typeof glidewalkMode === "function" && glidewalkMode() === "on" ? durationMs + 13 : durationMs) });']],
   // glidetouchexplore: steps>=2 ガードと末尾ガードを外し、steps:1（探索）でも glide を効かせる =
   //   探索 steps:1 が「間飛ばし」で dwell が縮み、(g2c) が赤（= ①が探索へ漏れることの機械検査）。
   glidetouchexplore: [['steps >= 2', 'steps >= 1'], ['if (!glIsLast) {', 'if (true) {']],
+
+  // ── pace（フェーズ②）の負のコントロール ──
+  // nopace: 待ちの係数を 1.0 に（待ちが縮まない）= ページで実読みした待ちの合計が ON=OFF になり、(p1b) が赤。
+  nopace:      [['const PACE_FACTOR = 0.65;', 'const PACE_FACTOR = 1.0;']],
+  // slowcruise: pace ON の巡航を 0.30 のまま（上げない）= 6 マスの turn_ms が縮まず、(p1a) が赤。
+  slowcruise:  [['const GLIDE_CRUISE_PXMS_PACE = 0.44;', 'const GLIDE_CRUISE_PXMS_PACE = 0.30;']],
+  // fastforward: pace ON の巡航を 1.2 へ（早送り）= vmax が 0.47 を超え (p2a)、1 フレームで 16px 以上跳び (p2b) が赤。
+  fastforward: [['const GLIDE_CRUISE_PXMS_PACE = 0.44;', 'const GLIDE_CRUISE_PXMS_PACE = 1.2;']],
 };
 const NEG_EXPECT = {
   sharpstep: ['1a'], nodwelltrim: ['1b-const'], fastcruise: ['1c'],
   glidekeepstop: ['g1a'], fastglide: ['g1c'], glidesnap: ['g2a'], glidetouchexplore: ['g2c'],
+  nopace: ['p1b'], slowcruise: ['p1a'], fastforward: ['p2a', 'p2b'],
 };
 
 const negArgRaw = arg('negative', null);
 const NEG     = (negArgRaw && KNOWN_NEG.includes(negArgRaw)) ? negArgRaw : null;
-const NEG_ALL = flag('negative') && !NEG;   // --negative 単独（or 不明名）= 7 変異すべて
+const NEG_ALL = flag('negative') && !NEG;   // --negative 単独（or 不明名）= 10 変異すべて
 
 let CURRENT_MUT = null;   // 配信中に適用する変異名（null = 無改変）
 
@@ -177,11 +201,23 @@ function readIndexConsts(mutName) {
   const glideCruise = gc ? parseFloat(gc[1]) : null;
   const hasGlidewalkMode = /function\s+glidewalkMode\s*\(/.test(src);
   const hasGlideBranch = src.indexOf('(gi && go) ? t : (go ? t * t : t * (2 - t))') >= 0;
+  // [フェーズ②] pace の実ファイル確認（表を写経しない）
+  const hasPaceMode = /function\s+paceMode\s*\(/.test(src);
+  const pf = src.match(/const\s+PACE_FACTOR\s*=\s*([0-9.]+)/);
+  const paceFactor = pf ? parseFloat(pf[1]) : null;
+  const gcp = src.match(/const\s+GLIDE_CRUISE_PXMS_PACE\s*=\s*([0-9.]+)/);
+  const glideCruisePace = gcp ? parseFloat(gcp[1]) : null;
+  const hasGlideCruiseFn = /function\s+glideCruisePxMs\s*\([\s\S]{0,160}?paceMode\(\)\s*===\s*"on"\s*\?\s*GLIDE_CRUISE_PXMS_PACE\s*:\s*GLIDE_CRUISE_PXMS/.test(src);
+  const usesGlideCruiseFn = /dist\s*\/\s*glideCruisePxMs\(\)/.test(src);
+  const nFloorDice = (src.match(/sleepMs\(Math\.max\(300, paceMs\(/g) || []).length;
+  const nFloorDmg  = (src.match(/sleepMs\(Math\.max\(200, paceMs\(/g) || []).length;
+  const nPaceCalls = (src.match(/paceMs\(/g) || []).length;
   return {
     heroPostBase, movePostBase, heroSlide, moveSlide, curveOnPostMs, easedExpr,
     easedUsesCurveMode: easedExpr ? /curveMode\(\)\s*===\s*"on"/.test(easedExpr) : false,
     easedHasSmootherstep: easedExpr ? /t \* t \* t \* \( ?t \* \( ?t \* 6 - 15 ?\) \+ 10 ?\)/.test(easedExpr) : false,
     glideCruise, hasGlidewalkMode, hasGlideBranch,
+    hasPaceMode, paceFactor, glideCruisePace, hasGlideCruiseFn, usesGlideCruiseFn, nFloorDice, nFloorDmg, nPaceCalls,
   };
 }
 
@@ -454,12 +490,14 @@ function analyze(samples, key) {
   const kx = key + 'x', ky = key + 'y';
   const raw = [];          // {t, v, vx, vy} 生の per-frame 速さ
   let teleports = 0;
+  let maxJump = 0;         // [フェーズ②] 最大 1 フレームの跳び px（probe_enc_glide と同じ考え方・早送り検出）
   for (let i = 1; i < samples.length; i++) {
     const a = samples[i - 1], b = samples[i];
     if (a[kx] == null || b[kx] == null) { raw.push({ t: b.t, v: 0, vx: 0, vy: 0 }); continue; }
     const dt = Math.max(4, b.t - a.t);           // rAF 下限を 4ms に（1ms クランプ由来の偽スパイク抑制）
     const dx = b[kx] - a[kx], dy = b[ky] - a[ky];
     const disp = Math.hypot(dx, dy);
+    if (disp > maxJump) maxJump = disp;
     if (disp > TELEPORT_PX) { teleports++; raw.push({ t: b.t, v: 0, vx: 0, vy: 0 }); continue; }
     raw.push({ t: b.t, v: disp / dt, vx: dx / dt, vy: dy / dt });
   }
@@ -493,7 +531,22 @@ function analyze(samples, key) {
   const xs = samples.map(s => s[kx]).filter(v => v != null);
   const ys = samples.map(s => s[ky]).filter(v => v != null);
   const span = (xs.length && ys.length) ? Math.round(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))) : 0;
-  return { sp, vmax, movingFrac: sp.length ? moving.length / sp.length : 0, valleys, turns, teleports, span };
+  // [フェーズ②] 窓 400ms の平均の速さの最大（= 1 フレームの時刻ゆらぎに強い「ピーク速さ」）。
+  //   p95 の vmax は rAF の dt ゆらぎで ±10% 振れる（巡航 0.44 で 0.45〜0.48 が出た）ため、
+  //   早送りの上限（§p2a）はこちらで見る。定速の巡航は窓平均＝巡航そのもの、早送りは窓平均でも速い。
+  //   ⚠ 誤差の元 = 標本の rAF と slideAnim の rAF の順番がタイルごとに入れ替わり、位置が 1 フレーム古く読める
+  //     （→ 100ms 窓では +8〜15% の偽ピーク）。窓を 400ms にして誤差を 1 フレーム/400ms ≈ 4% 以内に抑える。
+  let vmaxWin = 0;
+  for (let i = 0, j = 0; i < samples.length; i++) {
+    if (samples[i][kx] == null) continue;
+    while (j < samples.length && (samples[j].t - samples[i].t) < 400) j++;
+    if (j >= samples.length) break;
+    if (samples[j][kx] == null) continue;
+    const dtw = samples[j].t - samples[i].t;
+    const dw = Math.hypot(samples[j][kx] - samples[i][kx], samples[j][ky] - samples[i][ky]);
+    if (dtw > 0 && dw / dtw > vmaxWin) vmaxWin = dw / dtw;   // ワープ混じりの標本は measureArm がブートからやり直す
+  }
+  return { sp, vmax, movingFrac: sp.length ? moving.length / sp.length : 0, valleys, turns, teleports, span, maxJump, vmaxWin };
 }
 
 // ── [フェーズ④ 受入の目盛り] boundary_jerk・dwell_ms ─────────────────────────────
@@ -541,17 +594,45 @@ async function measureArm(browser, opts) {
   const parts = [];
   if (opts.curveOff) parts.push('curve=0');
   if (opts.glideOff) parts.push('glidewalk=0');
+  if (opts.paceOff) parts.push('pace=0');
   const qs = parts.join('&');
-  const result = { curveOff: !!opts.curveOff, glideOff: !!opts.glideOff };
+  const result = { curveOff: !!opts.curveOff, glideOff: !!opts.glideOff, paceOff: !!opts.paceOff };
   // B) 戦闘移動（受入の主サンプル）。glide 腕（wantMoves）だけレーンをピン留め、curve 腕は④従来の選び方。
-  const pageB = await boot(browser, qs);
-  await sleep(400);
-  const cm = await sampleCombatMove(pageB, 6000, { pin: !!opts.wantMoves });
-  if (cm.err) { await pageB.close(); throw new Error('combat sample failed: ' + cm.err); }
-  const cA = analyze(cm.samples, 'a');
+  // [フェーズ②] ブート直後に盤外から仲間を置き直す処理が測定中に割り込み、1 フレームで数百 px 跳ぶ（ワープ＝
+  //   teleports>0）ことがある（12-23 に nopace 腕で 2/3 回観測・巡航の値とは無関係の起動のゆらぎ）。
+  //   ワープが混ざった標本は速さも跳びも測れないので、ブートからやり直す（最大 2 回）。ワープが残れば
+  //   そのまま返す（§p0a/§g0a の span 一致が赤で知らせる）。
+  let pageB = null, cm = null, cA = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (pageB) await pageB.close();
+    pageB = await boot(browser, qs);
+    await sleep(400);
+    cm = await sampleCombatMove(pageB, 6000, { pin: !!opts.wantMoves });
+    if (cm.err) { await pageB.close(); throw new Error('combat sample failed: ' + cm.err); }
+    cA = analyze(cm.samples, 'a');
+    if (!cA.teleports) break;
+    console.log('  [measure] 起動直後のワープが標本に混ざった（teleports=' + cA.teleports + '）→ ブートからやり直し ' + (attempt + 1) + '/2');
+  }
+
   result.combat = { jerk: boundaryJerk(cA.sp, 6), dwell: dwellMs(cA.sp, cA.vmax), vmax: cA.vmax,
     valleys: cA.valleys, turns: cA.turns, span: cA.span, movingFrac: cA.movingFrac,
-    turnMs: movingSpanMs(cA.sp), samples: cm.samples.length, sp: cA.sp };
+    turnMs: movingSpanMs(cA.sp), samples: cm.samples.length, sp: cA.sp, maxJump: cA.maxJump, vmaxWin: cA.vmaxWin };
+  // [フェーズ②] 待ちの実読み（ページの paceMs を呼ぶ＝表を写経しない・index.html の床の式と同じ形で）
+  if (opts.wantWaits) {
+    result.waits = await pageB.evaluate(() => {
+      try {
+        if (typeof paceMs !== 'function') return { err: 'no paceMs' };
+        return {
+          turn: paceMs(220), round: paceMs(650), swing: paceMs(900), defeat: paceMs(400),
+          crit: paceMs(650), init: paceMs(380), order: paceMs(600),
+          dice: Math.max(300, paceMs(550)), dmg: Math.max(200, paceMs(400)),
+          eDice: Math.max(300, paceMs(500)), eDmg: Math.max(200, paceMs(500)),
+          cruise: (typeof glideCruisePxMs === 'function') ? glideCruisePxMs() : null,
+          mode: (typeof paceMode === 'function') ? paceMode() : null,
+        };
+      } catch (e) { return { err: String((e && e.message) || e) }; }
+    });
+  }
   // 記録 moves（§g2a・同じピン留めレーンで確定パスを 1 本）
   if (opts.wantMoves) {
     const rc = await sampleCombatMove(pageB, 0, { resolvingCapture: true });
@@ -648,6 +729,52 @@ function runGlideAsserts(A) {
   return R;
 }
 
+// §p0/§p1/§p2/§p3 の assert（pace・フェーズ②。固定直線レーンで pace ON（既定）vs OFF（?pace=0）を比べる）。
+const PACE_VMAX_LIMIT = 0.47;       // 現行 OFF ピーク（glide OFF の smootherstep の山）× 1.0（判断点1あ）
+const PACE_JUMP_LIMIT = 16;         // 1 フレームの跳び（probe_enc_glide と同じ上限）
+const PACE_TURN_BAND = [1450, 1950];  // 判断点1あ（巡航 0.44・ランプ 2 倍）の 6 マス turn_ms のおおよその帯
+function waitSum(w) { return w ? (w.turn + w.round + w.swing + w.defeat + w.crit + w.init + w.dice + w.dmg + w.eDice + w.eDmg) : NaN; }
+function runPaceAsserts(A) {
+  const R = [];
+  const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
+  const on = A.on, off = A.off, c = A.consts;
+  const oc = on.combat, fc = off.combat;
+  // §p0 装置
+  add('p0a', 'pace combat サンプルが取れている（両腕 span>0・同一ピン留めレーン・turns 一致）',
+    (oc.span > 0 && fc.span > 0 && Math.abs(oc.span - fc.span) <= 2 && oc.turns === fc.turns),
+    `on.span=${oc.span} off.span=${fc.span} on.turns=${oc.turns} off.turns=${fc.turns}`);
+  add('p0b', 'paceMode / PACE_FACTOR / glideCruisePxMs（ON=GLIDE_CRUISE_PXMS_PACE）が実ファイルに在る',
+    (c.hasPaceMode && c.paceFactor != null && c.glideCruisePace != null && c.hasGlideCruiseFn && c.usesGlideCruiseFn &&
+     on.waits && !on.waits.err && off.waits && !off.waits.err && on.waits.mode === 'on' && off.waits.mode === 'off'),
+    `paceMode=${c.hasPaceMode} PACE_FACTOR=${c.paceFactor} GLIDE_CRUISE_PXMS_PACE=${c.glideCruisePace} fn=${c.hasGlideCruiseFn} useInSlide=${c.usesGlideCruiseFn} paceMs呼び=${c.nPaceCalls} mode ON/OFF=${on.waits && on.waits.mode}/${off.waits && off.waits.mode} cruise ON/OFF=${on.waits && on.waits.cruise}/${off.waits && off.waits.cruise}`);
+  // §p1 ②の効き（pace ON＝既定）
+  add('p1a', `6 マス turn_ms pace ON < OFF かつ ON が目標帯 ${PACE_TURN_BAND[0]}〜${PACE_TURN_BAND[1]}ms`,
+    (oc.turnMs > 0 && fc.turnMs > 0 && oc.turnMs < fc.turnMs && oc.turnMs >= PACE_TURN_BAND[0] && oc.turnMs <= PACE_TURN_BAND[1]),
+    `turn_ms ON=${oc.turnMs} OFF=${fc.turnMs}`);
+  const sOn = waitSum(on.waits), sOff = waitSum(off.waits);
+  add('p1b', '攻撃手番の待ちの合計 pace ON < OFF（paceMs の実読み・PACE_FACTOR < 1）',
+    (c.paceFactor != null && c.paceFactor < 1 && sOn < sOff && on.waits.swing < off.waits.swing && on.waits.turn < off.waits.turn),
+    `PACE_FACTOR=${c.paceFactor} 合計 ON=${sOn} OFF=${sOff} (斬撃 ${on.waits && on.waits.swing}/${off.waits && off.waits.swing}・手番切替 ${on.waits && on.waits.turn}/${off.waits && off.waits.turn}・ダイス ${on.waits && on.waits.dice}/${off.waits && off.waits.dice}・ダメージ ${on.waits && on.waits.dmg}/${off.waits && off.waits.dmg})`);
+  // §p2 早送りに見えない（上限）
+  add('p2a', `ピーク速さ（窓 400ms）pace ON ≤ ${PACE_VMAX_LIMIT}（現行ピーク×1.0＝どの瞬間も今までより速くない）`,
+    (oc.vmaxWin > 0 && oc.vmaxWin <= PACE_VMAX_LIMIT),
+    `vmax400 ON=${oc.vmaxWin.toFixed(4)} OFF=${fc.vmaxWin.toFixed(4)} （参考 p95 vmax ON=${oc.vmax.toFixed(4)} OFF=${fc.vmax.toFixed(4)}）`);
+  add('p2b', `最大 1 フレームの跳び pace ON < ${PACE_JUMP_LIMIT}px（ワープ・コマ飛びが無い）`,
+    (oc.maxJump > 0 && oc.maxJump < PACE_JUMP_LIMIT), `maxJump ON=${oc.maxJump.toFixed(2)}px OFF=${fc.maxJump.toFixed(2)}px`);
+  const w = on.waits || {};
+  add('p2c', 'ダイス／ダメージの待ちが床（ダイス 300ms・ダメージ 200ms）を割らない',
+    (c.nFloorDice > 0 && c.nFloorDmg > 0 && w.dice >= 300 && w.eDice >= 300 && w.dmg >= 200 && w.eDmg >= 200),
+    `床の式 ダイス=${c.nFloorDice}か所 ダメージ=${c.nFloorDmg}か所 / ON ダイス=${w.dice}・${w.eDice} ダメージ=${w.dmg}・${w.eDmg}`);
+  // §p3 恒等（非退行）
+  const movesEq = !!(on.moves && off.moves && on.moves.length > 0 && JSON.stringify(on.moves) === JSON.stringify(off.moves));
+  add('p3a', '記録 moves（from/to/dur・tile 正規化）が pace ON=OFF（__simulResolving を触っていない）',
+    movesEq, `on=${on.moves ? on.moves.length : '-'}件 off=${off.moves ? off.moves.length : '-'}件 equal=${movesEq}`);
+  add('p3b', 'span / right_angle_turns が pace ON=OFF（着地タイル列＝論理が不変）',
+    (Math.abs(oc.span - fc.span) <= 2 && oc.turns === fc.turns),
+    `span ON=${oc.span} OFF=${fc.span} turns ON=${oc.turns} OFF=${fc.turns}`);
+  return R;
+}
+
 function printAsserts(R) {
   for (const r of R) console.log(`    ${r.pass ? '🟢' : '🔴'} §${r.sec} ${r.name} :: ${r.detail}`);
 }
@@ -741,10 +868,15 @@ async function plot(browser, data) {
         CURRENT_MUT = v;
         const expect = NEG_EXPECT[v] || [];
         const isGlide = expect.length && expect[0].charAt(0) === 'g';
-        console.log('\n[measure] === 負のコントロール: ' + v + (isGlide ? ' (glide)' : ' (curve)') + ' ===');
+        const isPace  = expect.length && expect[0].charAt(0) === 'p';
+        console.log('\n[measure] === 負のコントロール: ' + v + (isPace ? ' (pace)' : isGlide ? ' (glide)' : ' (curve)') + ' ===');
         const consts = readIndexConsts(v);
         let R;
-        if (isGlide) {
+        if (isPace) {
+          const on  = await measureArm(browser, { wantMoves: true, wantWaits: true });
+          const off = await measureArm(browser, { paceOff: true, wantMoves: true, wantWaits: true });
+          R = runPaceAsserts({ on, off, consts });
+        } else if (isGlide) {
           const on  = await measureArm(browser, { glideOff: false, wantMoves: true, wantExploreStep: true });
           const off = await measureArm(browser, { glideOff: true,  wantMoves: true, wantExploreStep: true });
           R = runGlideAsserts({ on, off, consts });
@@ -783,10 +915,14 @@ async function plot(browser, data) {
     const Rcurve = runAsserts({ on: curveOn, off: curveOff });
     // glide 腕（フェーズ①）: 固定直線レーンで glide ON（既定）vs OFF（?glidewalk=0）。
     console.log('[measure] glide ON 腕（既定・直線グライド）を測定…');
-    const glideOn  = await measureArm(browser, { glideOff: false, wantMoves: true, wantExploreStep: true });
+    const glideOn  = await measureArm(browser, { glideOff: false, wantMoves: true, wantExploreStep: true, wantWaits: true });
     console.log('[measure] glide OFF 腕（?glidewalk=0）を測定…');
     const glideOff = await measureArm(browser, { glideOff: true,  wantMoves: true, wantExploreStep: true });
     const Rglide = runGlideAsserts({ on: glideOn, off: glideOff, consts });
+    // pace 腕（フェーズ②）: pace ON＝既定＝上の glide ON 腕を流用 / pace OFF＝?pace=0（同じピン留めレーン）。
+    console.log('[measure] pace OFF 腕（?pace=0・①の巡航 0.30 と現行の待ち）を測定…');
+    const paceOff = await measureArm(browser, { paceOff: true, wantMoves: true, wantWaits: true });
+    const Rpace = runPaceAsserts({ on: glideOn, off: paceOff, consts });
 
     const data = {
       explore: {
@@ -802,7 +938,7 @@ async function plot(browser, data) {
     const outPng = path.join(OUTDIR, 'smooth_motion_overview.png');
     fs.writeFileSync(outPng, png);
 
-    const R = Rcurve.concat(Rglide);
+    const R = Rcurve.concat(Rglide).concat(Rpace);
 
     const summary = {
       consts: consts,
@@ -815,13 +951,17 @@ async function plot(browser, data) {
         on:  { turn_ms: glideOn.combat.turnMs,  vmax: +glideOn.combat.vmax.toFixed(4),  stop_valleys: glideOn.combat.valleys,  right_angle_turns: glideOn.combat.turns,  span: glideOn.combat.span,  moves: glideOn.moves ? glideOn.moves.length : null, explore_step: glideOn.exploreStep || null },
         off: { turn_ms: glideOff.combat.turnMs, vmax: +glideOff.combat.vmax.toFixed(4), stop_valleys: glideOff.combat.valleys, right_angle_turns: glideOff.combat.turns, span: glideOff.combat.span, moves: glideOff.moves ? glideOff.moves.length : null, explore_step: glideOff.exploreStep || null },
       },
+      pace: {
+        on:  { turn_ms: glideOn.combat.turnMs, vmax: +glideOn.combat.vmax.toFixed(4), vmax400: +glideOn.combat.vmaxWin.toFixed(4), max_frame_jump_px: +glideOn.combat.maxJump.toFixed(2), span: glideOn.combat.span, right_angle_turns: glideOn.combat.turns, moves: glideOn.moves ? glideOn.moves.length : null, waits: glideOn.waits || null },
+        off: { turn_ms: paceOff.combat.turnMs, vmax: +paceOff.combat.vmax.toFixed(4), vmax400: +paceOff.combat.vmaxWin.toFixed(4), max_frame_jump_px: +paceOff.combat.maxJump.toFixed(2), span: paceOff.combat.span, right_angle_turns: paceOff.combat.turns, moves: paceOff.moves ? paceOff.moves.length : null, waits: paceOff.waits || null },
+      },
       asserts: R.map(r => ({ sec: r.sec, pass: r.pass, detail: r.detail })),
       png: outPng,
     };
     fs.writeFileSync(path.join(OUTDIR, 'smooth_motion_summary.json'), JSON.stringify(summary, null, 2));
     console.log('\n[measure] === 数値サマリ ===');
     console.log(JSON.stringify(summary, null, 2));
-    console.log('\n[measure] === 受入 assert（§0/§1/§2＝curve④ / §g0/§g1/§g2＝glide①）===');
+    console.log('\n[measure] === 受入 assert（§0/§1/§2＝curve④ / §g0/§g1/§g2＝glide① / §p0〜§p3＝pace②）===');
     printAsserts(R);
     const anyFail = R.some(r => !r.pass);
     const n = R.length, ok = R.filter(r => r.pass).length;
