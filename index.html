@@ -25842,8 +25842,21 @@
           if (__sp > 1) durationMs = Math.max(8, Math.floor(durationMs / __sp));
         }
         const startTime = performance.now();
+        /* [2026-12-23 戦闘の震え] 1 人の位置を 2 つの処理が同時に書かないようにする (見た目だけ・時間は不変)。
+         *   ① rAF の時刻 now は「そのコマの始まり」なので、同じコマの中で後から呼ばれた滑りでは startTime より前になる
+         *      → t が負 → 巡航(定速 t)/着地(2t-t²)の 1 コマ目が「来た向きと逆」へ最大 1 コマ分戻っていた。t を 0 で止める。
+         *   ② 探索の滑りの途中で戦闘が始まると、開戦の整列 (snap + encGlide) と同じ人を 2 本で書き合っていた
+         *      → 前後に震える / 整列の位置へ跳んで戻る。戦闘の外で始まった滑りは、戦闘が始まったら位置を書かない
+         *      (rAF は回し続け、終わる時刻・resolve の時刻は今までどおり = await の回数・順番は変えない)。
+         *   ⛔ 上の __simulResolving 枝は通らない。戦闘の中で始まった滑りは今までどおり。 */
+        const startedOutsideEnc = !encounterActive;
         function step(now) {
-          const t = Math.min((now - startTime) / durationMs, 1);
+          const t = Math.min(Math.max(0, now - startTime) / durationMs, 1);
+          if (startedOutsideEnc && encounterActive) {   // ② 戦闘に位置を譲る (書かない)
+            if (t < 1) requestAnimationFrame(step);
+            else resolve();
+            return;
+          }
           let p;
           if (useGlide) {
             // 途中(in&&out)=定速 t / 走り出し(!in&&out)=加速 t² / 着地(in&&!out)=減速 2t-t²。巡航を超える瞬間は無い。
