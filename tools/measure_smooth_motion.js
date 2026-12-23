@@ -47,7 +47,13 @@
  *   ⚠ これは**計測 + 受入専用**。ゲームの振る舞いは一切変えない（verify_simul_explore.js の起動レシピを流用）。
  *      本体ファイルへは書かない（--negative の変異も「配信時のソースだけ」を壊し、ディスクの index.html は無改変）。
  *
+ *   ⭐⭐⭐⭐ 2026-12-24 見た目の位置の 1 回目（設計書 dev-meetings/2026-12-23_realtime-explore-formation.md §6・§8）で **--visexplore 腕**を追加:
+ *       ?visexplore（既定 ON）vs ?visexplore=0 を同じ乱数・同じ L 字で比べ、(e3a)(e3b)(e3c) の論理一致と、見た目の跳び・速さ・差を見る。
+ *       負のコントロール = --negative visleak（e3a が赤）。B の版の探索 glide 腕の起動レシピ・記録係を持ってきた。
+ *
  *   使い方:  node tools/measure_smooth_motion.js [--headful] [--port 9131]
+ *            node tools/measure_smooth_motion.js --visexplore          （見た目の位置の腕だけ）
+ *            node tools/measure_smooth_motion.js --negative visleak    （その負のコントロール）
  *            node tools/measure_smooth_motion.js --negative [sharpstep|nodwelltrim|fastcruise|
  *                                                            glidekeepstop|fastglide|glidesnap|glidetouchexplore|
  *                                                            nopace|slowcruise|fastforward]
@@ -121,13 +127,14 @@ const NEG_EXPECT = {
 
 const negArgRaw = arg('negative', null);
 const NEG     = (negArgRaw && KNOWN_NEG.includes(negArgRaw)) ? negArgRaw : null;
-const NEG_ALL = flag('negative') && !NEG;   // --negative 単独（or 不明名）= 10 変異すべて
+const VIS_NEG = (negArgRaw === 'visleak') ? 'visleak' : null;   // --visexplore 腕の負のコントロール（下の VIS_MUT）
+const NEG_ALL = flag('negative') && !NEG && !VIS_NEG;   // --negative 単独（or 不明名）= 10 変異すべて
 
 let CURRENT_MUT = null;   // 配信中に適用する変異名（null = 無改変）
 
 function transformSource(src, mutName) {
   if (!mutName) return src;
-  const rules = MUT[mutName];
+  const rules = MUT[mutName] || VIS_MUT[mutName];
   if (!rules) throw new Error('unknown negative variant: ' + mutName);
   let out = src;
   for (const [from, to] of rules) {
@@ -852,12 +859,303 @@ async function plot(browser, data) {
   return buf;
 }
 
+// ══════════════════════════════════════════════════════════════════════════════════════
+// [2026-12-24 見た目の位置の 1 回目（設計書 dev-meetings/2026-12-23_realtime-explore-formation.md §6・§8）] --visexplore 腕
+//   ?visexplore（既定 ON = 画面に映す位置を別に持つ）と ?visexplore=0（今の描き方）を、同じ乱数・同じ L 字の道で比べる。
+//   (v0) 標本が取れた・visExploreMode が ON/OFF を返す・見た目の口 (__exploreVisualPos) がある
+//   (e3a) 論理の記録（判定のときの主人公のマス・仲間の着地・各マスの終わり）が ON=OFF
+//   (e3b) 出来事の順・回数・乱数・HP（判定パネル・罠の当たり）が ON=OFF
+//   (e3c) sleepMs / waitSkillCheckIdle / 仲間・敵の手番の呼び出し回数が ON=OFF
+//   (v2a) 見た目の最大 1 フレームの跳び ON < 16px（4 人とも）(v2b) 主人公の見た目の速さ p95 ON ≤ OFF × 1.2
+//   (v2c) 見た目と本当の位置の差 ON ≤ 1.5 マス
+//   起動レシピと記録係は B の版（duet/20261223-130240 の measure_smooth_motion.js の探索 glide 腕）から持ってきた。
+//   負のコントロール: --negative visleak（差し替えのあと論理の位置へ戻さない）= e3a が赤になること。
+// ══════════════════════════════════════════════════════════════════════════════════════
+const EXPLORE_TICK_MS = 30;          // heroAI（moveEnemies の setInterval 30ms）の 1 tick
+const VIS_JUMP_LIMIT = 16, VIS_GAP_LIMIT = 144;
+const VIS_MUT = {
+  // visleak: 描画・カメラの差し替えのあと、論理の位置へ戻さない = 見た目が論理へ漏れる → (e3a) が赤。
+  visleak: [['if (!u) { playerX = x; playerY = y; } else { u.x = x; u.y = y; }', 'if (false) {}']],
+};
+const EXPLORE_SETUP = function (want) {
+  const T = TILE_SIZE;
+  try { window.heroAI = function () {}; window.moveEnemies = function () {}; window.tickIdleChatter = function () {}; } catch (e) {}
+  // ⚠ setInterval(moveEnemies, 30) や 400ms の見回り tick は起動時の関数を握っている = window の差し替えでは止まらない。
+  //   この測定ページでは一度すべて止める（測るのは heroSlideOneTileExplore の 1 本の流れだけ・ON/OFF とも同じ条件）。
+  if (!window.__exploreTimersCleared) {
+    const top = setTimeout(function () {}, 0);
+    for (let id = 1; id <= top + 50; id++) { clearTimeout(id); clearInterval(id); }
+    window.__exploreTimersCleared = true;
+  }
+  if (typeof enemies !== 'undefined') for (const e of enemies) { if (e) { e.x = -99999; e.y = -99999; } }   // 敵は盤外（敵の手番を空に）
+  const al = allies.filter(function (a) { return a && a.alive; });
+  const best = MAPDEF.rooms.reduce(function (b, r) { const a = (r.rect[2] - r.rect[0] + 1) * (r.rect[3] - r.rect[1] + 1); return (!b || a > b.a) ? { a: a, r: r } : b; }, null);
+  const rc = best.r.rect;
+  const free = function (tx, ty) { return !isTileWall(tx, ty); };
+  const nTail = al.length;
+  let start = null;
+  for (let ty = rc[0]; ty <= rc[2] && !start; ty++) {
+    for (let tx = rc[1] + nTail; tx <= rc[3]; tx++) {
+      let ok = true;
+      for (let k = 1; k <= nTail && ok; k++) if (!free(tx - k, ty)) ok = false;      // 仲間の列（左）
+      for (let k = 0; k <= 6 && ok; k++) if (!free(tx + k, ty)) ok = false;           // 右の腕
+      for (let k = 0; k <= 4 && ok; k++) if (!free(tx + 6, ty + k)) ok = false;        // 下の腕
+      if (ok) { start = { tx: tx, ty: ty }; break; }
+    }
+  }
+  if (!start) return { err: '道の置き場が無い (' + want + ')' };
+  const goal = { tx: start.tx + 6, ty: start.ty + 4 };
+  const path = aStar(start.tx, start.ty, goal.tx, goal.ty, null);
+  if (!path || !path.length) return { err: 'aStar 失敗' };
+  try { heroSliding = false; encounterActive = false; heroTurnPause = 0; if (heroPath) heroPath.length = 0; } catch (e) {}
+  playerX = start.tx * T + SNAP_X_OFFSET; playerY = start.ty * T + SNAP_Y_OFFSET;
+  for (let i = 0; i < al.length; i++) { const a = al[i]; a.x = (start.tx - 1 - i) * T + T / 2 - a.def.displaySize / 2; a.y = start.ty * T + T / 2 - a.def.displaySize / 2; a.slideTargetTile = null; }
+  return { start: start, path: path, n: al.length };
+};
+// ブート直後のノード入場の選択・判定パネルを閉じ、探索が静まるまで待つ。
+async function settleExplore(page) {
+  let quiet = 0, last = null;
+  for (let i = 0; i < 80 && quiet < 3; i++) {
+    last = await page.evaluate(() => {
+      try {
+        const d = document.getElementById('choiceDialog');
+        const open = !!(d && d.classList.contains('show'));
+        if (open) { const b = d.querySelector('.choiceButtons button'); if (b) b.click(); }
+        else if (skillCheckActive || dialogPaused || narrationHold) document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        return { open, sca: !!skillCheckActive, dp: !!dialogPaused, nh: !!narrationHold, enc: !!(encounterActive || encounterRunning) };
+      } catch (e) { return { err: String(e) }; }
+    });
+    quiet = (last && !last.open && !last.sca && !last.dp && !last.nh && !last.enc) ? quiet + 1 : 0;
+    await sleep(250);
+  }
+  if (quiet < 3) throw new Error('探索が静まらない: ' + JSON.stringify(last));
+}
+// 見た目の位置を 1 本測る（L 字 10 マス・素の速度）。1 フレームごとに見た目と論理の位置を控える。
+async function sampleVisWalk(page) {
+  return page.evaluate(async (setupSrc, tickMs) => {
+    // eslint-disable-next-line no-eval
+    const st = eval('(' + setupSrc + ')')('L');
+    if (st.err) return st;
+    window.runTrapDisarmCheck = () => {}; window.checkTrapTrigger = () => {}; window.runRoomSearchCheck = () => {};
+    const vis = () => {
+      try { if (typeof window.__exploreVisualPos === 'function') return window.__exploreVisualPos(); } catch (e) {}
+      const al = allies.filter(a => a && a.alive);
+      return { px: playerX, py: playerY, ax: al.map(a => a.x), ay: al.map(a => a.y) };
+    };
+    // 道具が隊を道の始まりへ置き直した分 (論理だけが一瞬で動く) を、見た目が追いつくまで待ってから測る (最大 3 秒)。
+    for (let k = 0; k < 100; k++) {
+      const v = vis(); const al = allies.filter(a => a && a.alive);
+      let g = Math.hypot(v.px - playerX, v.py - playerY);
+      for (let u = 0; u < al.length; u++) g = Math.max(g, Math.hypot(v.ax[u] - al[u].x, v.ay[u] - al[u].y));
+      if (g < 0.5) break;
+      await new Promise(r => setTimeout(r, 30));
+    }
+    const out = [];
+    const t0 = performance.now();
+    let running = true;
+    function tick(now) {
+      try {
+        const v = vis(); const al = allies.filter(a => a && a.alive);
+        out.push({ t: now - t0, px: v.px, py: v.py, ax: v.ax.slice(), ay: v.ay.slice(), lpx: playerX, lpy: playerY, lax: al.map(a => a.x), lay: al.map(a => a.y) });
+      } catch (e) {}
+      if (running) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    await new Promise(r => setTimeout(r, 120));
+    let oldTile = { tx: st.start.tx, ty: st.start.ty };
+    for (let i = 0; i < st.path.length; i++) {
+      const wp = st.path[i];
+      try { heroPath = st.path.slice(i); } catch (e) {}
+      const stuck = await Promise.race([
+        heroSlideOneTileExplore(wp, oldTile).then(() => null, () => null),
+        new Promise(r => setTimeout(() => r({ step: i, heroSliding, skillCheckActive, exploreAllyTurnRunning }), 12000))]);
+      if (stuck) { running = false; return { err: '1 マスが 12 秒で終わらない: ' + JSON.stringify(stuck) }; }
+      oldTile = { tx: wp.tx, ty: wp.ty };
+      let pt = 0; try { pt = heroTurnPause | 0; heroTurnPause = 0; } catch (e) {}
+      await new Promise(r => setTimeout(r, pt * tickMs + tickMs / 2));
+    }
+    await new Promise(r => setTimeout(r, 900));
+    running = false;
+    return { samples: out, pathLen: st.path.length, n: st.n };
+  }, EXPLORE_SETUP.toString(), EXPLORE_TICK_MS);
+}
+// 同じ乱数・同じ道のりで、論理の記録を取る（ON/OFF で比べる・§e3）。4 マス目で判定パネル（300ms）・7 マス目で罠の当たり（HP 減）。
+async function sampleExploreLogic(page) {
+  return page.evaluate(async (setupSrc, tickMs) => {
+    // eslint-disable-next-line no-eval
+    const st = eval('(' + setupSrc + ')')('L');
+    if (st.err) return st;
+    const T = TILE_SIZE;
+    let seed = 0x2F6E2B1 | 0;
+    const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    let draws = 0;
+    const realRandom = Math.random;
+    Math.random = function () { draws++; return rnd(); };
+    const log = []; let step = -1;
+    const ptile = () => [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+    const atiles = () => allies.filter(a => a && a.alive).map(a => [Math.floor((a.x + a.def.displaySize / 2) / T), Math.floor((a.y + a.def.displaySize / 2) / T)]);
+    const ppx = () => [Math.round(playerX * 100) / 100, Math.round(playerY * 100) / 100];
+    window.runRoomSearchCheck = () => {
+      log.push(['search', step, ptile(), ppx()]);
+      if (step === 3) {
+        const roll = 1 + Math.floor(Math.random() * 20);
+        log.push(['panel-open', step, roll]);
+        skillCheckActive = true;
+        setTimeout(() => { log.push(['panel-close', step]); skillCheckActive = false; }, 300);
+      }
+    };
+    window.runTrapDisarmCheck = () => { log.push(['disarm', step, ptile()]); };
+    let trapCalls = 0;
+    window.checkTrapTrigger = () => {
+      trapCalls++;
+      log.push(['trap', step, ptile(), atiles()]);
+      if (step === 6 && (trapCalls % 2) === 1) { const d = 1 + Math.floor(Math.random() * 6); hp = Math.max(1, hp - d); log.push(['trap-hit', step, d, hp]); }
+    };
+    const origAlly = window.exploreAllyTurn, origEnemy = window.exploreEnemyTurn;
+    const origWait = window.waitSkillCheckIdle;
+    const origSleep = window.sleepMs;
+    const cnt = { sleep: 0, wait: 0, ally: 0, enemy: 0 };
+    window.exploreAllyTurn = async function () { cnt.ally++; log.push(['ally-begin', step, ptile()]); const r = await origAlly.apply(this, arguments); log.push(['ally-end', step, atiles()]); return r; };
+    window.exploreEnemyTurn = async function () { cnt.enemy++; log.push(['enemy', step]); return origEnemy.apply(this, arguments); };
+    window.waitSkillCheckIdle = async function () { cnt.wait++; const r = await origWait.apply(this, arguments); log.push(['wait-end', step, !!skillCheckActive]); return r; };
+    window.sleepMs = function () { cnt.sleep++; return origSleep.apply(this, arguments); };
+    let oldTile = { tx: st.start.tx, ty: st.start.ty };
+    const hp0 = hp;
+    try {
+      for (let i = 0; i < st.path.length; i++) {
+        const wp = st.path[i];
+        step = i;
+        try { heroPath = st.path.slice(i); } catch (e) {}
+        const stuck = await Promise.race([
+          heroSlideOneTileExplore(wp, oldTile).then(() => null, (e) => { log.push(['throw', step, String(e && e.message)]); return null; }),
+          new Promise(r => setTimeout(() => r({ step: i, heroSliding, skillCheckActive, dialogPaused, narrationHold, encounterActive, exploreAllyTurnRunning }), 12000))]);
+        if (stuck) return { err: '1 マスが 12 秒で終わらない: ' + JSON.stringify(stuck) };
+        oldTile = { tx: wp.tx, ty: wp.ty };
+        log.push(['end', step, ptile(), ppx(), atiles(), hp, draws]);
+        let pt = 0; try { pt = heroTurnPause | 0; heroTurnPause = 0; } catch (e) {}
+        await new Promise(r => setTimeout(r, pt * tickMs + tickMs / 2));
+      }
+      await new Promise(r => setTimeout(r, 900));
+    } finally {
+      Math.random = realRandom;
+      window.exploreAllyTurn = origAlly; window.exploreEnemyTurn = origEnemy; window.waitSkillCheckIdle = origWait; window.sleepMs = origSleep;
+      hp = hp0;
+    }
+    return { log, cnt, draws, pathLen: st.path.length };
+  }, EXPLORE_SETUP.toString(), EXPLORE_TICK_MS);
+}
+function visWalkStats(w) {
+  const S = w.samples;
+  let maxJump = 0, gapMax = 0, gapOver = 0;
+  const sp = [];
+  for (let i = 1; i < S.length; i++) {
+    const a = S[i - 1], b = S[i], dt = b.t - a.t;
+    const ds = [Math.hypot(b.px - a.px, b.py - a.py)];
+    for (let u = 0; u < b.ax.length; u++) if (a.ax[u] != null) ds.push(Math.hypot(b.ax[u] - a.ax[u], b.ay[u] - a.ay[u]));
+    maxJump = Math.max(maxJump, ...ds);
+    if (dt > 0) sp.push(ds[0] / dt);
+  }
+  for (const s of S) {
+    const gs = [Math.hypot(s.px - s.lpx, s.py - s.lpy)];
+    for (let u = 0; u < s.ax.length; u++) gs.push(Math.hypot(s.ax[u] - s.lax[u], s.ay[u] - s.lay[u]));
+    const g = Math.max(...gs);
+    gapMax = Math.max(gapMax, g); if (g > VIS_GAP_LIMIT) gapOver++;
+  }
+  const spS = sp.slice().sort((x, y) => x - y);
+  const p95 = spS.length ? spS[Math.floor(spS.length * 0.95)] : 0;
+  const vmax = spS.length ? spS[spS.length - 1] : 0;
+  return { n: S.length, maxJump: +maxJump.toFixed(2), gapMax: +gapMax.toFixed(1), gapOver, p95: +p95.toFixed(4), vmax: +vmax.toFixed(4), pathLen: w.pathLen, nAllies: w.n };
+}
+async function measureVisArm(browser, off) {
+  const qs = off ? 'visexplore=0' : '';
+  const r = { off: !!off };
+  const page = await boot(browser, qs);
+  await sleep(800);
+  await settleExplore(page);
+  try {
+    r.mode = await page.evaluate(() => { try { return typeof visExploreMode === 'function' ? visExploreMode() : null; } catch (e) { return null; } });
+    r.seam = await page.evaluate(() => typeof window.__exploreVisualPos === 'function');
+    const w = await sampleVisWalk(page);
+    if (w.err) throw new Error('vis walk failed: ' + w.err);
+    r.walk = visWalkStats(w);
+  } finally { await page.close(); }
+  const pageL = await boot(browser, qs);
+  await sleep(800);
+  await settleExplore(pageL);
+  try {
+    const lg = await sampleExploreLogic(pageL);
+    if (lg.err) throw new Error('explore logic failed: ' + lg.err);
+    r.logic = lg;
+  } finally { await pageL.close(); }
+  return r;
+}
+function logicKey(lg, kinds) { return JSON.stringify((lg && lg.log || []).filter(e => !kinds || kinds.includes(e[0]))); }
+function firstDiff(a, b, kinds) {
+  const fa = (a.log || []).filter(e => !kinds || kinds.includes(e[0])), fb = (b.log || []).filter(e => !kinds || kinds.includes(e[0]));
+  for (let i = 0; i < Math.max(fa.length, fb.length); i++) {
+    if (JSON.stringify(fa[i]) !== JSON.stringify(fb[i])) return `不一致 #${i}: ON=${JSON.stringify(fa[i])} OFF=${JSON.stringify(fb[i])}`;
+  }
+  return '不一致（件数 ON=' + fa.length + ' OFF=' + fb.length + '）';
+}
+function runVisAsserts(on, off) {
+  const R = [];
+  const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
+  add('v0', '標本が取れた（L 字・仲間 3 人・ON/OFF とも）・visExploreMode ON/OFF・見た目の口がある',
+    on.walk.n > 50 && off.walk.n > 50 && on.walk.pathLen >= 8 && on.walk.pathLen === off.walk.pathLen && on.walk.nAllies >= 3 && on.mode === 'on' && off.mode === 'off' && on.seam,
+    `コマ ON/OFF=${on.walk.n}/${off.walk.n} 道=${on.walk.pathLen}/${off.walk.pathLen} 仲間=${on.walk.nAllies} mode=${on.mode}/${off.mode} seam=${on.seam}`);
+  const lgOn = on.logic, lgOff = off.logic;
+  const posKinds = ['search', 'disarm', 'trap', 'ally-begin', 'ally-end', 'end'];
+  const aEq = logicKey(lgOn, posKinds) === logicKey(lgOff, posKinds);
+  add('e3a', '★論理の記録（判定のときの主人公のマスと px・仲間の着地・各マスの終わり）が ON=OFF',
+    aEq && lgOn.log.length > 0, aEq ? (`一致（${lgOn.log.filter(e => posKinds.includes(e[0])).length} 件）`) : firstDiff(lgOn, lgOff, posKinds));
+  const bEq = logicKey(lgOn, null) === logicKey(lgOff, null) && lgOn.draws === lgOff.draws;
+  add('e3b', '★出来事の順・回数・乱数・HP（判定パネル・罠の当たり）が ON=OFF',
+    bEq && lgOn.log.some(e => e[0] === 'panel-close') && lgOn.log.some(e => e[0] === 'trap-hit'),
+    bEq ? (`一致（全 ${lgOn.log.length} 件・乱数 ${lgOn.draws} 回）`) : firstDiff(lgOn, lgOff, null) + ` 乱数 ON=${lgOn.draws} OFF=${lgOff.draws}`);
+  const cEq = JSON.stringify(lgOn.cnt) === JSON.stringify(lgOff.cnt);
+  add('e3c', 'sleepMs / waitSkillCheckIdle / 仲間・敵の手番の呼び出し回数が ON=OFF', cEq, `ON=${JSON.stringify(lgOn.cnt)} OFF=${JSON.stringify(lgOff.cnt)}`);
+  add('v2a', `見た目の最大 1 フレームの跳び ON < ${VIS_JUMP_LIMIT}px（4 人とも）`, on.walk.maxJump > 0 && on.walk.maxJump < VIS_JUMP_LIMIT,
+    `ON=${on.walk.maxJump}px OFF=${off.walk.maxJump}px`);
+  add('v2b', '主人公の見た目の速さ p95 ON ≤ OFF × 1.2（早送りに見えない）', on.walk.p95 <= off.walk.p95 * 1.2,
+    `p95 ON=${on.walk.p95} OFF=${off.walk.p95} (×1.2=${(off.walk.p95 * 1.2).toFixed(4)}) / 最大 ON=${on.walk.vmax} OFF=${off.walk.vmax} px/ms`);
+  add('v2c', `見た目と本当の位置の差 ON ≤ ${VIS_GAP_LIMIT}px（1.5 マス）`, on.walk.gapOver === 0,
+    `最大 ON=${on.walk.gapMax}px（${(on.walk.gapMax / 96).toFixed(2)} マス）超えたコマ=${on.walk.gapOver} / OFF=${off.walk.gapMax}px`);
+  return R;
+}
+
 (async () => {
   if (!fs.existsSync(OUTDIR)) fs.mkdirSync(OUTDIR, { recursive: true });
   const puppeteer = loadPuppeteer();
   const browserPath = findBrowser();
   const srv = await startServer(PORT);
   const browser = await puppeteer.launch({ executablePath: browserPath, headless: !HEADFUL, args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+
+  // ── --visexplore: 見た目の位置の 1 回目（?visexplore ON vs =0）だけを測る（--negative visleak で負のコントロール）──
+  if (flag('visexplore') || VIS_NEG) {
+    try {
+      CURRENT_MUT = VIS_NEG;
+      console.log('[measure] visexplore ON 腕（既定）を測定…' + (VIS_NEG ? '（負のコントロール ' + VIS_NEG + '）' : ''));
+      const on = await measureVisArm(browser, false);
+      console.log('[measure] visexplore OFF 腕（?visexplore=0）を測定…');
+      const off = await measureVisArm(browser, true);
+      CURRENT_MUT = null;
+      const R = runVisAsserts(on, off);
+      console.log(JSON.stringify({ on: on.walk, off: off.walk, cntOn: on.logic.cnt, cntOff: off.logic.cnt, drawsOn: on.logic.draws, drawsOff: off.logic.draws, logN: on.logic.log.length }));
+      printAsserts(R);
+      const ok = R.filter(r => r.pass).length;
+      await browser.close(); srv.close();
+      if (VIS_NEG) {
+        const caught = R.some(r => r.sec === 'e3a' && !r.pass);
+        console.log('[measure] negative ' + VIS_NEG + ': ' + (caught ? '予告どおり e3a が赤 ✅' : '赤くならない ❌'));
+        process.exit(caught ? 0 : 1);
+      }
+      console.log('[measure] visexplore ' + ok + '/' + R.length + ' 緑');
+      process.exit(ok === R.length ? 0 : 1);
+    } catch (e) {
+      console.error('[measure] 失敗: ' + (e && e.stack || e));
+      try { await browser.close(); } catch (_) {} srv.close(); process.exit(3);
+    }
+  }
 
   // ── 負のコントロール（--negative）: 担当の節が赤くなることを確かめる ──
   if (NEG || NEG_ALL) {

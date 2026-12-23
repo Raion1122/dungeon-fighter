@@ -9945,6 +9945,8 @@
 
     // 希望カメラ位置 (camTargetX/Y) を算出。実際の camX/Y への反映は updatePositions/cameraFollowTick が担う。
     function computeCameraTarget() {
+      // [見た目の位置 1 回目] 探索ではカメラも見た目の位置 (描画と同じ位置) を追う。論理の位置は終わったら戻す。?visexplore=0 は素通り。
+      if (VISEXP_ON && !visExpSwapping && visExpEngaged()) return withExploreVisual(computeCameraTarget, false);
       // 主人公(探索) または camFocus(戦闘の注視点) を「ダンジョン領域 (メニュー/ログ除外後)」の中央に据える
       /* ★[卓上グリッド P7] この関数の中は**すべて世界 px**で計算する。camX/camY が世界座標で
        * ある以上、画面 px をそのまま引き算すると camZ≠1 で単位が混ざる。ゆえに HUD が食う幅も
@@ -21032,6 +21034,8 @@
 
     // renderWorld(): 現在の camX/camY でマップ(canvas)と全DOMスプライトを再描画/再配置する (旧 updatePositions 本体)。
     function renderWorld() {
+      // [見た目の位置 1 回目] 探索では隊 (主人公・仲間) を見た目の位置で描く。論理の位置は終わったら戻す。?visexplore=0 は素通り。
+      if (VISEXP_ON && !visExpSwapping && visExpEngaged()) return withExploreVisual(renderWorld, true);
       // ── [地平線ビュー STEP0] 受動カメラレコーダ用の検証シーム (既定は完全な no-op) ──
       //   window.__camTrace を配列にした時だけ「実際に描画へ使われた最終カメラ値」を1件記録する。
       //   ⚠️ 必ず renderWorld 側に置くこと。renderWorldWithShake [L3683] は shake=0 のとき
@@ -21046,11 +21050,11 @@
         } catch (e) { window.__camTraceErr = (window.__camTraceErr || 0) + 1; }
       }
       renderMap();
-      computeVisibleTiles();
+      if (!visExpSwapping) computeVisibleTiles();   // [見た目の位置] 差し替え中は差し替えの前に論理の位置で回し済み (遭遇の視線を変えない)
       renderLighting();
       updateGroundFx();
       updateSpeechBubbles();   // ★ speech-bubble: カメラ追従のため毎フレーム再配置
-      tickIdleChatter();       // ★[#117] 歩いている間の独り言 (castId を持つ仲間だけ・優先度 0)
+      if (!visExpSwapping) tickIdleChatter();       // ★[#117] 歩いている間の独り言 (castId を持つ仲間だけ・優先度 0) / [見た目の位置] 同上
       updateHoldRings();       // ★[#57] 金縛りの輪: 同上 (⛔ 3 本目の掃除ループを別の場所に作らない)
       updateClericSpirits();   // ★[#95] 守護霊の輪: 同上 (中心は僧侶の今のマス)
       // [隊商護衛] 護衛対象マーカーもカメラ追従なので毎フレーム更新する。
@@ -23740,6 +23744,182 @@
     const BACKLINE_IN_POSITION_TOLERANCE = 160; // この距離以内なら「配置についた」扱い
 
     /* ══════════════════════════════════════════════════════════════════════════
+     * [見た目の位置の土台 2026-12-24 — 設計書 dev-meetings/2026-12-23_realtime-explore-formation.md §4-1・§6 の 1 回目]
+     *   主人公と仲間に「画面に映す位置」(visExp) を別に持たせ、「確定したマスの中心」を
+     *   速さの上限 0.45px/ms・加速の上限つきで追わせる (1 本の rAF で全員。slideAnim は通さない)。
+     *   描画 (renderWorld) とカメラ (computeCameraTarget) の間だけ見た目の位置へ差し替え、終わったら論理の位置へ必ず戻す。
+     *   ⭐ 追う先: 主人公 = いま歩いている 1 マスの行き先 (visExpHeroGoal) / なければ論理の位置。
+     *             仲間   = 確定パス (__simulResolving) の間は確定の前の位置、確定のあとは確定した最終の位置 (visExpHold)。
+     *             再生パスの「from へ戻して滑らせる」書き込みも、確定パスの一瞬の置き直しも見た目には出ない (= ちらつきが消える)。
+     *   ⭐ 見た目と本当の位置の差: 1.5 マス超で小走り (0.55px/ms・前の最速 0.47 の ×1.2 以内)・3 マス超は 1 コマ 15px まで加速・
+     *      5 マス超 (ワープ・ノードの入れ替え) と地図の替わり目は見た目を論理へ置き直す。1 コマの動きは常に 15px まで (<16px)。
+     *   ⭐ 戦闘: 始まったら見た目の rAF は書くのをやめて (止めた位置で描き続け)、開戦の滑り (encGlideCapture) に
+     *      見た目の位置を渡した人から論理の描き方へ戻す = 2 本で書き合わない (12/23 の slideAnim startedOutsideEnc と同じ考え)。
+     *   ⛔ 罠・判定・戦闘の計算・論理の位置 (playerX/Y・ally.x/y) には一切書かない。乱数を使わない。sleepMs/await を足さない。
+     *      視界 (computeVisibleTiles = 遭遇の視線) と独り言 (tickIdleChatter) は描画の中にあるが、差し替えの前に論理の位置で回す。
+     *   撤退 ?visexplore=0 = 今の描き方 (描画の入口で 1 回比べるだけ)。autoplay>1・__simulCollapse (検証ツール) でも使わない。
+     * ══════════════════════════════════════════════════════════════════════════ */
+    var VISEXP_ON = (function () {
+      try { return new URLSearchParams(location.search).get("visexplore") !== "0"; } catch (e) { return true; }
+    })();
+    function visExploreMode() { return VISEXP_ON ? "on" : "off"; }
+    const VISEXP_VMAX = 0.45;            // 巡航の上限 (px/ms) = 今の探索の最速 (主人公 380ms smootherstep のピーク 0.47) 以下
+    const VISEXP_VJOG = 0.55;            // 小走り (差が 1.5 マス超) = 0.47 × 1.2 以内
+    const VISEXP_ACC  = VISEXP_VMAX / 120;   // 加速の上限 (px/ms²) = 0→巡航を 120ms で
+    const VISEXP_STEP_MAX = 15;          // 1 コマの動きの上限 (px) = 跳び 16px 未満を作りで保証
+    const VISEXP_JOG_PX = 1.5 * 96, VISEXP_DASH_PX = 3 * 96, VISEXP_SNAP_PX = 5 * 96;
+    const VISEXP_ENC_HANDOFF_MS = 4000;  // 開戦の受け渡しが来なかったときの保険 (ここで論理の描き方へ戻す)
+    var visExp = null;                   // { units: Map(key → {x,y,vx,vy,handed}), map, raf, lastT, enc, encT0 }
+    var visExpSwapping = false;          // 描画・カメラの差し替え中 (入れ子で二重に差し替えない)
+    var visExpHeroGoal = null;           // 主人公がいま歩いている 1 マスの行き先 {x,y}
+    var visExpHold = null;               // Map(ally → {x,y}) 確定パス〜再生パスの間の、仲間の追う先
+    function visExpEngaged() {
+      if (!VISEXP_ON) return false;
+      try {
+        if ((window.__autoplay || 1) > 1 || window.__simulCollapse) return false;
+        return !!(gameStarted && !gameOver);
+      } catch (e) { return false; }      // 起動中 (TDZ) は使わない
+    }
+    function visExpState() {
+      if (!visExp) visExp = { units: new Map(), map: null, raf: 0, lastT: 0, enc: false, encT0: 0 };
+      return visExp;
+    }
+    // 見た目の状態を論理に合わせて用意する (新しい人は論理の位置から・地図の替わり目と 5 マス超は置き直す)。
+    function visExpSync() {
+      const V = visExpState();
+      if (V.map !== MAPDEF) { V.map = MAPDEF; V.units.clear(); visExpHold = null; visExpHeroGoal = null; }
+      const inEnc = !!(encounterActive || encounterRunning);
+      if (inEnc) {
+        if (!V.enc) { V.enc = true; V.encT0 = performance.now(); }
+        if (performance.now() - V.encT0 > VISEXP_ENC_HANDOFF_MS) for (const st of V.units.values()) st.handed = true;
+        return V;   // 戦闘中は新しく作らない・動かさない
+      }
+      if (V.enc) { V.enc = false; V.units.clear(); visExpHold = null; visExpHeroGoal = null; }   // 戦闘明け = 論理の位置から始め直す
+      const keep = new Set();
+      const ensure = (key, lx, ly) => {
+        keep.add(key);
+        let st = V.units.get(key);
+        if (!st) { V.units.set(key, { x: lx, y: ly, vx: 0, vy: 0, handed: false }); return; }
+        const t = visExpTarget(key);
+        if (Math.hypot(st.x - t.x, st.y - t.y) > VISEXP_SNAP_PX) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; }
+      };
+      ensure("hero", playerX, playerY);
+      for (const a of allies) if (a && a.alive) ensure(a, a.x, a.y);
+      for (const k of Array.from(V.units.keys())) if (!keep.has(k)) V.units.delete(k);
+      return V;
+    }
+    function visExpTarget(key) {
+      if (key === "hero") return visExpHeroGoal || { x: playerX, y: playerY };
+      const h = visExpHold && visExpHold.get(key);
+      return h || { x: key.x, y: key.y };
+    }
+    // 1 コマ分すすめる。動いた人がいれば true。
+    function visExpIntegrate(dt) {
+      const V = visExpSync();
+      if (V.enc || !(dt > 0)) return false;
+      let moved = false;
+      for (const [key, st] of V.units) {
+        const t = visExpTarget(key);
+        const dx = t.x - st.x, dy = t.y - st.y, d = Math.hypot(dx, dy);
+        if (d < 0.25) {
+          if (d > 0 || st.vx || st.vy) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; moved = true; }
+          continue;
+        }
+        const vcap = d > VISEXP_DASH_PX ? (VISEXP_STEP_MAX / dt) : (d > VISEXP_JOG_PX ? VISEXP_VJOG : VISEXP_VMAX);
+        const s = Math.min(vcap, Math.sqrt(2 * VISEXP_ACC * d));   // 着く手前で加速の上限どおりに減速する
+        let wx = dx / d * s - st.vx, wy = dy / d * s - st.vy;
+        const dv = Math.hypot(wx, wy), dvMax = VISEXP_ACC * dt * (s < Math.hypot(st.vx, st.vy) ? 2 : 1);   // 減速は 2 倍まで (行き過ぎない)
+        if (dv > dvMax) { wx *= dvMax / dv; wy *= dvMax / dv; }
+        st.vx += wx; st.vy += wy;
+        let mx = st.vx * dt, my = st.vy * dt;
+        const m = Math.hypot(mx, my);
+        if (m > VISEXP_STEP_MAX) { mx *= VISEXP_STEP_MAX / m; my *= VISEXP_STEP_MAX / m; }
+        if (Math.hypot(mx, my) >= d) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; }
+        else { st.x += mx; st.y += my; }
+        moved = true;
+      }
+      return moved;
+    }
+    function visExpFrame(ts) {
+      const V = visExpState();
+      V.raf = 0;
+      if (!visExpEngaged()) { V.units.clear(); return; }   // 次に使うときは論理の位置から
+      const dt = Math.min(Math.max(ts - V.lastT, 0), 50);
+      V.lastT = ts;
+      let moved = false;
+      try { moved = visExpIntegrate(dt); } catch (e) {}
+      if (moved) { try { updatePositions(); } catch (e) {} }
+      V.raf = requestAnimationFrame(visExpFrame);
+    }
+    function visExpEnsureLoop() {
+      const V = visExpState();
+      if (V.raf) return;
+      V.lastT = performance.now();
+      V.raf = requestAnimationFrame(visExpFrame);
+    }
+    // 描画・カメラの計算だけを見た目の位置で行う (終わったら論理の位置へ必ず戻す)。
+    //   isRender = renderWorld: 視界と独り言は差し替えの前に論理の位置で回す (renderWorld の中では差し替え中は飛ばす)。
+    function withExploreVisual(fn, isRender) {
+      visExpEnsureLoop();
+      const V = visExpSync();
+      if (isRender) { computeVisibleTiles(); tickIdleChatter(); }
+      const saved = [];
+      for (const [key, st] of V.units) {
+        if (st.handed) continue;
+        if (key === "hero") { saved.push([null, playerX, playerY]); playerX = st.x; playerY = st.y; }
+        else if (key.alive) { saved.push([key, key.x, key.y]); key.x = st.x; key.y = st.y; }
+      }
+      visExpSwapping = true;
+      try { return fn(); }
+      finally {
+        visExpSwapping = false;
+        for (let i = saved.length - 1; i >= 0; i--) {
+          const [u, x, y] = saved[i];
+          if (!u) { playerX = x; playerY = y; } else { u.x = x; u.y = y; }
+        }
+      }
+    }
+    // 主人公の 1 マス: 行き先を見た目の追う先にする (論理は今どおり slideAnim で動く)。
+    function visExpHeroGoalSet(x, y) { if (visExpEngaged()) visExpHeroGoal = { x: x, y: y }; }
+    function visExpHeroGoalClear() { visExpHeroGoal = null; }
+    // 仲間の確定パス: 始まり = 確定の前の位置に留める / 再生の前 = 確定した最終の位置を追う / 再生のあと = 外す。
+    function visExpHoldBegin(list) {
+      if (!visExpEngaged()) return;
+      visExpHold = new Map();
+      for (const a of (list || [])) if (a) visExpHold.set(a, { x: a.x, y: a.y });
+    }
+    function visExpHoldFinal() {
+      if (!visExpHold) return;
+      for (const a of Array.from(visExpHold.keys())) visExpHold.set(a, { x: a.x, y: a.y });
+    }
+    function visExpHoldEnd() { visExpHold = null; }
+    // 開戦の受け渡し: 見た目の位置を返し、その人は見た目の位置で描くのをやめる (このあとは encGlide が書く)。
+    //   alliesOnly = 仲間だけ (runEncounter の 2 回目の控え)。使っていなければ null。
+    function visExpHandoff(alliesOnly) {
+      if (!VISEXP_ON || !visExp) return null;
+      try { visExpSync(); } catch (e) { return null; }   // 開戦の直後 (まだ 1 コマも描いていない) でも戦闘中の印を立てる
+      if (!visExp.enc) return null;
+      const out = new Map();
+      for (const [key, st] of visExp.units) {
+        if (st.handed) continue;
+        if ((key === "hero") === !!alliesOnly) continue;
+        out.set(key, { x: st.x, y: st.y });
+        st.handed = true;
+      }
+      return out;
+    }
+    if (typeof window !== "undefined") {   // 検証用シーム (verify_explore_flicker.js・measure_smooth_motion.js)
+      window.__exploreVisualPos = function () {
+        const al = allies.filter(a => a && a.alive);
+        const g = (key, lx, ly) => { const st = visExp && visExpEngaged() && visExp.units.get(key); return (st && !st.handed) ? [st.x, st.y] : [lx, ly]; };
+        const h = g("hero", playerX, playerY);
+        const ap = al.map(a => g(a, a.x, a.y));
+        return { px: h[0], py: h[1], ax: ap.map(p => p[0]), ay: ap.map(p => p[1]) };
+      };
+      window.__visExpWillSwap = function () { return visExpEngaged() && !visExpSwapping; };
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════════
      * simulExplore — 探索フェーズの仲間追従を「全員同時に動いて見える」へ (依頼書 2026-12-21)
      *   ⭐ 追従先 (どのタイルへ動くか) の計算は今の電車方式のまま 1 人ずつ確定する。変えるのは
      *      **見た目の滑りだけ** = 確定パスで論理を最終タイルへ置き from→to を控え、再生パスで重ねて流す。
@@ -23805,7 +23985,7 @@
          *   0) で重ねて再生する。⭐ 電車順 (この i ループ・startTiles スナップショット) は 1 バイトも変えない。
          *   ⚠ exploreAllyTurnRunning は確定+再生の両方を跨いで true のまま (grid_p5 の waitQuiet 不破壊)。*/
         const __simulOn = simulExploreEngaged();
-        if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; }
+        if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; visExpHoldBegin(aliveAllies); }   // [見た目の位置] 確定の途中は見た目に出さない
         try {
           for (let i = 0; i < aliveAllies.length; i++) {
             if (encounterActive || encounterRunning) break;
@@ -23837,7 +24017,9 @@
             window.__simulResolving = false;
             window.__simulCurTurn = null;
             /*SIMUL_EXPLORE_LATCH*/
+            visExpHoldFinal();   // [見た目の位置] 見た目は確定した最終のマスを追う (再生の from へ戻す書き込みは見た目に出ない)
             try { await simulExploreReplay(window.__simulTurns); } catch (e) {}   // 完全同時に重ねて再生 (見た目専用)
+            visExpHoldEnd();
             window.__simulTurns = null;
           }
         }
@@ -23930,7 +24112,7 @@
         const aliveAllies = allies.filter(a => a.alive);
         // [simulExplore 判断3] 置き去り救済も同じ「確定 + 再生」で同時化する (exploreAllyTurn と同型)。
         const __simulOn = simulExploreEngaged();
-        if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; }
+        if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; visExpHoldBegin(aliveAllies); }   // [見た目の位置] 同上 (置き去り救済)
         try {
           for (const ally of aliveAllies) {
             if (encounterActive || encounterRunning) break;
@@ -23948,7 +24130,9 @@
           if (__simulOn) {
             window.__simulResolving = false;
             window.__simulCurTurn = null;
+            visExpHoldFinal();
             try { await simulExploreReplay(window.__simulTurns); } catch (e) {}
+            visExpHoldEnd();
             window.__simulTurns = null;
           }
         }
@@ -24313,6 +24497,7 @@
         const toX = wp.tx * TILE_SIZE + SNAP_X_OFFSET;
         const toY = wp.ty * TILE_SIZE + SNAP_Y_OFFSET;
         playerMovingThisFrame = true;
+        visExpHeroGoalSet(toX, toY);   // [見た目の位置] 見た目は行き先のマスを追う (論理はこのまま slideAnim で動く)
         await slideAnim((x, y) => {
           playerX = x; playerY = y; playerMovingThisFrame = true;
         }, fromX, fromY, toX, toY, HERO_SLIDE_MS);
@@ -24341,6 +24526,7 @@
         await sleepMs(postSlideMs(HERO_POST_SLIDE_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
         heroTurnPause = TURN_PAUSE_TICKS;
       } finally {
+        visExpHeroGoalClear();   // [見た目の位置] 追う先を論理の位置へ戻す (着いていれば同じ位置)
         heroSliding = false;
       }
     }
@@ -28104,12 +28290,15 @@
       try { return new URLSearchParams(location.search).get("encglide") !== "0"; } catch (e) { return true; }
     }
     function encGlideCapture(alliesOnly) {
+      // [見た目の位置 1 回目] 開戦の滑りは画面に映っていた位置 (見た目) から始める。受け渡した人は見た目の rAF の手を離れる。
+      const __vis = visExpHandoff(alliesOnly);
       if (!encGlideEnabled()) return null;
       const list = [];
       if (alliesOnly) {
-        for (const a of allies) if (a && a.alive) list.push({ u: a, x: a.x, y: a.y });
+        for (const a of allies) if (a && a.alive) { const v = __vis && __vis.get(a); list.push({ u: a, x: v ? v.x : a.x, y: v ? v.y : a.y }); }
       } else {
-        list.push({ u: "player", x: playerX, y: playerY });
+        const v = __vis && __vis.get("hero");
+        list.push({ u: "player", x: v ? v.x : playerX, y: v ? v.y : playerY });
         for (const i of encounterEnemyIndices) { const e = enemies[i]; if (e) list.push({ u: e, x: e.x, y: e.y }); }
       }
       return list;
