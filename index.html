@@ -25779,6 +25779,21 @@
      *   (≈0.47px/ms = smootherstep の山)を上限に、試作値 0.30 を採用 = 連続で歩いても
      *   **どの瞬間も今より速く動かない**(measure の vmax(glide) ≤ OFF×1.1 を満たす・判断点③)。 */
     const GLIDE_CRUISE_PXMS = 0.30;
+    /* [フェーズ② 2026-12-23] 歩く速さと待ち時間の短縮(戦闘)。撤退 ?pace=0(既定 ON)= ①の状態へ戻る。
+     *   巡航: ?pace ON = 0.44px/ms(1 マス ≈218ms = 0.22 秒・現行ピーク 0.47 を超えない=早送りに見えない)/
+     *         ?pace=0 = 上の GLIDE_CRUISE_PXMS(0.30)。走り出し・着地のランプ(巡航の 2 倍尺)は据え置き(判断点2)。
+     *   待ち: paceMs(ms) = ?pace ON で ms×PACE_FACTOR(0.65)。共通の手番の待ちだけに噛ませる(判断点4)。
+     *   ⛔ sleepMs の呼び出しは 1 つも消さない(値を小さくするだけ = await の回数不変 = 同じ乱数で結果不変)。
+     *   ⛔ slideAnim の __simulResolving 枝・記録 moves/dur は通らない(simul はバイト不変)。探索の尺は触らない。 */
+    function paceMode() {                 // "off" | "on"
+      try { return new URLSearchParams(location.search).get("pace") === "0" ? "off" : "on"; }
+      catch (e) { return "on"; }          // 既定 ON
+    }
+    const GLIDE_CRUISE_PXMS_PACE = 0.44;
+    const PACE_FACTOR = 0.65;
+    function glideCruisePxMs() { return paceMode() === "on" ? GLIDE_CRUISE_PXMS_PACE : GLIDE_CRUISE_PXMS; }
+    // ダイス(床 300ms)/ダメージ(床 200ms)の「読める最低時間」は呼び側の Math.max で確保する。
+    function paceMs(ms) { return paceMode() === "on" ? Math.round(ms * PACE_FACTOR) : ms; }
 
     /* ── [卓上グリッド P5] D&D 3.5 準拠の移動距離 (1 マス = 5 ft) ──────────────
      * 旧仕様は **全ユニット 1 マス/手番** = D&D の 6 分の 1 だった。近接射程 1 マス = 5ft も
@@ -25821,7 +25836,7 @@
         const useGlide = gi || go;
         if (useGlide) {
           const dist = Math.hypot(toX - fromX, toY - fromY);
-          const cruiseDur = (dist > 0) ? (dist / GLIDE_CRUISE_PXMS) : durationMs;
+          const cruiseDur = (dist > 0) ? (dist / glideCruisePxMs()) : durationMs;
           durationMs = (gi && go) ? cruiseDur : 2 * cruiseDur;   // 途中=巡航で定速 / 走り出し・着地=加減速(巡航に合わせ 2 倍尺)
           const __sp = window.__autoplay || 1;                   // autoplay(全検証ツール)は壁時計を畳む(sleepMs と同じ=見た目の尺は結果に出ない)
           if (__sp > 1) durationMs = Math.max(8, Math.floor(durationMs / __sp));
@@ -27801,7 +27816,7 @@
         currentAttackStage = 0;
         hitEnemiesThisSwing = new Set();
         spawnSlashArc(playerX + 48, playerY + 58, angle, { radius: 54 });   // 斬撃の弧 (空振りでも一閃)
-        const duration = 900;
+        const duration = paceMs(900);   // [フェーズ②] ?pace ON で 585ms(?pace=0 で 900)
         const startTime = performance.now();
         function anim(now) {
           currentSwingProgress = Math.min((now - startTime) / duration, 1);
@@ -28293,7 +28308,7 @@
           if (u.kind === "player") showRollAtPlayer(html, "init");
           else if (u.kind === "ally") showRollAtAlly(u.ally, html, "init");
           else                     showRollAtEnemy(u.idx, html, "init");
-          await sleepMs(380);
+          await sleepMs(paceMs(380));   // [フェーズ②] 待ちだけ縮める(呼び出しは消さない)
         }
         const sortUnits = () => units.sort((a, b) => {
           if (b.initiative !== a.initiative) return b.initiative - a.initiative;
@@ -28303,7 +28318,7 @@
         });
         sortUnits();
         updateInfo("行動順: " + units.map(u => `${u.name}(${u.initiative})`).join(" → "));
-        await sleepMs(600);
+        await sleepMs(paceMs(600));
 
         // ── 闇市 一般消費アイテムの自動発動 (M9) ──
         applyBattleStartConsumables();   // 影渡りの薬 / 呪われた曲刀 / セリアの手鏡
@@ -28357,7 +28372,7 @@
           showBanner(`ROUND ${round}`, __simulQuiet ? 480 : 850);
           if (window.__diag) window.__diag.beat("round", round);   // 自動デバッグ: ラウンド進行
           RunChronicle.setRound(round);   // 年代記 (#37): ラウンドの刻印 (1 ラウンド 1 回)
-          await sleepMs(__simulQuiet ? 170 : 650);
+          await sleepMs(__simulQuiet ? 170 : paceMs(650));   // [フェーズ②] ラウンド頭の間
 
           // エルフ コードン・オブ・アロー: 設置ゾーンをラウンド開始時に発動
           await tickCordonZones();
@@ -28457,7 +28472,7 @@
               RunChronicle.endTurn(__chSnap);
               checkFleeEnemies("turnEnd");   // ★[#82] 非致死の割り込み口 (HP 半分を切った追い払い持ちが飛び去る)
             }
-            await sleepMs(220);
+            await sleepMs(paceMs(220));   // [フェーズ②] 手番の切り替え(呼び出しは消さない)
             /* ★★★[#9 / 2026-08-22] **戦闘中も「玉座へ詰めたか」を見る**。
              * ⚠⚠ 既存のラッチ点は 2 つとも**戦闘の切れ目にしか無い**:
              *   ・heroAI の入室検出は先頭で if (encounterActive) return; する
@@ -30177,7 +30192,7 @@
         showRollAtPlayer(
           `<span class="label">CRIT THREAT!</span>1d20(<b>${natD20}</b>)${signedDD(atkBonus)}`,
           "crit");
-        await sleepMs(650);
+        await sleepMs(paceMs(650));
         const cn = d20(), ct = cn + atkBonus;
         if (ct >= effectiveEnemyAc(target)) {
           isCrit = true;
@@ -30194,7 +30209,7 @@
       } else {
         showRollAtPlayer(`<span class="label">${labelPrefix}HIT</span>${atkText}`, "hit");
       }
-      await sleepMs(550);
+      await sleepMs(Math.max(300, paceMs(550)));   // [フェーズ②] ダイスを読む間(床 300ms)
       playMeleeHit(tgtDef, isCrit, isMelee);   // 近接=スイング+着弾 / 遠隔=着弾のみ
 
       const angle = Math.atan2(ey - (playerY + 58), ex - (playerX + 48));
@@ -30260,7 +30275,7 @@
       const diceStr = opts.dmgDice || playerStats.dmgDice;
       updateInfo(`${getLeaderName()}${opts.skillName ? "の"+opts.skillName : ""}: ${tgtDef.name} に ${dmg} ダメージ ` +
         `(${diceStr}${isCrit ? "×" + critMult : ""}[${rollText}]${signedDD(bonusTotal)}${strikeDmg > 0 ? " +striking1d" + playerBuffs.strikingDie + "[" + strikeDmg + "]" : ""}${markDmg > 0 ? " +印1d" + target.huntMarkDie + "[" + markDmg + "]" : ""})`);
-      await sleepMs(400);
+      await sleepMs(Math.max(200, paceMs(400)));   // [フェーズ②] ダメージを読む間(床 200ms)
 
       // ── レア武器の特殊効果 (D&D 3.5 RAW: エネルギーダメは crit で倍化されない) ──
       await applyWeaponSpecialEffects(curWeapon, target, targetIdx, ex, isCrit, getLeaderName(), "player", opts.suppressWeaponFx);
@@ -30269,7 +30284,7 @@
 
       if (target.hp <= 0) {
         defeatEnemy(targetIdx);
-        await sleepMs(400);
+        await sleepMs(paceMs(400));   // [フェーズ②] 撃破の間
       }
       return { missed: false, isCrit };
     }
@@ -35102,7 +35117,7 @@
           `<span class="label">${labelPrefix}MISS</span>1d20(<b>${natD20}</b>)${signedDD(aAtk)} = ${atkTotal}<br>vs AC ${effectiveEnemyAc(target)}`,
           "miss");
         await fireArrowFromAlly();
-        await sleepMs(500);
+        await sleepMs(Math.max(300, paceMs(500)));   // [フェーズ②] 外れのダイスを読む間(床 300ms)
         return { missed: true };
       }
 
@@ -35119,7 +35134,7 @@
           `<span class="label">${labelPrefix}${isCrit ? "CRIT!" : "HIT"}</span>1d20(<b>${natD20}</b>)${signedDD(aAtk)} = <span class="big">${atkTotal}</span><br>vs AC ${effectiveEnemyAc(target)}`,
           isCrit ? "crit" : "hit");
       }
-      await sleepMs(300);
+      await sleepMs(Math.max(300, paceMs(300)));   // [フェーズ②] ダイスを読む間(床 300ms = 実質据え置き)
       // 命中側でも矢飛翔 (着弾 → ダメージ)
       await fireArrowFromAlly();
 
@@ -35171,7 +35186,7 @@
       playMeleeHit(tgtDef, isCrit, allyMelee);   // 仲間も命中音 (近接=スイング付/遠隔=着弾のみ)
       showDmgAt(ex, target.y, dmg, isCrit);
       updateInfo(`${ally.def.name}: ${tgtDef.name} に ${dmg} ダメージ`);
-      await sleepMs(400);
+      await sleepMs(Math.max(200, paceMs(400)));   // [フェーズ②] ダメージを読む間(床 200ms)
 
       // ── レア武器の特殊効果 (ally 武器のフィールドから読み出し) ──
       const allyWeaponLike = {
@@ -35188,7 +35203,7 @@
 
       if (target.hp <= 0) {
         defeatEnemy(enemyIdx);
-        await sleepMs(400);
+        await sleepMs(paceMs(400));   // [フェーズ②] 撃破の間
       }
       return { missed: false, isCrit: isCrit };
     }
@@ -43519,7 +43534,7 @@
         showRollAtEnemy(idx,
           `<span class="label">CRIT THREAT!</span>1d20(<b>${natD20}</b>)${signedDD(atkBonus)}`,
           "crit");
-        await sleepMs(650);
+        await sleepMs(paceMs(650));
         const cn = d20(), ct = cn + atkBonus;
         if (ct >= leaderAc) {
           isCrit = true;
@@ -43535,7 +43550,7 @@
       } else {
         showRollAtEnemy(idx, `<span class="label">HIT</span>${atkText}`, "hit");
       }
-      await sleepMs(550);
+      await sleepMs(Math.max(300, paceMs(550)));   // [フェーズ②] ダイスを読む間(床 300ms)
 
       await playEnemyAttackVisual(idx, playerX + 48, playerY + 58);
 
@@ -43645,7 +43660,7 @@
           showBuffPop(`<span class="label">鉄壁 DR</span>-${dr.reduction}`);
         }
       }
-      await sleepMs(500);
+      await sleepMs(Math.max(200, paceMs(500)));   // [フェーズ②] ダメージを読む間(床 200ms)
 
       if (hp <= 0) {
         if (onHeadDowned("battle")) {
@@ -43758,7 +43773,7 @@
       showRollAtEnemy(enemyIdx,
         `<span class="label">${isCrit ? "CRIT!" : "HIT"}</span>${atkText}`,
         isCrit ? "crit" : "hit");
-      await sleepMs(500);
+      await sleepMs(Math.max(300, paceMs(500)));   // [フェーズ②] ダイスを読む間(床 300ms)
       await playEnemyAttackVisual(enemyIdx, tCX, tCY);
 
       // ── Phase 2-G 拡張: 仲間用アクセサリー回避判定 ──
@@ -43856,14 +43871,14 @@
       showDmgAt(tCX, ally.y, finalDmg, isCrit);
       const drText = drNotes.length > 0 ? ` [軽減: ${drNotes.join(", ")}, 元 ${rawDmg}]` : "";
       updateInfo(`${ally.def.name} に ${finalDmg} ダメージ${drText}! HP ${ally.hp}/${ally.maxHp}`);
-      await sleepMs(500);
+      await sleepMs(Math.max(200, paceMs(500)));   // [フェーズ②] ダメージを読む間(床 200ms)
 
       if (ally.hp <= 0) {
         RunChronicle.fall(ally, def.name);   // 年代記 (#37): 仲間の死 4/4 (敵の攻撃)
         ally.alive = false;
         updateInfo(`${ally.npcName || ally.def.name} は倒れた…`);
         if (ally.isHero) { gameOver = true; updateInfo(MSG_DEFEAT_YOU); }
-        await sleepMs(400);
+        await sleepMs(paceMs(400));   // [フェーズ②] 撃破(仲間の脱落)の間
       } else {
         // ドワーフの意地: HP が閾値以下まで落ちたら自動発動
         await checkDwarvenGritTrigger(ally);
