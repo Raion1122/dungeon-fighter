@@ -3971,6 +3971,7 @@
     // ── タイルマップ / カメラ ──────────────────────────────────────
     const mapCanvas = document.getElementById("mapCanvas");
     const ctx = mapCanvas.getContext("2d");
+    const mapCanvasCtx = ctx;   // [?mapcache] renderMapPasses の中の ctx (下描きと画面を切り替える) から画面の方を指す名前
     const lightingCanvas = document.getElementById("lightingCanvas");
     const lctx = lightingCanvas.getContext("2d");
     // 攻撃エフェクト Phase2: パーティクル描画レイヤー
@@ -11542,7 +11543,103 @@
       ctx.restore();
     }
 
+    /* ══════════════════════════════════════════════════════════════════════════
+     * [描画を軽くする 案A・?mapcache] 地図の動かない層の下描き (2026-12-24)
+     * ══════════════════════════════════════════════════════════════════════════
+     * renderMap は毎コマ、床・壁・部屋の絵・陰影をぜんぶ描き直していた (歩く間 1 秒 ≈200ms)。
+     * 動かない層 (Pass 1a〜2.4) を画面の外のキャンバスへ 1 回だけ描いておき、毎コマはそれを 1 枚貼って、
+     * 動く層 (壁の松明とゆらぎ・扉) だけを今どおり描く。
+     *   - 下描きの範囲 = 画面 + 上下左右 MAPCACHE_MARGIN px (ワールド座標・整数)。カメラがはみ出したら描き直す。
+     *   - 描き直しの合図 = 下描きに効く値の一覧 (mapCacheSig)。地図・床/壁の素材・部屋の絵の届き・情景・装飾・
+     *     通路の口・松明の絵・格子の設定・画面の大きさ。どれかが変われば次のコマで描き直す。
+     *   - 使わないとき (今の描き方へ落ちる): ?mapcache=0・ズーム (camZ≠1)・屋外 (空・雲・焚火が層の間に入る)・
+     *     床/部屋の絵のフェード中・tileset 未着。
+     * ⚠ 描くだけ。位置・判定・乱数・待ちには触らない (renderMap は元から描くだけ)。
+     * ⚠ 下描きの中身は renderMapPasses の同じコードで描く (写しを作らない = 片方だけ直す事故を作らない)。 */
+    var MAPCACHE_ON = (function () {
+      try { return new URLSearchParams(location.search).get("mapcache") !== "0"; } catch (e) { return true; }
+    })();
+    function mapCacheMode() { return MAPCACHE_ON ? "on" : "off"; }
+    const MAPCACHE_MARGIN = 192;       // 下描きの余白 (px)。2 マス分カメラが動くまで描き直さない
+    let mapCacheCanvas = null, mapCacheCtx = null;
+    let mapCacheX = 0, mapCacheY = 0, mapCacheW = 0, mapCacheH = 0;   // 下描きのワールド座標の範囲
+    let mapCacheSigPrev = null;
+    let mapCacheView = null;           // 下描きを描いている間だけ {w,h} (renderMapPasses の viewPxW/H の代わり)
+    let mapCacheBuilds = 0, mapCacheHits = 0;   // 検証用の数 (window.__mapCacheStat)
+    function mapViewW() { return mapCacheView ? mapCacheView.w : viewPxW(); }
+    function mapViewH() { return mapCacheView ? mapCacheView.h : viewPxH(); }
+    function mapCacheGridHash(a) {
+      if (!a) return 0;
+      let h = 0;
+      for (let i = 0; i < a.length; i++) h = (Math.imul(h, 31) + (a[i] | 0)) | 0;
+      return h;
+    }
+    function mapCacheSig() {
+      let mh = 0;
+      for (let y = 0; y < MAP_H; y++) { const row = mapData[y]; for (let x = 0; x < MAP_W; x++) mh = (Math.imul(mh, 31) + (row[x] === 2 ? 1 : 0) + 1) | 0; }
+      const s = [mapData, mh, camZ, mapCanvas.width, mapCanvas.height, tilesetLoaded, floorPattern, floorTexLoaded, floorTex1Failed,
+                 wallPattern, wallTopPattern, wallFaceImg, wallPropImg, torchWallImgLoaded, GRID_OVER_PAINTING,
+                 FIELD_MODE, FIELD_GEO_ACTIVE, decorations, decorations.length, sceneryPlacements.length,
+                 paintedTileMask, mapCacheGridHash(paintedTileMask), wallOpenTiles, mapCacheGridHash(wallOpenTiles), roomPaintings.length];
+      for (const k in SCENERY_SHEETS) s.push(!!(SCENERY_SHEETS[k] && SCENERY_SHEETS[k].loaded));
+      for (const p of roomPaintings) s.push(p.loaded, p.failed, p.canvas || p.img, p.px, p.py, p.pw, p.ph, p.tx, p.ty, p.tw, p.th);
+      for (const sp of sceneryPlacements) s.push(sp.kind, sp.variant, sp.tx, sp.ty, sp.jx, sp.jy);
+      for (const d of decorations) s.push(d.kind, d.tx, d.ty, d.sx, d.sy, d.offsetY);
+      return s;
+    }
+    function mapCacheSigSame(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && !(a[i] !== a[i] && b[i] !== b[i])) return false;
+      return true;
+    }
+    // 下描きを使えるか。使えれば (必要なら描き直して) true。false = 今の描き方 (renderMapPasses(0))。
+    function mapCacheEnsure() {
+      if (!MAPCACHE_ON || !tilesetLoaded || !(camZ > 0)) return false;
+      if (FIELD_MODE || IS_FIELD_THEME || campfireSpot) return false;   // 空・雲・焚火が層の間に入る
+      if (boardFadeActive()) return false;                              // フェード中は毎コマ濃さが変わる
+      const vw = viewPxW(), vh = viewPxH();
+      const sig = mapCacheSig();
+      const inside = mapCacheCanvas && camX >= mapCacheX && camY >= mapCacheY
+                     && camX + vw <= mapCacheX + mapCacheW && camY + vh <= mapCacheY + mapCacheH;
+      if (inside && mapCacheSigSame(sig, mapCacheSigPrev)) { mapCacheHits++; return true; }
+      /* 下描きは画面と同じ画素の細かさ (ズーム camZ を掛けた後の画素) で持つ。余白 md は画素の整数。
+       * 下描きの左上 = カメラ - md/camZ (ワールド)。描いた時のカメラのままなら、貼る位置は画素ちょうど = 今の描き方と同じ画素になる。 */
+      /* 余白は「ワールドで整数 (mw) かつ 画面の点で整数 (md = camZ*mw)」を選ぶ。両方が整数なら、描いた時のカメラでは
+       * マスの丸め (Math.round(w - camX)) も画面の点の格子も今の描き方とまったく同じになる (= 点ごとに一致)。
+       * ズームが分数 p/q (例 0.3390 = 179/528) なら mw = q の倍数で見つかる。見つからなければ画面の点で整数だけにする。 */
+      let mw = 0, md = 0;
+      for (let m = MAPCACHE_MARGIN; m <= 2400; m++) { const d = camZ * m; if (Math.abs(d - Math.round(d)) < 1e-7) { mw = m; md = Math.round(d); break; } }
+      if (!mw) { md = Math.ceil(MAPCACHE_MARGIN * camZ); mw = md / camZ; }
+      const w = mapCanvas.width + md * 2, h = mapCanvas.height + md * 2;
+      if (!mapCacheCanvas) { mapCacheCanvas = document.createElement("canvas"); }
+      if (mapCacheCanvas.width !== w || mapCacheCanvas.height !== h) { mapCacheCanvas.width = w; mapCacheCanvas.height = h; mapCacheCtx = null; }
+      if (!mapCacheCtx) { mapCacheCtx = mapCacheCanvas.getContext("2d"); }
+      mapCacheCtx.setTransform(camZ, 0, 0, camZ, 0, 0);
+      mapCacheCtx.imageSmoothingEnabled = false;
+      mapCacheX = camX - mw; mapCacheY = camY - mw;
+      mapCacheW = w / camZ; mapCacheH = h / camZ;
+      const _cx = camX, _cy = camY;
+      camX = mapCacheX; camY = mapCacheY; mapCacheView = { w: mapCacheW, h: mapCacheH };
+      try { renderMapPasses(1); }
+      finally { camX = _cx; camY = _cy; mapCacheView = null; }
+      mapCacheSigPrev = sig;
+      mapCacheBuilds++;
+      return true;
+    }
+    window.__mapCacheStat = function () { return { mode: mapCacheMode(), builds: mapCacheBuilds, hits: mapCacheHits, x: mapCacheX, y: mapCacheY, w: mapCacheW, h: mapCacheH }; };
+
     function renderMap() {
+      let cached = false;
+      if (MAPCACHE_ON) { try { cached = mapCacheEnsure(); } catch (e) { cached = false; window.__mapCacheErr = (window.__mapCacheErr || 0) + 1; } }
+      if (cached) { renderMapPasses(2); return; }
+      renderMapPasses(0);
+    }
+
+    // phase: 0 = 全部 (今の描き方) / 1 = 動かない層だけを下描きへ / 2 = 下描きを貼って動く層だけ
+    function renderMapPasses(phase) {
+      const MC_PHASE = phase | 0;
+      const ctx = (MC_PHASE === 1) ? mapCacheCtx : mapCanvasCtx;
+      const viewPxW = mapViewW, viewPxH = mapViewH;
       ctx.fillStyle = "#0a0a0a";
       ctx.fillRect(0, 0, viewPxW(), viewPxH());
       if (!tilesetLoaded) return;
@@ -11551,6 +11648,8 @@
       ctx.beginPath();
       ctx.rect(0, 0, viewPxW(), viewPxH());
       ctx.clip();
+      // [?mapcache] 下描き (Pass 1a〜2.4 を描いたもの) を 1 枚貼る。カメラの小数はそのまま (最近傍で貼る)
+      if (MC_PHASE === 2) ctx.drawImage(mapCacheCanvas, mapCacheX - camX, mapCacheY - camY, mapCacheW, mapCacheH);
       // 屋外の「地平線ビュー」描画を実際に行うか。描画(FIELD_MODE)と幾何(FIELD_GEO_ACTIVE)の両方が要る。
       // ⚠️ renderMap の**冒頭**で1回だけ求める。Pass ごとに書くと片方だけ直し忘れる (実際 STEP2 の
       //    初回実装で Pass 1b.6 の情景だけ取りこぼし、草が空に浮いた)。
@@ -11563,7 +11662,7 @@
       //    (Pass1a の天井 / Pass2 の 192px 壁 / 松明) を全部片付けたので、本来あるべき**最背面**へ移した。
       //    この移動自体が検証になっている: 塗り潰しをやめた以上、地平線より上に何か残っていれば
       //    それがそのまま画面に出る。__probe.spy が「y < HORIZON_Y を塗る矩形/画像 0件」を assert する。
-      if (FIELD_DRAW) drawFieldSky();
+      if (MC_PHASE !== 2 && FIELD_DRAW) drawFieldSky();
       const startTX = Math.max(0, Math.floor(camX / TILE_SIZE));
       const startTY = Math.max(0, Math.floor(camY / TILE_SIZE));
       const endTX = Math.min(MAP_W - 1, Math.ceil((camX + viewPxW()) / TILE_SIZE));
@@ -11576,7 +11675,7 @@
       //    つまり空は「描かれない」のではなく**暗い天井で塗り潰される**。前回 (1849dd6/f8a89ec) は
       //    空の可視高が最大 0px だったため、この要因は一度も露出しないまま撤去された。
       //    壁 (第2要因) だけ直しても暗い帯が出て終わる — 3つ全部を同時に外して初めて空が出る。
-      for (let ty = startTY; ty <= endTY; ty++) {
+      if (MC_PHASE !== 2) for (let ty = startTY; ty <= endTY; ty++) {
         for (let tx = startTX; tx <= endTX; tx++) {
           if (mapData[ty][tx] !== 2) continue;
           if (fieldSkyRow(ty)) continue;      // 地平線より上 = 空。天井を敷かない
@@ -11594,7 +11693,8 @@
       // 部屋ペインティングが覆うセルはスキップ(painting に含まれる)
       // ★[#85] 本来の床がまだ届かず、落ちてもいない = 待っている (暗いまま。予備床を敷かない)
       const boardFloorWaiting = BOARD_FADE_ON && !floorPattern && !floorTex1Failed;
-      if (floorPattern) {
+      if (MC_PHASE === 2) { /* [?mapcache] 床は下描きに入っている */ }
+      else if (floorPattern) {
         ctx.save();
         ctx.translate(-camX, -camY);
         ctx.fillStyle = floorPattern;
@@ -11647,7 +11747,7 @@
       // ── Pass 1b.5: 部屋ペインティング — 床と天井の上に painterly 1枚絵を貼る ──
       // 画像未ロードならフォールバック(タイル描画は既に走っている)
       // フェザー済 canvas を優先 (外周 1タイル分が alpha フェード)
-      for (const p of roomPaintings) {
+      if (MC_PHASE !== 2) for (const p of roomPaintings) {
         if (!p.loaded) continue;
         // 簡易カリング (画面外なら skip)
         const sx = Math.round(p.px - camX);
@@ -11674,7 +11774,7 @@
       //    タイル境界より上に出る。ドロップではなく clip で切る (草の根元は残したい)。
       if (FIELD_DRAW) { ctx.save(); ctx.beginPath();
         ctx.rect(0, horizonSY, viewPxW(), Math.max(0, viewPxH() - horizonSY)); ctx.clip(); }
-      for (const sp of sceneryPlacements) {
+      if (MC_PHASE !== 2) for (const sp of sceneryPlacements) {
         const sheet = SCENERY_SHEETS[sp.kind];
         if (!sheet || !sheet.loaded) continue;
         const fr = SCENERY_FRAMES[sp.kind][sp.variant];
@@ -11748,7 +11848,7 @@
       // ── Pass 1.2: 床にグリッド線 (床セルのみ、天井=2 にはひかない) ──
       // [屋外 STEP1] 屋外では引かない。96px の軸並行格子は「見下ろしタイルゲーム」の最も
       //   明白な signature で、これが残っていると空を描いても地下室感が抜けない。
-      if (!FIELD_MODE) {
+      if (MC_PHASE !== 2 && !FIELD_MODE) {
         /* ★[卓上グリッド P1] 0.22 → 0.34。1 枚絵の上へも引くようになった結果、手描きの絵は
          * 素の床タイルより情報量が多く、0.22 では線が絵に負けて「マス目のある卓上マット」に
          * 見えなかった (実測: 境界行の輝度落ちは 11.3 と数値上は出ているのに目には弱い)。
@@ -11792,7 +11892,7 @@
       //   加算ブルームが空グラデの上で光る。Pass 1.5(フォールバック) と Pass 2.5(本描画) の
       //   ⚠️ **両方**を塞ぐこと。片方だけだと torch_wall.png の 404/未ロード時に露出する。
       //   (FIELD_DRAW は renderMap 冒頭で 1 回だけ定義してある)
-      for (const d of decorations) {
+      if (MC_PHASE !== 2) for (const d of decorations) {
         if (d.kind === "torch" && (torchWallImgLoaded || FIELD_DRAW)) continue;
         if (d.tx < startTX - 1 || d.tx > endTX + 1) continue;
         if (d.ty < startTY - 1 || d.ty > endTY + 1) continue;
@@ -11878,7 +11978,8 @@
        * ⚠ 万一 wallFace だけ 404 で落ちた場合、北壁も天面で塗られる。石ではあるし Pass 2.2 の
        *   面ライティングが従来どおり乗るので絵は成立する = 意図した退化。 */
       const useWallTop = !!wallTopPattern && !FIELD_DRAW && !IS_FIELD_THEME;
-      if (wallPattern || useWallTop) {
+      if (MC_PHASE === 2) { /* [?mapcache] 壁は下描きに入っている */ }
+      else if (wallPattern || useWallTop) {
         ctx.save();
         ctx.translate(-camX, -camY);
         ctx.fillStyle = useWallTop ? wallTopPattern : wallPattern;
@@ -11938,7 +12039,7 @@
        * ⚠ 転送先は Math.round する。タイル幅が整数なので隣のセルとの間に隙間は開かない
        *   (round(tx*96-camX)+96 === round((tx+1)*96-camX) が恒等的に成り立つ)。
        * ⚠ 1枚絵の部屋 (isPaintedAndLoaded) はパターン枝と同じ条件で必ず飛ばす。 */
-      if (useWallFace) {
+      if (MC_PHASE !== 2 && useWallFace) {
         const fCols = Math.max(1, Math.round(wallFaceImg.width / TILE_SIZE));
         const fH = wallFaceImg.height;
         for (let ty = ty0; ty <= endTY; ty++) {
@@ -11968,7 +12069,7 @@
        *   wallTop は既に平均輝度 92.5 (床 47.2 の 1.96 倍) の寒色石なので、白を足す理由がない。
        *   足すと石の目地が飛んで「白い幕」に戻る。ここが今回の指摘に対する答えの片方。 */
       const WALL_TINT = useWallTop ? null : _texSet.wallTint;
-      if (WALL_TINT && WALL_TINT.a > 0) {
+      if (MC_PHASE !== 2 && WALL_TINT && WALL_TINT.a > 0) {
         /* ⚠⚠ 矩形は**パターン枝と 1 座標もずらさない**こと。パターン枝は
          *   `translate(-camX,-camY)` を掛けたワールド座標へ小数のまま塗る。こちらを
          *   `Math.round(tx*96 - camX)` のスクリーン座標にすると、カメラが小数のとき
@@ -12027,7 +12128,7 @@
        * ⚠ リングの外側が黒へ溶ける処理は**入れていない**。屋内は必ずフォグが載り、パーティ光源の
        *   放射フォールオフが距離 2 のセルを勝手に落としてくれる (renderLighting の drawLight)。
        *   ここで二重に落とすと近距離の壁まで暗くなって wallTint が効かなくなる。 */
-      if (!FIELD_DRAW && !IS_FIELD_THEME) {
+      if (MC_PHASE !== 2 && !FIELD_DRAW && !IS_FIELD_THEME) {
         const SH = 30;                              // 床側へ伸びる接地影の長さ (px)
         const SHADOW = (a) => "rgba(12,10,8," + a + ")";
         const CLEAR  = "rgba(12,10,8,0)";
@@ -12106,7 +12207,7 @@
        * ⚠ 1 枚絵の部屋 (isPaintedAndLoaded) は他パスと同じ条件で必ず飛ばす。
        * ⚠ ゲートは !FIELD_DRAW だけでなく IS_FIELD_THEME でも締める (isVergeCell の注記と同じ、
        *   横持ちの隊商護衛が FIELD_DRAW=false のまま屋内の枝へ流れ込む既知の穴)。 */
-      if (wallPropImg && !FIELD_DRAW && !IS_FIELD_THEME) {
+      if (MC_PHASE !== 2 && wallPropImg && !FIELD_DRAW && !IS_FIELD_THEME) {
         const WP = _texSet.wallProps;
         const wpCols = Math.max(1, WP.cols | 0);
         /* ⚠ 源は素の Image とは限らない (tone を焼いた canvas のことがある)。canvas には
@@ -12161,7 +12262,7 @@
         ctx.restore();
       }
 
-      if (torchWallImgLoaded && !FIELD_DRAW) {
+      if (MC_PHASE !== 1 && torchWallImgLoaded && !FIELD_DRAW) {
         const TORCH_W = 56, TORCH_H = 84, TORCH_FLOOR_OVERLAP = 12;
         const TORCH_X_OFFSET = (TILE_SIZE - TORCH_W) / 2;
         for (const d of decorations) {
@@ -12200,12 +12301,12 @@
        *   扉に乗って板が白ばみ、雲の影より後だと屋外で扉だけ日向のまま浮く
        *   (壁の樹木プロップ Pass 2.4 がまったく同じ理由で同じ帯に置かれている)。
        * ⚠ 扉が 0 枚なら drawDoors を呼ばない = 既存 6 シナリオでは 1 命令も走らない。 */
-      const doorsNow = doorsForRender();
+      const doorsNow = (MC_PHASE !== 1) ? doorsForRender() : [];
       if (doorsNow.length) drawDoors(doorsNow);
 
       // ── [屋外] Pass 3: 雲の影 ──
       // 地面・生垣・壁の全部に落とすので最後に置く。屋外テーマ以外は1命令も実行しない。
-      if (FIELD_MODE) drawCloudShadows();
+      if (MC_PHASE !== 1 && FIELD_MODE) drawCloudShadows();
       // ⚠️ 空はここには無い。STEP2 で renderMap の**冒頭 (Pass 0)** へ移した。理由はそちらのコメント。
       ctx.restore();
     }

@@ -20,7 +20,7 @@
  * ■ 使い方
  *   node tools/measure_frame_drop.js                         （6 腕すべて・各 20 秒）
  *   node tools/measure_frame_drop.js --arms on,glide0 --cpu 4 --secs 30
- *   腕の名前: on / glide0（?glideexplore=0）/ vis0（?visexplore=0）。--cpu は 1,4 のように並べてよい。
+ *   腕の名前: on / glide0（?glideexplore=0）/ vis0（?visexplore=0）。mc0（?mapcache=0・案A の下描きなし）。--cpu は 1,4 のように並べてよい。
  * exit 0=測れた / 2=環境不足 / 3=測れなかった腕がある
  */
 'use strict';
@@ -40,7 +40,7 @@ const ARMS = arg('arms', 'on,glide0,vis0').split(',').map(s => s.trim()).filter(
 const CPUS = arg('cpu', '1,4').split(',').map(s => parseFloat(s)).filter(x => x >= 1);
 const OUT  = arg('out', 'C:/Users/PC_User/AppData/Local/df-duet/logs/20261224-glideexplore/frame_drop.json');
 const MAX_TOTAL_MS = 150000;
-const ARM_QS = { on: '', glide0: 'glideexplore=0', vis0: 'visexplore=0' };
+const ARM_QS = { on: '', glide0: 'glideexplore=0', vis0: 'visexplore=0', mc0: 'mapcache=0' };   // mc0 = 案A の下描きを使わない (2026-12-24)
 
 function loadPuppeteer() {
   try { return require('puppeteer-core'); } catch (e) {}
