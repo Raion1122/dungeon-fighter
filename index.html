@@ -23948,6 +23948,8 @@
       try { return visExpEngaged() && simulExploreEngaged(); } catch (e) { return false; }
     }
     const GLIDEEXP_LEAD_PX = 32;         // 見た目が今のマスの手前この距離に来たら次のマスの論理を進める (減速の距離 27px より長く)
+    const GLIDEEXP_ALLY_LEAD_PX = 40;    // 仲間の見た目もこの距離まで来ていること (仲間の巡航は主人公と同じ = 遅れが積もらないように主人公が合わせる)
+                                         //   ⭐ 見た目と本当の位置の差 ≈ 96 + 40 px < 1.5 マス (144px) に収める
     const GLIDEEXP_PAUSE_TICKS = 4;      // 静かなマスの休止 (≈120ms・回数と 1 tick の長さは今のまま・値だけ小さく)
     const GLIDEEXP_WAIT_MAX_MS = 1500;   // 見た目を待つ上限 (止まった見た目で論理が止まり続けない保険)
     var glideExpPauseFrom = -Infinity;   // 静かなマスで主人公の見た目の滑りが始まった時刻 (休止をここから数える)
@@ -23961,15 +23963,29 @@
         return Math.hypot(t.x - st.x, t.y - st.y);
       } catch (e) { return 0; }
     }
+    // 仲間の見た目のうち、追う先からいちばん遅れている人の残りの距離 (px)。
+    function glideExpAllyRemainMax() {
+      let m = 0;
+      try {
+        if (!visExp || visExp.enc) return 0;
+        for (const [key, st] of visExp.units) {
+          if (key === "hero" || st.handed) continue;
+          const t = visExpTarget(key);
+          m = Math.max(m, Math.hypot(t.x - st.x, t.y - st.y));
+        }
+      } catch (e) { return 0; }
+      return m;
+    }
     // 主人公の見た目が追う先の手前 leadPx に来るまで待つ (見た目のコマで見る・乱数なし・sleepMs ではない)。
-    function glideExpWaitHero(leadPx) {
+    //   allyLeadPx を渡したときは、仲間の見た目もその距離まで来るのを待つ (次のマスへ進む前の待ちだけ)。
+    function glideExpWaitHero(leadPx, allyLeadPx) {
       return new Promise((resolve) => {
         let done = false;
         const fin = () => { if (!done) { done = true; resolve(); } };
         const guard = setTimeout(fin, GLIDEEXP_WAIT_MAX_MS);
         const poll = () => {
           if (done) return;
-          if (!glideExploreEngaged() || glideExpHeroRemain() <= leadPx) { clearTimeout(guard); fin(); return; }
+          if (!glideExploreEngaged() || (glideExpHeroRemain() <= leadPx && (allyLeadPx == null || glideExpAllyRemainMax() <= allyLeadPx))) { clearTimeout(guard); fin(); return; }
           requestAnimationFrame(poll);
         };
         poll();
@@ -24588,7 +24604,7 @@
       const __glide = glideExploreEngaged();
       let __g = false;
       try {
-        if (__glide) await glideExpWaitHero(GLIDEEXP_LEAD_PX);   // 前のマスの見た目が手前まで来てから (論理は見た目より 1 マスと少しまで)
+        if (__glide) await glideExpWaitHero(GLIDEEXP_LEAD_PX, GLIDEEXP_ALLY_LEAD_PX);   // 前のマスの見た目 (主人公と仲間) が手前まで来てから (論理は見た目より 1 マスと少しまで)
         if (wp.tx < oldPlayerTile.tx) facing = "left";
         else if (wp.tx > oldPlayerTile.tx) facing = "right";
         flashAction(player, "move");

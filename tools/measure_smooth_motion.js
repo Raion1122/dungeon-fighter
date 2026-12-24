@@ -1067,16 +1067,18 @@ function visWalkStats(w) {
     maxJump = Math.max(maxJump, ...ds);
     if (dt > 0) sp.push(ds[0] / dt);
   }
+  const gapBy = [];   // [2 回目] 人ごとの差の最大 (0 = 主人公・1〜 = 仲間)
   for (const s of S) {
     const gs = [Math.hypot(s.px - s.lpx, s.py - s.lpy)];
     for (let u = 0; u < s.ax.length; u++) gs.push(Math.hypot(s.ax[u] - s.lax[u], s.ay[u] - s.lay[u]));
+    gs.forEach((g, k) => { gapBy[k] = Math.max(gapBy[k] || 0, +g.toFixed(1)); });
     const g = Math.max(...gs);
     gapMax = Math.max(gapMax, g); if (g > VIS_GAP_LIMIT) gapOver++;
   }
   const spS = sp.slice().sort((x, y) => x - y);
   const p95 = spS.length ? spS[Math.floor(spS.length * 0.95)] : 0;
   const vmax = spS.length ? spS[spS.length - 1] : 0;
-  return { n: S.length, maxJump: +maxJump.toFixed(2), gapMax: +gapMax.toFixed(1), gapOver, p95: +p95.toFixed(4), vmax: +vmax.toFixed(4), pathLen: w.pathLen, nAllies: w.n };
+  return { n: S.length, maxJump: +maxJump.toFixed(2), gapMax: +gapMax.toFixed(1), gapOver, gapBy, p95: +p95.toFixed(4), vmax: +vmax.toFixed(4), pathLen: w.pathLen, nAllies: w.n };
 }
 async function measureVisArm(browser, off) {
   const qs = off ? 'visexplore=0' : '';
@@ -1223,7 +1225,7 @@ function glideWalkStats(w) {
   let rawMax = 0;
   for (let i = 1; i < S.length; i++) { const dt = S[i].t - S[i - 1].t; if (dt > 0) rawMax = Math.max(rawMax, Math.hypot(S[i].px - S[i - 1].px, S[i].py - S[i - 1].py) / dt); }
   return { valleys: h.valleys, dips: dipCount(h.sp, h.vmax), turnMs: movingSpanMs(h.sp), dwell: dwellMs(h.sp, h.vmax), vmax: h.vmax, vmaxWin: h.vmaxWin,
-    rawMax, span: h.span, maxJump: vw.maxJump, gapMax: vw.gapMax, gapOver: vw.gapOver, pathLen: w.pathLen, n: w.n, frames: S.length };
+    rawMax, span: h.span, maxJump: vw.maxJump, gapMax: vw.gapMax, gapOver: vw.gapOver, gapBy: vw.gapBy, pathLen: w.pathLen, n: w.n, frames: S.length };
 }
 // 2 経路目の谷: 平滑速さが vmax×0.3 を下回る区間の数（動いている範囲の中だけ）。
 function dipCount(sp, vmax) {
@@ -1318,7 +1320,7 @@ function runGlideExpAsserts(on, off) {
   add('e2b', '最速 ON ≤ OFF × 1.2（1 コマごとの速さの最大）・p95 ON ≤ 0.47（今の探索の最速・早送りに見えない）', on.L.rawMax <= off.L.rawMax * 1.2 && on.L.vmax <= 0.47,
     `vmax ON=${on.L.vmax.toFixed(4)} OFF=${off.L.vmax.toFixed(4)} (×1.2=${(off.L.vmax * 1.2).toFixed(4)}) 窓400ms ON=${on.L.vmaxWin.toFixed(4)} OFF=${off.L.vmaxWin.toFixed(4)} 1コマの最大 ON=${on.L.rawMax.toFixed(3)} OFF=${off.L.rawMax.toFixed(3)}`);
   const gOver = on.L.gapOver + on.one.gapOver + on.ev.gapOver, gMax = Math.max(on.L.gapMax, on.one.gapMax, on.ev.gapMax);
-  add('e2c', `見た目と本当の位置の差 ON ≤ ${VIS_GAP_LIMIT}px（1.5 マス）`, gOver === 0, `最大 ${gMax}px（${(gMax / 96).toFixed(2)} マス）超えたコマ=${gOver}`);
+  add('e2c', `見た目と本当の位置の差 ON ≤ ${VIS_GAP_LIMIT}px（1.5 マス）`, gOver === 0, `最大 ${gMax}px（${(gMax / 96).toFixed(2)} マス）超えたコマ=${gOver} 人ごと L=${JSON.stringify(on.L.gapBy)} 1マス=${JSON.stringify(on.one.gapBy)} 出来事=${JSON.stringify(on.ev.gapBy)}`);
   const lgOn = on.logic, lgOff = off.logic;
   const posKinds = ['search', 'disarm', 'trap', 'ally-begin', 'ally-end', 'end'];
   const aEq = logicKey(lgOn, posKinds) === logicKey(lgOff, posKinds);
