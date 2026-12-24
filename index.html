@@ -278,6 +278,9 @@
       /* 専用 dwarf_walk.png を使うので色調補正は不要。微光だけ残す */
       filter: drop-shadow(0 0 6px rgba(180,120,60,0.6));
     }
+    /* [ドワーフの背丈 2026-12-24] 絵の背丈が人間と同じ (約 57px) で横幅が広く、一人だけ大きく見えた。足元 (y≈91/96) を軸に縮める。
+       個別の scale なので、左右反転や踏み込みの transform とは重なるだけでぶつからない。位置・当たり判定は不変 */
+    .ally-dwarf, .dwarfHead { scale: 0.82; transform-origin: 50% 94.8%; }
     .ally-elf {
       /* 専用 elf_walk.png を使うので色調補正は不要。微光だけ残す */
       filter: drop-shadow(0 0 6px rgba(160,220,140,0.65));
@@ -2524,6 +2527,9 @@
       background: linear-gradient(180deg, #241a10, #15100a);
       border-top: 2px solid var(--parchment-gold); z-index: 10; overflow-x: auto;
     }
+    /* [HP欄の欠け 2026-12-24] 余白と縁を高さの中に収める。以前は外側へ 23px はみ出したログ枠が、すぐ上の HP ミニバーの下側を隠していた。畳み状態だけ */
+    body.ui-collapsed #combatLog, body.ui-collapsed #hpMiniBar { box-sizing: border-box; }
+    body.ui-collapsed #hpMiniBar .hpChip { min-height: 54px; }
     .hpChip {
       flex: 1 1 0; min-width: 52px; max-width: 140px; min-height: 56px;
       display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 6px;
@@ -2543,6 +2549,21 @@
     .hpChip.retreatChip { flex: 0 0 auto; min-width: 48px; background: linear-gradient(180deg, #8a3010, #5a1008); }
     .hpChip.retreatChip .chipName { color: #f5e8c8; }
     .hpChip.retreatChip.disabled { opacity: 0.35; pointer-events: none; }
+
+    /* [HP欄のカード化 2026-12-24] 左に小さなキャラの絵、右に名前と HP の棒 (数字は棒の中)。?partycard=0 で前の札 */
+    .hpChip.faceChip { flex-direction: row; align-items: center; justify-content: flex-start; gap: 5px; padding: 3px 5px; max-width: 200px; }
+    .faceChip .chipFace { flex: 0 0 auto; height: 44px; border: 1px solid var(--parchment-border); border-radius: 3px; box-sizing: border-box;
+      background-color: #3a2a18; background-repeat: no-repeat; box-shadow: inset 0 0 6px rgba(0,0,0,0.5); }
+    .faceChip .chipBody { flex: 1 1 0; min-width: 0; }
+    .faceChip .chipName { font-size: 13px; line-height: 18px; }
+    .faceChip .chipBar { position: relative; margin: 2px 1px 0; }
+    .faceChip .chipHp { position: absolute; inset: 0; text-align: center; font: 700 11px/17px 'Cinzel', serif; color: #fff;
+      text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 3px #000; white-space: nowrap; }
+    @media (max-width: 560px) {
+      .hpChip.faceChip { gap: 3px; padding: 3px; }
+      .faceChip .chipName { font-size: 10px; }
+      .faceChip .chipHp { font-size: 9px; }
+    }
 
     /* 実パーティと1対1で並ぶ動的ステータス枠 (頭+仲間, 隊列順) */
     #partyStatusList {
@@ -9807,6 +9828,7 @@
       let framesPerStep, frameCount;
       // FFタクティクス風: 右向きのみ使用、左向きは CSS flip
       // シートの右向き行を基準に使用 (row=3 が右向き)
+      player.classList.toggle("dwarfHead", leaderClassKey === "dwarf");   // [ドワーフの背丈] 頭がドワーフのとき (途中で交代しても) 同じ縮め方
       const row = 3;
       // 左向き時だけ水平反転 + 攻撃エフェクト(踏み込み/のけぞり)の transform 合成
       player.style.transform = composeSpriteTransform(facing === "left", stepPlayerImpactOffset() + simulIdleBobX(0.7), simulIdleBobY(0.7));
@@ -20288,6 +20310,14 @@
     //   従来の詳しい行は消さずに .pcDetail へ移し、カードを押すと開く (開けるのは 1 人ずつ)。表示だけ・乱数なし。?partycard=0 で前の欄。
     const PARTY_CARD_ON = new URLSearchParams(window.location.search).get("partycard") !== "0";
     let partyCardOpen = -1;   // 詳細を開いている人の隊列番号 (-1 = 全員閉じている)。欄は毎回作り直すのでここで覚える
+    // 歩行シート (96px × 6 列 4 行) の右向き 1 コマ目の上半身を、内寸 w の枠へ倍率 k で映す指定。左のカードと下の HP 欄で共用
+    function partyFaceStyle(classKey, variant, w, k, top) {
+      const set = getSpriteSet(classKey, variant || 0);
+      if (!set) return null;
+      if (classKey === "dwarf") { top += 6 * k; k *= 0.82; }   // [ドワーフの背丈] 地図の上と同じ縮め方・頭の位置も少し低く
+      return { image: set.walk, size: (576 * k) + "px " + (384 * k) + "px",
+               position: (w / 2 - 50 * k) + "px " + (top - (288 + 32) * k) + "px" };
+    }
     function applyPartyCard(box, index, c) {
       const detail = document.createElement("div");
       detail.className = "pcDetail";
@@ -20304,14 +20334,12 @@
         `<div class="pcBar"><div class="pcFill" style="width:${pct}%"></div><span class="pcHp">${c.alive ? "HP " + c.hp + "/" + c.maxHp : "倒"}</span></div>` +
         `<div class="pcSub">AC ${c.ac}${slots}</div></div></div>`;
       box.querySelector(".pcName").textContent = c.name;
-      // 歩行シート (96px × 6 列 4 行) の右向き 1 コマ目の上半身を拡大して見せる
-      const set = getSpriteSet(c.classKey, c.variant || 0);
-      if (set) {
+      const fs = partyFaceStyle(c.classKey, c.variant, 62, 1.9, 6);
+      if (fs) {
         const face = box.querySelector(".pcFace");
-        const k = 1.9;
-        face.style.backgroundImage = set.walk;
-        face.style.backgroundSize = (576 * k) + "px " + (384 * k) + "px";
-        face.style.backgroundPosition = (31 - 50 * k) + "px " + (6 - (288 + 32) * k) + "px";
+        face.style.backgroundImage = fs.image;
+        face.style.backgroundSize = fs.size;
+        face.style.backgroundPosition = fs.position;
       }
       box.appendChild(detail);
       box.addEventListener("click", (ev) => {
@@ -20482,10 +20510,18 @@
     }
 
     // Phase4: HPチップ生成ヘルパ (名前 + HPバー縦積み)。タップ域確保は CSS .hpChip。
-    function chipHTML(name, hp, maxHp, alive, low, kind, idx) {
+    function chipHTML(name, hp, maxHp, alive, low, kind, idx, classKey, variant) {
       const pct = (alive && maxHp > 0) ? Math.max(0, Math.min(100, Math.round(hp / maxHp * 100))) : 0;
       const cls = "hpChip" + (alive ? "" : " dead") + (low ? " lowhp" : "");
       const txt = alive ? (hp + "/" + maxHp) : "倒";
+      if (PARTY_CARD_ON) {   // [HP欄のカード化] 小さな絵つき
+        const w = window.innerWidth <= 560 ? 22 : 38;
+        const fs = partyFaceStyle(classKey, variant, w - 2, 1.25, 2);
+        const css = fs ? ("background-image:" + fs.image.replace(/"/g, "'") + ";background-size:" + fs.size + ";background-position:" + fs.position) : "";
+        return '<div class="' + cls + ' faceChip" data-kind="' + kind + '" data-idx="' + idx + '">'
+             + '<div class="chipFace" style="width:' + w + 'px;' + css + '"></div><div class="chipBody"><div class="chipName">' + name + '</div>'
+             + '<div class="chipBar"><div class="chipFill" style="width:' + pct + '%"></div><span class="chipHp">' + txt + '</span></div></div></div>';
+      }
       return '<div class="' + cls + '" data-kind="' + kind + '" data-idx="' + idx + '">'
            + '<div class="chipName">' + name + " " + txt + '</div>'
            + '<div class="chipBar"><div class="chipFill" style="width:' + pct + '%"></div></div></div>';
@@ -20501,14 +20537,14 @@
         const name = heroIsHead ? "あなた" : getLeaderName();
         const alive = !gameOver;
         const low = alive && hp <= maxHp * 0.25;
-        html += chipHTML(name, hp, maxHp, alive, low, "head", -1);
+        html += chipHTML(name, hp, maxHp, alive, low, "head", -1, leaderClassKey, leaderVariant);
       }
       // 仲間 (allies は隊列順)
       if (typeof allies !== "undefined") {
         allies.forEach((a, i) => {
           const name = a.isHero ? "あなた" : (a.npcName || (a.def && a.def.name) || "仲間");
           const low = a.alive && a.hp <= a.maxHp * 0.25;
-          html += chipHTML(name, a.hp, a.maxHp, a.alive, low, "ally", i);
+          html += chipHTML(name, a.hp, a.maxHp, a.alive, low, "ally", i, a.classKey, a.variant);
         });
       }
       // E: 撤退チップ — 既存 #retreatBtn ハンドラへ委譲(ロジック二重化禁止)。disabled はライブ状態を反映。
