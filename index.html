@@ -23837,6 +23837,8 @@
         if (Math.hypot(mx, my) >= d) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; }
         else { st.x += mx; st.y += my; }
         moved = true;
+        // [止まらずに歩く] 論理が先に着いたあとも、見た目が動いている間は歩く絵にする (絵の旗だけ・計算には使われない)。
+        if (GLIDEEXP_ON && glideExploreEngaged()) { if (key === "hero") playerMovingThisFrame = true; else key.playerMovingThisFrame = true; }
       }
       return moved;
     }
@@ -23920,6 +23922,97 @@
     }
 
     /* ══════════════════════════════════════════════════════════════════════════
+     * [止まらずに歩く 2026-12-24 — 設計書 dev-meetings/2026-12-23_realtime-explore-formation.md §4-3・§6 の 2 回目]
+     *   何も起きないマス (静かなマス) では、主人公が 1 マスごとに止まらずに歩き続ける。
+     *   ⭐ 主人公の論理の位置は今の順番のまま「先に 1 マス着ける」(GLIDE_EXPLORE_SNAP)。画面の上の動きは
+     *      1 回目の見た目の位置 (visExp) が速さの上限つきで追う = 1 マス 1 層の滑りや時計の継ぎ足しは使わない。
+     *      次のマスの論理は、主人公の見た目が今のマスの手前 GLIDEEXP_LEAD_PX に来てから進める
+     *      (論理は見た目より最大 1 マスと少しだけ先・減速が始まる前に次の行き先が来る = 巡航のまま続く)。
+     *   ⭐ 静かなマス: 着地の間 0ms (呼び出しは残す)・休止 4 tick を見た目の滑りの始まりから数える (GLIDE_EXPLORE_PAUSEFROM)・
+     *      仲間の再生パス (論理の from→to の 600ms) は畳む (論理は確定パスで最終のマスに着いている・見た目は visExp が追う)。
+     *   ⭐ 出来事のマス (判定パネル・罠の選択/発動・扉・ナレーション・遭遇・HP の変化) = 今までどおり止まる:
+     *      主人公の見た目が着くのを待ってから判定の待ち・仲間の番へ進み、間 80ms・休止 12 tick・仲間の再生 600ms はそのまま。
+     *   ⭐ 近づくと出る出来事 (檻・廃坑の 3 件・ノードの出来事) の半径に入るマスは先着けをやめる (案1 glideExpApproachNear)。
+     *      先に論理を着けると、そのマスの探索判定が接近の判定 (400ms tick) より先に開き、出来事の順番が変わるため。
+     *   ⛔ 「判定を待たない」は判定を飛ばすことではない。探索判定・罠の解除・罠・waitSkillCheckIdle・仲間・敵の手番の
+     *      呼び出しはすべて同じ順番・同じ回数で残す。乱数を使わない。罠・判定・戦闘の計算には触れない。
+     *   撤退 ?glideexplore=0 = 1 回目までの動き (1 マスごとに止まる)。?visexplore=0・?simulexplore=0・autoplay>1・
+     *   __simulCollapse (見た目の位置を使わないとき) でも使わない。見せ方だけ = セーブに書かない。
+     * ══════════════════════════════════════════════════════════════════════════ */
+    var GLIDEEXP_ON = (function () {
+      try { return new URLSearchParams(location.search).get("glideexplore") !== "0"; } catch (e) { return true; }
+    })();
+    function glideExploreMode() { return GLIDEEXP_ON ? "on" : "off"; }
+    function glideExploreEngaged() {
+      if (!GLIDEEXP_ON) return false;
+      try { return visExpEngaged() && simulExploreEngaged(); } catch (e) { return false; }
+    }
+    const GLIDEEXP_LEAD_PX = 32;         // 見た目が今のマスの手前この距離に来たら次のマスの論理を進める (減速の距離 27px より長く)
+    const GLIDEEXP_PAUSE_TICKS = 4;      // 静かなマスの休止 (≈120ms・回数と 1 tick の長さは今のまま・値だけ小さく)
+    const GLIDEEXP_WAIT_MAX_MS = 1500;   // 見た目を待つ上限 (止まった見た目で論理が止まり続けない保険)
+    var glideExpPauseFrom = -Infinity;   // 静かなマスで主人公の見た目の滑りが始まった時刻 (休止をここから数える)
+    var glideExpCollapseReplay = false;  // 静かなマスの仲間の手番: 再生パスを畳む (論理は確定パスで最終のマスに着いている)
+    // 主人公の見た目が、今の追う先まであと何 px か (見た目を使っていなければ 0)。
+    function glideExpHeroRemain() {
+      try {
+        const st = visExp && visExp.units.get("hero");
+        if (!st || st.handed || visExp.enc) return 0;
+        const t = visExpTarget("hero");
+        return Math.hypot(t.x - st.x, t.y - st.y);
+      } catch (e) { return 0; }
+    }
+    // 主人公の見た目が追う先の手前 leadPx に来るまで待つ (見た目のコマで見る・乱数なし・sleepMs ではない)。
+    function glideExpWaitHero(leadPx) {
+      return new Promise((resolve) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(); } };
+        const guard = setTimeout(fin, GLIDEEXP_WAIT_MAX_MS);
+        const poll = () => {
+          if (done) return;
+          if (!glideExploreEngaged() || glideExpHeroRemain() <= leadPx) { clearTimeout(guard); fin(); return; }
+          requestAnimationFrame(poll);
+        };
+        poll();
+      });
+    }
+    // 出来事が起きたかを見る印 (HP・罠・宝箱の状態)。判定パネル・選択・遭遇・ナレーションは旗で見る。
+    function glideExpEventSig() {
+      let nTrap = 0, nChest = 0, allyHp = 0;
+      try { for (const t of traps) if (t && (t.triggered || t.found || t.disarmed)) nTrap++; } catch (e) {}
+      try { for (const c of roomChests) if (c && (c.found || c.opened)) nChest++; } catch (e) {}
+      try { for (const a of allies) if (a && a.alive) allyHp += (a.hp | 0); } catch (e) {}
+      return hp + "|" + nTrap + "|" + nChest + "|" + allyHp;
+    }
+    function glideExpTileHasEvent(sig0) {
+      return !!(skillCheckActive || dialogPaused || narrationHold || encounterActive || encounterRunning || gameOver
+                || glideExpEventSig() !== sig0);
+    }
+    /* [案1] 近づくと出る出来事 (檻・廃坑の 3 件・ノードの出来事) の半径に入るマス = 先着けをやめて今どおり滑らせる。
+     *   ⚠ スポットと距離を読むだけ (乱数なし・呼び出しの順番は不変)。距離の式は接近の判定と同じ関数。
+     *   ⚠ 発火の条件 (済み・断られた・処理中) も接近の判定に合わせる。 */
+    function glideExpApproachNear(toX, toY) {
+      try {
+        if (!gameStarted || gameOver) return false;
+        const pCX = toX + 48, pCY = toY + 58;
+        if (typeof cages !== "undefined" && cages) for (const cage of cages) {
+          if (cage.opened || cage.lured || cage.dialogActive || cage.declined) continue;
+          if (cageInteractDist(cage, pCX, pCY) <= CAGE_INTERACT_RADIUS) return true;
+        }
+        if (!RUN && isGoblinMineScenario()) for (const ev of SCE1_EVENTS) {
+          if (ev.fired || ev.busy || ev.declined) continue;
+          const d = sce1EventDist(ev, pCX, pCY);
+          if (d !== null && d <= SCE1_EVENT_RADIUS) return true;
+        }
+        if (RUN && !dungeonCleared) for (const ev of nodeEventsHere()) {
+          if (ev.busy || ev.declined || nodeEventFired(ev.key)) continue;
+          const d = nodeEventDist(ev, pCX, pCY);
+          if (d !== null && d <= ev.radius) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    /* ══════════════════════════════════════════════════════════════════════════
      * simulExplore — 探索フェーズの仲間追従を「全員同時に動いて見える」へ (依頼書 2026-12-21)
      *   ⭐ 追従先 (どのタイルへ動くか) の計算は今の電車方式のまま 1 人ずつ確定する。変えるのは
      *      **見た目の滑りだけ** = 確定パスで論理を最終タイルへ置き from→to を控え、再生パスで重ねて流す。
@@ -23948,10 +24041,12 @@
       const speed = (window.__autoplay || 1);
       const dms = (ms) => (speed > 1 ? Math.max(8, Math.floor(ms / speed)) : ms);
       const pending = [];
+      // [止まらずに歩く] 静かなマスの仲間の手番は再生を畳む (論理はもう最終のマス・画面の上は見た目の位置が追う)。
+      const collapse = glideExpCollapseReplay && glideExploreEngaged();
       for (const t of turns) {
         for (const f of (t.fx || [])) { try { f.play(); } catch (e) {} }
         for (const m of (t.moves || [])) {
-          if (window.__simulCollapse || speed > 1) { try { m.setPos(m.toX, m.toY); } catch (e) {} continue; }
+          if (window.__simulCollapse || speed > 1 || collapse) { try { m.setPos(m.toX, m.toY); } catch (e) {} continue; }
           pending.push(slideAnim(m.setPos, m.fromX, m.fromY, m.toX, m.toY, dms(m.dur || MOVE_SLIDE_MS)).catch(() => {}));
         }
       }
@@ -24489,7 +24584,11 @@
     async function heroSlideOneTileExplore(wp, oldPlayerTile) {
       if (heroSliding) return;
       heroSliding = true;
+      // [止まらずに歩く] 既定 ON = 静かなマスは論理を先に 1 マス着け、見た目の位置が止まらずに追う。?glideexplore=0 は 1 回目までの形。
+      const __glide = glideExploreEngaged();
+      let __g = false;
       try {
+        if (__glide) await glideExpWaitHero(GLIDEEXP_LEAD_PX);   // 前のマスの見た目が手前まで来てから (論理は見た目より 1 マスと少しまで)
         if (wp.tx < oldPlayerTile.tx) facing = "left";
         else if (wp.tx > oldPlayerTile.tx) facing = "right";
         flashAction(player, "move");
@@ -24497,7 +24596,15 @@
         const toX = wp.tx * TILE_SIZE + SNAP_X_OFFSET;
         const toY = wp.ty * TILE_SIZE + SNAP_Y_OFFSET;
         playerMovingThisFrame = true;
+        // [案1] 近づくと出る出来事の半径に入るマスは先着けをやめて今どおり滑らせる (前の見た目が着いてから)。
+        const __near = __glide && glideExpApproachNear(toX, toY);   /*GLIDE_EXPLORE_APPROACH*/
+        if (__near) await glideExpWaitHero(0.25);
+        __g = __glide && !__near;
         visExpHeroGoalSet(toX, toY);   // [見た目の位置] 見た目は行き先のマスを追う (論理はこのまま slideAnim で動く)
+        if (__g) {
+          glideExpPauseFrom = performance.now();   // 見た目の滑りはここから始まる (休止をここから数える)
+          playerX = toX; playerY = toY;   /*GLIDE_EXPLORE_SNAP*/   // 論理の位置は今の順番のまま先に 1 マス着ける
+        } else
         await slideAnim((x, y) => {
           playerX = x; playerY = y; playerMovingThisFrame = true;
         }, fromX, fromY, toX, toY, HERO_SLIDE_MS);
@@ -24516,15 +24623,25 @@
         // ★2026-08-10: 知覚(罠) と 捜査(宝箱/ミミック) の 2 本を runRoomSearchCheck 1 本へ統合した。
         //   毎歩呼ぶこと自体は変えていない (関数側が「未判定の部屋に居るか」で弾く) が、
         //   実際にロールが起きるのは **1 部屋につき 1 回だけ**になった。
+        const __sig0 = __g ? glideExpEventSig() : null;   // [止まらずに歩く] 出来事が起きたかを見る印 (HP・罠・宝箱)
         if (typeof runRoomSearchCheck === "function") runRoomSearchCheck();
         if (typeof runTrapDisarmCheck === "function") runTrapDisarmCheck();
         if (typeof checkTrapTrigger === "function") checkTrapTrigger();
+        // [止まらずに歩く] 出来事のマス = 主人公の見た目がそのマスに着いて止まってから、判定の待ち・仲間の番へ (今までどおり止まる)。
+        if (__g && glideExpTileHasEvent(__sig0)) { await glideExpWaitHero(0.25); __g = false; }   /*GLIDE_EXPLORE_EVENT*/
         await waitSkillCheckIdle();   // ★[#87] 判定・罠の選択・開錠が閉じるまで仲間/敵の手番を待つ (§2-3 の穴)
-        await exploreAllyTurn(oldPlayerTile);
+        if (__g && glideExpTileHasEvent(__sig0)) __g = false;   // 待ちの間に出来事が出たマスも止まる側へ
+        glideExpCollapseReplay = __g;   // 静かなマスだけ仲間の再生パスを畳む (論理は確定パスで着いている)
+        try { await exploreAllyTurn(oldPlayerTile); } finally { glideExpCollapseReplay = false; }
         await exploreEnemyTurn();
         if (typeof checkTrapTrigger === "function") checkTrapTrigger();
-        await sleepMs(postSlideMs(HERO_POST_SLIDE_MS));   // [フェーズ④] ?curve ON で 80ms に詰める
-        heroTurnPause = TURN_PAUSE_TICKS;
+        if (__g && glideExpTileHasEvent(__sig0)) { await glideExpWaitHero(0.25); __g = false; }   // 仲間の着地の罠・敵の手番で出来事が出たら止まる
+        /*GLIDE_EXPLORE_OVERLAP*/
+        // [フェーズ④] ?curve ON で 80ms に詰める / [止まらずに歩く] 静かなマスは 0ms (呼び出しは残す = await の回数を変えない)。
+        await sleepMs(__g ? 0 : postSlideMs(HERO_POST_SLIDE_MS));
+        heroTurnPause = __g ? GLIDEEXP_PAUSE_TICKS : TURN_PAUSE_TICKS;
+        // [止まらずに歩く] 静かなマスは、休止 (回数・1 tick の長さはそのまま) を見た目の滑りが始まった時から数える。過ぎた分だけ残りを減らす。
+        if (__g) heroTurnPause = Math.max(0, heroTurnPause - Math.max(0, Math.floor((performance.now() - glideExpPauseFrom) / 30)));   /*GLIDE_EXPLORE_PAUSEFROM*/
       } finally {
         visExpHeroGoalClear();   // [見た目の位置] 追う先を論理の位置へ戻す (着いていれば同じ位置)
         heroSliding = false;
@@ -31591,6 +31708,12 @@
 
     // 接近時インタラクション: 400ms tick でリーダー / 仲間が檻に十分近づいたら判定。
     // 鍵あり → showChoice で「檻を開けますか?」、鍵なし → 警告 DM ナレ (1 戦闘 1 回)。
+    // 檻までの距離 (接近の判定の式)。⚠ 探索の先着け (glideExpApproachNear) も同じ式を使う = 別の式を作らない。
+    function cageInteractDist(cage, pCX, pCY) {
+      const cx = cage.tx * TILE_SIZE + TILE_SIZE / 2;
+      const cy = cage.ty * TILE_SIZE + TILE_SIZE / 2;
+      return Math.hypot(pCX - cx, pCY - cy);
+    }
     async function tryInteractCage() {
       if (!gameStarted || gameOver) return;
       if (encounterActive || encounterRunning) return;   // 戦闘中は判定しない
@@ -31601,9 +31724,7 @@
         if (cage.opened) continue;
         if (cage.lured) continue;       // 誘導済み: 再プロンプトせず盗賊近接の確定脱走を待つ
         if (cage.dialogActive) continue;
-        const cx = cage.tx * TILE_SIZE + TILE_SIZE / 2;
-        const cy = cage.ty * TILE_SIZE + TILE_SIZE / 2;
-        const d = Math.hypot(pCX - cx, pCY - cy);
+        const d = cageInteractDist(cage, pCX, pCY);   // [止まらずに歩く] 式は 1 か所 (探索の先着けの判定と共用)
         // 「やめる」した後は半径外に出るまで再プロンプトしない
         if (cage.declined) {
           if (d > CAGE_INTERACT_RADIUS) cage.declined = false;  // 距離を離れたら次の接近で再プロンプト可
@@ -34524,6 +34645,14 @@
     ];
 
     // 接近時インタラクション: 400ms tick。ガードは tryInteractCage と同型 + パネル相互排他。
+    // 出来事のスポットまでの距離 (接近の判定の式)。スポットが無ければ null。⚠ 探索の先着けも同じ式を使う。
+    function sce1EventDist(ev, pCX, pCY) {
+      const spot = ev.spot();
+      if (!spot) return null;
+      const cx = spot.tx * TILE_SIZE + TILE_SIZE / 2;
+      const cy = spot.ty * TILE_SIZE + TILE_SIZE / 2;
+      return Math.hypot(pCX - cx, pCY - cy);
+    }
     async function tryInteractSce1Event() {
       if (!gameStarted || gameOver) return;
       if (encounterActive || encounterRunning) return;   // 戦闘中は出さない
@@ -34539,11 +34668,8 @@
       const pCX = playerX + 48, pCY = playerY + 58;
       for (const ev of SCE1_EVENTS) {
         if (ev.fired || ev.busy) continue;
-        const spot = ev.spot();
-        if (!spot) continue;
-        const cx = spot.tx * TILE_SIZE + TILE_SIZE / 2;
-        const cy = spot.ty * TILE_SIZE + TILE_SIZE / 2;
-        const d = Math.hypot(pCX - cx, pCY - cy);
+        const d = sce1EventDist(ev, pCX, pCY);   // [止まらずに歩く] 式は 1 か所 (探索の先着けの判定と共用)
+        if (d === null) continue;
         if (ev.declined) {
           if (d > SCE1_EVENT_RADIUS) ev.declined = false;   // 距離を離れたら次の接近で再プロンプト可
           continue;
@@ -46993,6 +47119,14 @@
     }
     /* 接近時インタラクション: 400ms tick。ガードは tryInteractSce1Event と**同型**。
      * ⚠ nodeBusy (遷移中 / 選択ダイアログ中) を必ず見る。見ないと暗転の最中にイベントが開く。 */
+    // 出来事のスポットまでの距離 (接近の判定の式)。スポットが無ければ null。⚠ 探索の先着けも同じ式を使う。
+    function nodeEventDist(ev, pCX, pCY) {
+      const spot = ev.spot(ev);
+      if (!spot) return null;
+      const cx = spot.tx * TILE_SIZE + TILE_SIZE / 2;
+      const cy = spot.ty * TILE_SIZE + TILE_SIZE / 2;
+      return Math.hypot(pCX - cx, pCY - cy);
+    }
     async function tryInteractNodeEvent() {
       if (!RUN) return;                                  // ★従来経路は 1 命令も走らない
       if (!gameStarted || gameOver || dungeonCleared) return;
@@ -47003,11 +47137,8 @@
       const pCX = playerX + 48, pCY = playerY + 58;
       for (const ev of nodeEventsHere()) {
         if (ev.busy || nodeEventFired(ev.key)) continue;
-        const spot = ev.spot(ev);
-        if (!spot) continue;
-        const cx = spot.tx * TILE_SIZE + TILE_SIZE / 2;
-        const cy = spot.ty * TILE_SIZE + TILE_SIZE / 2;
-        const d = Math.hypot(pCX - cx, pCY - cy);
+        const d = nodeEventDist(ev, pCX, pCY);   // [止まらずに歩く] 式は 1 か所 (探索の先着けの判定と共用)
+        if (d === null) continue;
         if (ev.declined) {
           if (d > ev.radius) ev.declined = false;        // 離れたら次の接近で再プロンプト可
           continue;
