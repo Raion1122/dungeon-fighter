@@ -458,7 +458,7 @@ async function run8(browser, port, mutKey) {
   const base = 'http://127.0.0.1:' + port + '/';
   const pages = [];
   async function newPage() {
-    const p = await browser.newPage(); pages.push(p);
+    const p = await __ftPage(await browser.newPage()); pages.push(p);
     p.on('pageerror', (e) => ctx.errs.push(String((e && e.message) || e).slice(0, 200)));
     p.on('console', (m) => { let t = ''; try { t = m.text(); } catch (e) { return; } if (t.indexOf('__MUTHIT__') === 0) { const k = t.slice(10); ctx['hit_' + k] = (ctx['hit_' + k] || 0) + 1; } });
     await p.setViewport({ width: 1280, height: 800 });
@@ -691,7 +691,7 @@ async function runNeg8(browser) {
     args: ['--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
            '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
            '--user-data-dir=' + profile] });
-  const page = await browser.newPage();
+  const page = await __ftPage(await browser.newPage());
   const pageerr = [];
   page.on('pageerror', (e) => { if (pageerr.length < 10) pageerr.push(e.message); });
   await page.setViewport({ width: 1280, height: 860 });
@@ -787,7 +787,7 @@ async function runNeg8(browser) {
     //   旧経路の buildFungalCaveRun (FUNGAL_MAP_OFF=true) が組む RUN.byId.n1 の手下座標を測る。既定の腕 (gE.n1geo) は 52,12。
     let offN1 = null;
     try {
-      const op = await browser.newPage();
+      const op = await __ftPage(await browser.newPage());
       await op.setViewport({ width: 1280, height: 860 });
       await op.evaluateOnNewDocument(SEED, { cleared: ['goblin-mine', 'bandits-forest', 'lizard-swamp', 'orc-fort'], xp: 20000 });
       await op.evaluateOnNewDocument(() => {
@@ -990,3 +990,17 @@ async function runNeg8(browser) {
   }
   process.exit(pass === total ? 0 : 1);
 })();
+
+/* ★2026-12-24 探索の罠なし (既定) の後も、この検証は今までどおり床の罠がある盤で測る。
+ *   本体の FIELD_TRAPS_ON は sessionStorage "dragonfighters.fieldTraps" を読む (?fieldtraps=1 の写し)。
+ *   酒場・ワールドを経由する遷移でも効くように、ページを開くたびに読み込み前に入れておく。 */
+async function __ftPage(p) {
+  const fn = () => { try { sessionStorage.setItem('dragonfighters.fieldTraps', '1'); } catch (e) {} };
+  /* ⚠ 検証が自分で足す初期化 (localStorage.clear / sessionStorage.clear を含むものがある) の**後**にも入れ直す。
+   *   読み込み前の台本は足した順に走るので、毎回うしろへ足し直せば必ず最後に効く。 */
+  const key = typeof p.addInitScript === 'function' ? 'addInitScript' : 'evaluateOnNewDocument';   // Playwright / Puppeteer
+  const orig = p[key].bind(p);
+  await orig(fn);
+  p[key] = async (...a) => { const r = await orig(...a); await orig(fn); return r; };
+  return p;
+}

@@ -4030,6 +4030,19 @@
      *   化けていたのは 2 段 = 生成クエストの組み立て (_genScenario.trapCount || 3) と spawnTraps (trapCount || 3)。
      *   撤退 ?trapdecl=0 = 従来どおり 0 を 3 として扱う。 */
     const TRAP_DECL_ON = new URLSearchParams(window.location.search).get("trapdecl") !== "0";
+    /* ★2026-12-24 探索の罠 (spawnTraps が床に置く罠) をいったん無しにする。理由 = 罠を見つけたときに展開が遅くなる (坂田さんの決定)。
+     *   ⚠ 既定が OFF。復活は **?fieldtraps=1** (?enemybadge=1 と同じ流儀)。⛔ ここを !== "0" に揃えないこと (揃えると既定で罠が戻る)。
+     *   ⛔ 罠のコード (発見・解除の選択・発動・武器化) は消さない。spawnTraps は候補のシャッフルを今どおり回し、置く数だけ 0 にする
+     *     (#90 のとおり後ろの配置が同じ乱数列を引くため)。物語の場面の罠・ボス戦の仕掛け・宝箱の鍵は traps[] と別なので変わらない。
+     *   ⚠ index は酒場・ワールドからクエリ無しで開くので sessionStorage へ写す (#113/#114 と同じ作法)。?fieldtraps=0 で写しを消す。 */
+    const FIELD_TRAPS_ON = (function () {
+      const q = new URLSearchParams(window.location.search).get("fieldtraps");
+      try {
+        if (q === "1") sessionStorage.setItem("dragonfighters.fieldTraps", "1");
+        else if (q === "0") sessionStorage.removeItem("dragonfighters.fieldTraps");
+        return sessionStorage.getItem("dragonfighters.fieldTraps") === "1";
+      } catch (e) { return q === "1"; }
+    })();
     /* 消えた宝箱のぶんのクリア金貨 (加算額 = 既定の盤面で消える宝箱の個数 × ROAD_CHEST_GOLD_EACH・§12-0 の実測)。
      *   既に clearGold を持つシナリオ (塔の母 300) にも足す。表に無いシナリオ (街道の襲撃ほか) は 0。
      *   生成クエストは id が 1 つ ("generated-quest") なので表に載せず、依頼が宣言した hiddenChestCount から求める。
@@ -31182,7 +31195,8 @@
           if (inExcluded) continue;
           // 既存の宝箱 (roomChests) や罠と同じタイルは避ける
           const occupied = roomChests.some(ch => ch.tx === c && ch.ty === r)
-            || (typeof traps !== "undefined" && traps.some(t => t.tx === c && t.ty === r));
+            || (typeof traps !== "undefined" && traps.some(t => t.tx === c && t.ty === r))
+            || fieldTrapGhostAt(c, r);   // ★2026-12-24 罠なしでも「罠が置かれたはずのマス」は今どおり避ける (配置を変えない)
           if (occupied) continue;
           candidates.push([c, r]);
         }
@@ -31254,7 +31268,8 @@
           }
           if (inExcluded) continue;
           const occupied = roomChests.some(ch => ch.tx === c && ch.ty === r)
-            || (typeof traps !== "undefined" && traps.some(t => t.tx === c && t.ty === r));
+            || (typeof traps !== "undefined" && traps.some(t => t.tx === c && t.ty === r))
+            || fieldTrapGhostAt(c, r);   // ★2026-12-24 罠なしでも「罠が置かれたはずのマス」は今どおり避ける (配置を変えない)
           if (occupied) continue;
           candidates.push([c, r]);
         }
@@ -31492,6 +31507,7 @@
       const isOccupied = (c, r) =>
         roomChests.some(ch => ch.tx === c && ch.ty === r) ||
         (typeof traps !== "undefined" && traps.some(t => t.tx === c && t.ty === r)) ||
+        fieldTrapGhostAt(c, r) ||   // ★2026-12-24 罠なしでも罠の置き場だったマスは今どおり避ける
         enemies.some(e => {
           const eTX = Math.floor((e.x + e.def.displaySize / 2) / TILE_SIZE);
           const eTY = Math.floor((e.y + e.def.displaySize / 2) / TILE_SIZE);
@@ -32838,6 +32854,14 @@
     // ダンジョン罠 (知覚チェックで発見、未発見で踏むとダメージ)
     // ═════════════════════════════════════════════════════════
     let traps = [];   // ★[P1] let 化 (中身は clearNodeArrays が length=0 で空にする)
+    /* ★2026-12-24 探索の罠なし (FIELD_TRAPS_ON=false) のとき、罠が置かれた**はず**のマス。見えない・踏んでも何も起きない。
+     *   使い道は 1 つだけ: 隠し宝箱 / 探索宝箱 / 財宝の山の「罠と同じマスは避ける」を今どおり効かせ、後ろの配置を 1 マスも動かさない
+     *   (乱数の並びはシャッフルを回すだけで保てるが、置き場の候補は罠のマスを抜いていたので、これが無いと宝箱の位置がずれる)。
+     *   clearNodeArrays が traps と一緒に空にする。?fieldtraps=1 では常に空。 */
+    let fieldTrapGhosts = [];
+    function fieldTrapGhostAt(c, r) {
+      return fieldTrapGhosts.some(g => g[0] === c && g[1] === r);
+    }
     /* ★2026-08-10 に TRAP_PERCEPTION_RADIUS (=6) を撤去した。発見判定が「半径内に対象が入るたび」
      *   から「部屋に入って 1 回」へ移り、半径という概念そのものが要らなくなったため
      *   (残すと「まだ半径で絞っている」という嘘の手がかりになる)。→ runRoomSearchCheck */
@@ -32871,7 +32895,12 @@
         const j = Math.floor(Math.random() * (i + 1));
         [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
       }
-      const spawnN = Math.min(count, candidates.length);
+      /* ★2026-12-24 探索の罠なし: 既定は 0 個。⚠ シャッフル (上) は必ず回したまま。復活 ?fieldtraps=1 */
+      const spawnN = FIELD_TRAPS_ON ? Math.min(count, candidates.length) : 0;
+      if (!FIELD_TRAPS_ON) {
+        const ghostN = Math.min(count, candidates.length);
+        for (let i = 0; i < ghostN; i++) fieldTrapGhosts.push([candidates[i][0], candidates[i][1]]);
+      }
       for (let i = 0; i < spawnN; i++) {
         const [tx, ty] = candidates[i];
         const trap = {
@@ -44957,7 +44986,7 @@
       alertMarkElements.length = 0; enemyBadgeElements.length = 0;
       enemyStatusElements.length = 0; enemyLabelElements.length = 0;   // #44 (11 本目)
       // 盤面オブジェクト
-      roomChests.length = 0; traps.length = 0; cages.length = 0;
+      roomChests.length = 0; traps.length = 0; fieldTrapGhosts.length = 0; cages.length = 0;
       // 幾何から作られる情景・1枚絵
       decorations.length = 0; sceneryPlacements.length = 0; roomPaintings.length = 0;
       // 一過性の追従リスト (DOM は #vfxLayer / #enemyLayer 側で一掃済み。ここは記録の方を落とす)

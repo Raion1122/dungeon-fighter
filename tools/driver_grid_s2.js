@@ -327,7 +327,7 @@ function mark(msg) { console.log('[drv] ' + (++step) + ' ' + msg); }
 const G = require('./_golden')('grid_s2', { update: UPDATE_GOLDEN });
 
 async function bootPage(browser, url, errs) {
-  const page = await browser.newPage();
+  const page = await __ftPage(await browser.newPage());
   await page.setViewport({ width: 1280, height: 800 });
   page.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
   page.on('console', m => {
@@ -980,3 +980,17 @@ function ringOpenCount(m) {
   if (bad.length) for (const b of bad) console.log('  FAIL ' + b.name + '  — ' + b.detail);
   process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error('[drv] ' + ((e && e.stack) || e)); process.exit(3); });
+
+/* ★2026-12-24 探索の罠なし (既定) の後も、この検証は今までどおり床の罠がある盤で測る。
+ *   本体の FIELD_TRAPS_ON は sessionStorage "dragonfighters.fieldTraps" を読む (?fieldtraps=1 の写し)。
+ *   酒場・ワールドを経由する遷移でも効くように、ページを開くたびに読み込み前に入れておく。 */
+async function __ftPage(p) {
+  const fn = () => { try { sessionStorage.setItem('dragonfighters.fieldTraps', '1'); } catch (e) {} };
+  /* ⚠ 検証が自分で足す初期化 (localStorage.clear / sessionStorage.clear を含むものがある) の**後**にも入れ直す。
+   *   読み込み前の台本は足した順に走るので、毎回うしろへ足し直せば必ず最後に効く。 */
+  const key = typeof p.addInitScript === 'function' ? 'addInitScript' : 'evaluateOnNewDocument';   // Playwright / Puppeteer
+  const orig = p[key].bind(p);
+  await orig(fn);
+  p[key] = async (...a) => { const r = await orig(...a); await orig(fn); return r; };
+  return p;
+}
