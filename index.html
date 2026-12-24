@@ -23933,6 +23933,7 @@
      *   ⭐ 出来事のマス (判定パネル・罠の選択/発動・扉・ナレーション・遭遇・HP の変化) = 今までどおり止まる:
      *      主人公の見た目が着くのを待ってから判定の待ち・仲間の番へ進み、間 80ms・休止 12 tick・仲間の再生 600ms はそのまま。
      *   ⭐ 近づくと出る出来事 (檻・廃坑の 3 件・ノードの出来事) の半径に入るマスは先着けをやめる (案1 glideExpApproachNear)。
+     *      敵が交戦の距離 + 2 マスより近いマスも同じ (glideExpEnemyNear・開戦の滑りを 1 回目までと同じにする)。
      *      先に論理を着けると、そのマスの探索判定が接近の判定 (400ms tick) より先に開き、出来事の順番が変わるため。
      *   ⛔ 「判定を待たない」は判定を飛ばすことではない。探索判定・罠の解除・罠・waitSkillCheckIdle・仲間・敵の手番の
      *      呼び出しはすべて同じ順番・同じ回数で残す。乱数を使わない。罠・判定・戦闘の計算には触れない。
@@ -23998,6 +23999,24 @@
       try { for (const c of roomChests) if (c && (c.found || c.opened)) nChest++; } catch (e) {}
       try { for (const a of allies) if (a && a.alive) allyHp += (a.hp | 0); } catch (e) {}
       return hp + "|" + nTrap + "|" + nChest + "|" + allyHp;
+    }
+    /* [敵の近く] 敵が交戦の距離 + 2 マスより近いマスでも先着けをやめる (今どおり 1 マスずつ・見た目が着いてから)。
+     *   先着けのまま戦闘に入ると、見た目が論理より最大 1.3 マス遅れた所から開戦の滑りが始まり、滑りが速くなる
+     *   (probe_enc_glide の 1 コマ 19px)。敵の近くでは見た目と論理をそろえておく = 開戦は 1 回目までと同じ。
+     *   ⚠ 位置と交戦の距離 (detectEnemiesEngagedByRange と同じ getRange().engagePx) を読むだけ・乱数なし・視線は見ない (広めに止まる)。 */
+    const GLIDEEXP_ENEMY_MARGIN_PX = 2 * 96;
+    function glideExpEnemyNear(toX, toY) {
+      try {
+        const pCX = toX + 48, pCY = toY + 58;
+        for (let i = 0; i < enemies.length; i++) {
+          const e = enemies[i];
+          if (!e || !e.alive || e.inactive || (e.def && e.def.isObjective)) continue;
+          const ex = e.x + e.def.displaySize / 2, ey = e.y + e.def.displaySize / 2;
+          const engagePx = getRange(e.def.range || "melee").engagePx;
+          if (Math.hypot(pCX - ex, pCY - ey) <= engagePx + GLIDEEXP_ENEMY_MARGIN_PX) return true;
+        }
+      } catch (e) {}
+      return false;
     }
     function glideExpTileHasEvent(sig0) {
       return !!(skillCheckActive || dialogPaused || narrationHold || encounterActive || encounterRunning || gameOver
@@ -24612,8 +24631,8 @@
         const toX = wp.tx * TILE_SIZE + SNAP_X_OFFSET;
         const toY = wp.ty * TILE_SIZE + SNAP_Y_OFFSET;
         playerMovingThisFrame = true;
-        // [案1] 近づくと出る出来事の半径に入るマスは先着けをやめて今どおり滑らせる (前の見た目が着いてから)。
-        const __near = __glide && glideExpApproachNear(toX, toY);   /*GLIDE_EXPLORE_APPROACH*/
+        // [案1] 近づくと出る出来事の半径に入るマス・[敵の近く] 敵が交戦の距離 + 2 マスより近いマスは、先着けをやめて今どおり滑らせる (前の見た目が着いてから)。
+        const __near = __glide && (glideExpApproachNear(toX, toY) || glideExpEnemyNear(toX, toY));   /*GLIDE_EXPLORE_APPROACH*/
         if (__near) await glideExpWaitHero(0.25);
         __g = __glide && !__near;
         visExpHeroGoalSet(toX, toY);   // [見た目の位置] 見た目は行き先のマスを追う (論理はこのまま slideAnim で動く)

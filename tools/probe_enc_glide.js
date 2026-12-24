@@ -10,6 +10,10 @@
  *   (GL1) 既定では 1 フレームの跳びが 16px 未満 (= 瞬間移動がない)。
  *   (GL0) ?encglide=0 (従来) の跳びも記録する (参考。整列の距離しだいで小さいこともある)。
  *   (E1)  pageerror / console error 0 件。
+ *   [2026-12-24 止まらずに歩く 2 回目] 位置は「画面に描く位置」で採る (window.__exploreVisualPos があれば = 見た目の位置の版)。
+ *     見た目の位置の版では、開戦の滑りが「見た目の位置 → 戦闘のマス」で論理の位置を書き始めるので、
+ *     論理の位置だけを見ると「論理 → 見た目」の書き換え (画面には出ない・最大 ≈1.3 マス) が跳びに見える。
+ *     論理の位置の跳びは参考 (GL1-logic) として並べて出す。見た目の口が無い版 (main 4fb4fdd 以前) では両者は同じ。
  * 使い方: node tools/probe_enc_glide.js [--browser <exe>] [--port 9105] [--headful]
  * exit 0=PASS / 1=FAIL / 2=環境不足 / 3=戦闘を観測できなかった
  */
@@ -113,28 +117,35 @@ async function measure(browser, qs, tag) {
   await page.evaluate(() => { try { if (typeof gameStarted === 'undefined' || !gameStarted) startGame(); } catch (e) {} });
   await sleep(500);
   await page.evaluate(() => {
-    window.__gl = { started: 0, frames: 0, maxJump: 0, who: '', done: false };
-    let prev = null;
-    const snap = () => {
+    window.__gl = { started: 0, frames: 0, maxJump: 0, who: '', done: false, logicMaxJump: 0, logicWho: '' };
+    let prev = null, prevL = null;
+    const snap = (drawn) => {
       const m = {};
-      m.player = [playerX, playerY];
-      (allies || []).forEach((a, i) => { if (a && a.alive) m['ally' + i] = [a.x, a.y]; });
+      let v = null;
+      try { if (drawn && typeof window.__exploreVisualPos === 'function') v = window.__exploreVisualPos(); } catch (e) {}
+      const al = (allies || []).filter(a => a && a.alive);
+      m.player = v ? [v.px, v.py] : [playerX, playerY];
+      (allies || []).forEach((a, i) => { if (a && a.alive) { const j = al.indexOf(a); m['ally' + i] = (v && j >= 0) ? [v.ax[j], v.ay[j]] : [a.x, a.y]; } });
       (encounterEnemyIndices || []).forEach(i => { const e = enemies[i]; if (e) m['enemy' + i] = [e.x, e.y]; });
       return m;
+    };
+    const jumps = (a, b, g, kMax, kWho) => {
+      for (const k of Object.keys(b)) {
+        if (!a[k]) continue;
+        const d = Math.hypot(b[k][0] - a[k][0], b[k][1] - a[k][1]);
+        if (d > g[kMax]) { g[kMax] = d; g[kWho] = k; }
+      }
     };
     const tick = (now) => {
       const g = window.__gl;
       if (g.done) return;
       if (!g.started) {
-        if (encounterActive) { g.started = now; prev = snap(); }
+        if (encounterActive) { g.started = now; prev = snap(true); prevL = snap(false); }
       } else {
-        const cur = snap();
-        for (const k of Object.keys(cur)) {
-          if (!prev[k]) continue;
-          const d = Math.hypot(cur[k][0] - prev[k][0], cur[k][1] - prev[k][1]);
-          if (d > g.maxJump) { g.maxJump = d; g.who = k; }
-        }
-        prev = cur; g.frames++;
+        const cur = snap(true), curL = snap(false);
+        jumps(prev, cur, g, 'maxJump', 'who');
+        jumps(prevL, curL, g, 'logicMaxJump', 'logicWho');
+        prev = cur; prevL = curL; g.frames++;
         if (now - g.started > 3000) { g.done = true; return; }
       }
       requestAnimationFrame(tick);
@@ -166,6 +177,7 @@ async function measure(browser, qs, tag) {
   try {
     const on = await measure(browser, 'diag=1&intel=0', 'ON');
     console.log('  ···· 既定      = ' + JSON.stringify(on));
+    if (on.done) console.log('  ···· (GL1-logic 参考) 論理の位置だけで見た跳び ' + on.logicMaxJump.toFixed(1) + 'px (' + on.logicWho + ') = 開戦の滑りが論理を見た目の位置から書き始める分 (画面には出ない)');
     const off = await measure(browser, 'diag=1&intel=0&encglide=0', 'OFF');
     console.log('  ···· encglide=0 = ' + JSON.stringify(off));
     if (!on.done) { hard = true; console.error('[gl] 戦闘を観測できなかった'); }
