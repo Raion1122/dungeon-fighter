@@ -38,6 +38,10 @@
  *       f5 遊びの中の揺れ: 前のコマも今のコマも「止まっている」印の仲間が、見た目の位置を少しでも動かしたコマ = 0。
  *       f6 最速: 仲間の見た目の 1 コマの速さの最大 ≤ 小走りの上限 0.55px/ms (+ 端数 0.01)。
  *       ⚠ ?followvis=0 では印が立たない (全員同じ追い方) ので f4〜f6 は参考の数だけ出し、合否に入れない。
+ *   (e) 案か (2026-12-25): 遅れて動き出した仲間は追いつくまで小走り。その「追いつき中」(印 catchup) の仲間のコマは
+ *       f3 の差から除き、別に最大を出す (1.5 マスを一時的に超えるのは依頼者の受け入れ済み)。f3 = 追いついたあとの差。
+ *       f7 追いつきが終わる: 遅れて動き出した回数 (並び順 1・2 の動き出し) と追いついた回数の差が、最後の 1 組 (2 人) 以内。
+ *       追いつくまでの時間 (中央値・最大) も出す。
  *
  * ■ 使い方
  *   node tools/verify_explore_flicker.js [--qs "visexplore=0"] [--rev <git rev>] [--secs 32] [--port 9131] [--headful]
@@ -151,14 +155,15 @@ function installRecorder() {
     let lg = null;
     try { lg = [playerX, playerY, L.ids.map(i => allies[i] ? allies[i].x : null), L.ids.map(i => allies[i] ? allies[i].y : null)]; } catch (e) {}
     // (d) 仲間ごとの追い方: そのコマで「止まっている」印 (L.ids の順に並べ直す)
-    let rest = null;
+    let rest = null, cat = null;
     try {
       if (typeof W.__followVisState === 'function') {
         const fs = W.__followVisState(), al = allies.filter(a => a && a.alive);
         rest = L.ids.map(i => { const j = al.indexOf(allies[i]); return j >= 0 ? fs.rest[j] : null; });
+        if (fs.catchup) cat = L.ids.map(i => { const j = al.indexOf(allies[i]); return j >= 0 ? fs.catchup[j] : null; });
       }
     } catch (e) {}
-    v.frames.push([Math.round(performance.now() - v.t0), L.px, L.py, L.ax.slice(), L.ay.slice(), L.ids.slice(), enc ? 1 : 0, v.mapGen, go ? 1 : 0, lg, rest]);
+    v.frames.push([Math.round(performance.now() - v.t0), L.px, L.py, L.ax.slice(), L.ay.slice(), L.ids.slice(), enc ? 1 : 0, v.mapGen, go ? 1 : 0, lg, rest, cat]);
   });
   ro.observe(probe);
   let flip = false;
@@ -168,7 +173,7 @@ function installRecorder() {
 function analyze(frames) {
   // frames: [t, px, py, ax[], ay[], ids[], enc, mapGen, gameOver]
   const out = { nFrames: frames.length, exploreMs: 0, members: {}, excluded: { combat: 0, node: 0, warp: 0, boot: 0, smooth: 0, slowframe: 0 }, smoothMax: 0, examples: [],
-    gap: { max: 0, over: 0, overMax: 0, frames: 0 }, restShake: 0, restFrames: 0 };
+    gap: { max: 0, over: 0, overMax: 0, frames: 0, catchMax: 0, catchFrames: 0 }, restShake: 0, restShakeMax: 0, restWarp: 0, restFrames: 0 };
   let lastCombatT = -1e9, lastNodeT = -1e9, prevGen = null;
   const hist = {};   // key → [{dx,dy}] 直近の動き
   const ensure = (k) => (out.members[k] = out.members[k] || { back: 0, jump: 0, maxJump: 0, frames: 0 });
@@ -190,13 +195,22 @@ function analyze(frames) {
         const j = g[5].indexOf(f[5][u]);
         if (j < 0 || f[10][u] !== 1 || g[10][j] !== 1) continue;
         out.restFrames++;
-        if (Math.hypot(f[3][u] - g[3][j], f[4][u] - g[4][j]) > 0) out.restShake++;
+        const dm = Math.hypot(f[3][u] - g[3][j], f[4][u] - g[4][j]);
+        // 4 マス以上の置き直し (救済の瞬間移動などで見た目を論理へ置き直したコマ) は揺れではない = (b) の warp と同じ扱いで別に数える
+        if (dm >= WARP_PX) { out.restWarp++; continue; }
+        if (dm > 0) { out.restShake++; if (dm > out.restShakeMax) out.restShakeMax = +dm.toFixed(2); }
       }
     }
     if (explore && f[9]) {   // (c) 見た目と本当の位置の差
       const lg = f[9];
       const gs = [Math.hypot(f[1] - lg[0], f[2] - lg[1])];
-      for (let u = 0; u < f[5].length; u++) if (lg[2][u] != null) gs.push(Math.hypot(f[3][u] - lg[2][u], f[4][u] - lg[3][u]));
+      let anyCatch = false;
+      for (let u = 0; u < f[5].length; u++) if (lg[2][u] != null) {
+        const gu = Math.hypot(f[3][u] - lg[2][u], f[4][u] - lg[3][u]);
+        if (f[11] && f[11][u] === 1) { anyCatch = true; if (gu > out.gap.catchMax) out.gap.catchMax = +gu.toFixed(1); continue; }   // (e) 追いつき中
+        gs.push(gu);
+      }
+      if (anyCatch) out.gap.catchFrames++;
       const gm = Math.max.apply(null, gs);
       out.gap.frames++;
       if (gm > out.gap.max) out.gap.max = +gm.toFixed(1);
@@ -320,7 +334,8 @@ function analyze(frames) {
   for (const k of ['leader'].concat(allies)) if (mem[k]) console.log('  ' + k.padEnd(7) + ' 逆戻り=' + mem[k].back + ' 跳び(≥' + JUMP_PX + 'px)=' + mem[k].jump + ' 最大の1コマ=' + mem[k].maxJump + 'px 探索のコマ=' + mem[k].frames);
   console.log('  除いた跳び: ' + JSON.stringify(res.excluded) + ' (smooth/slowframe の最大 ' + res.smoothMax + 'px)' + (pageErrors.length ? '  pageerror=' + pageErrors.length : ''));
   if (res.examples.length) console.log('  例: ' + JSON.stringify(res.examples));
-  console.log('  見た目と本当の位置の差: 最大=' + res.gap.max + 'px (' + (res.gap.max / 96).toFixed(2) + 'マス) ' + GAP_LIMIT_PX + 'px 超のコマ=' + res.gap.over + (res.gap.over ? (' (その最大 ' + res.gap.overMax + 'px)') : '') + ' / 探索のコマ=' + res.gap.frames);
+  console.log('  追いつき中の差: 最大=' + res.gap.catchMax + 'px (' + (res.gap.catchMax / 96).toFixed(2) + 'マス) 追いつき中の仲間がいたコマ=' + res.gap.catchFrames);
+  console.log('  見た目と本当の位置の差 (追いついたあと): 最大=' + res.gap.max + 'px (' + (res.gap.max / 96).toFixed(2) + 'マス) ' + GAP_LIMIT_PX + 'px 超のコマ=' + res.gap.over + (res.gap.over ? (' (その最大 ' + res.gap.overMax + 'px)') : '') + ' / 探索のコマ=' + res.gap.frames);
   // (d) 動き出しのばらつき: 追う先が動いた時刻 (tc) が 50ms 以内の組ごとに、並び順 0 と 2 の動き出しの差
   const fol = res.follow;
   let spreads = [], delays = {};
@@ -341,18 +356,22 @@ function analyze(frames) {
   if (fol) {
     console.log('  仲間ごとの追い方 (followvis=' + fol.mode + '): 動き出しの組=' + spreads.length + ' 1人目→3人目の差 中央値=' + med(spreads) + 'ms 最小=' + (spreads.length ? Math.min.apply(null, spreads) : null) + 'ms 最大=' + (spreads.length ? Math.max.apply(null, spreads) : null) + 'ms');
     console.log('    並び順ごとの遅れ (中央値 ms): ' + Object.keys(delays).map(k => k + '=' + med(delays[k]) + ' (n=' + delays[k].length + ')').join(' '));
-    console.log('    遊びの中の揺れ=' + res.restShake + ' (止まっている仲間のコマ ' + res.restFrames + ')  仲間の最速=' + (+fol.vmax).toFixed(3) + 'px/ms');
+    const CL = fol.catchLog || [], late = (fol.log || []).filter(e => e.i > 0).length, durs = CL.map(e => e.t1 - e.t0);
+    console.log('    追いつき: 遅れて動き出した=' + late + ' 追いついた=' + CL.length + ' かかった時間 中央値=' + med(durs) + 'ms 最大=' + (durs.length ? Math.max.apply(null, durs) : null) + 'ms');
+    res.catchLate = late; res.catchDone = CL.length;
+    console.log('    遊びの中の揺れ=' + res.restShake + (res.restShake ? ' (最大 ' + res.restShakeMax + 'px)' : '') + ' 置き直し (4 マス以上・除いた)=' + res.restWarp + ' (止まっている仲間のコマ ' + res.restFrames + ')  仲間の最速=' + (+fol.vmax).toFixed(3) + 'px/ms');
   }
   const checks = [
     ['f0', '仲間 3 人・探索のコマ ' + SECS + ' 秒以上', res.nAllies >= 3 && allies.length >= 3 && res.exploreMs >= SECS * 1000],
     ['f1', '★逆戻り 0 回 (主人公・仲間とも)', totBack === 0],
     ['f2', '★不正な跳び (1 コマ ≥' + JUMP_PX + 'px) 0 回 (主人公・仲間とも)', totJump === 0],
-    ['f3', '見た目と本当の位置の差 ≤ ' + GAP_LIMIT_PX + 'px (1.5 マス) のコマだけ', res.gap.over === 0],
+    ['f3', '見た目と本当の位置の差 ≤ ' + GAP_LIMIT_PX + 'px (1.5 マス) のコマだけ (追いついたあと)', res.gap.over === 0],
   ];
   if (fvOn) checks.push(
     ['f4', '動き出しのばらつき (1 人目と 3 人目) 中央値 ≥ 60ms', spreads.length > 0 && med(spreads) >= 60],
     ['f5', '遊びの中の揺れ 0 (止まっている仲間のコマ ' + res.restFrames + ')', res.restFrames > 0 && res.restShake === 0],
-    ['f6', '仲間の最速 ≤ 小走りの上限 0.55px/ms', fol.vmax <= 0.56]);
+    ['f6', '仲間の最速 ≤ 小走りの上限 0.55px/ms', fol.vmax <= 0.56],
+    ['f7', '遅れて動き出した仲間が追いつく (追いついていないのは最後の 1 組まで)', res.catchLate - res.catchDone <= 2]);
   for (const [id, name, ok] of checks) console.log((ok ? '  PASS ' : '  FAIL ') + '(' + id + ') ' + name);
   const bad = checks.filter(c => !c[2]).map(c => c[0]);
   console.log('[vf] ' + (checks.length - bad.length) + '/' + checks.length + ' PASS  逆戻り=' + totBack + ' 跳び=' + totJump + ' 差の最大=' + res.gap.max + 'px');

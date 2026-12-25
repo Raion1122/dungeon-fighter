@@ -24026,9 +24026,9 @@
       const ensure = (key, lx, ly) => {
         keep.add(key);
         let st = V.units.get(key);
-        if (!st) { V.units.set(key, { x: lx, y: ly, vx: 0, vy: 0, handed: false, rest: true, wakeAt: 0, tc: 0, landing: false }); return; }
+        if (!st) { V.units.set(key, { x: lx, y: ly, vx: 0, vy: 0, handed: false, rest: true, wakeAt: 0, tc: 0, landing: false, catchup: false, catchT0: 0 }); return; }
         const t = visExpTarget(key);
-        if (Math.hypot(st.x - t.x, st.y - t.y) > VISEXP_SNAP_PX) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; st.rest = true; st.wakeAt = 0; st.landing = false; }
+        if (Math.hypot(st.x - t.x, st.y - t.y) > VISEXP_SNAP_PX) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; st.rest = true; st.wakeAt = 0; st.landing = false; st.catchup = false; }
       };
       ensure("hero", playerX, playerY);
       for (const a of allies) if (a && a.alive) ensure(a, a.x, a.y);
@@ -24045,6 +24045,11 @@
      *      動き出したら、0.15 マス以内に入ったところで「着地」に入り、減速しきってマスの中心で止まる → また遊びに戻る。
      *      = 動き出しの距離 (0.6 マス) と止まりの距離 (0.15 マス) を分ける (設計書 §2-2 E)。
      *   ⭐ 小走り: 離れたら (差 1.5 マス超) 1 回目と同じ小走り 0.55px/ms で追いつく。1 コマの動きは今までどおり 15px まで。
+     *   ⭐ 案か (2026-12-25 依頼者の決定): 遅れて動き出した仲間 (遅れ 60/120ms の 2・3 人目) は、遅れが終わってから
+     *      自分の追う先の手前 GLIDEEXP_ALLY_LEAD_PX (40px) に追いつくまで小走り 0.55px/ms で追う (追いつき中 = st.catchup)。
+     *      止まって着いたときも追いついたとみなす。追いついたらいつもの追い方 (巡航 0.45) に戻す。
+     *      遅れの間と追いつき中は、主人公が次のマスへ進む前の待ちでこの仲間を数えない (followVisSkipWait) = 歩き出しで主人公が緩まない。
+     *      追いつき中は見た目と本当の位置の差が一時的に 1.5 マスを超えうる (依頼者の受け入れ済み)。追いついたあとは 1.5 マス以内。
      *   ⛔ 論理の位置 (ally.x/y)・乱数・判定・sleepMs/await の回数には触れない (見た目の位置の追い方だけ)。
      *   撤退 ?followvis=0 = 全員同じ追い方 (1 回目・2 回目の動き)。?visexplore=0 のときは見た目の位置ごと使わない。
      * ══════════════════════════════════════════════════════════════════════════ */
@@ -24058,6 +24063,8 @@
     const FOLLOWVIS_STOP_PX = 0.15 * 96; // 動いている仲間が着地に入る距離 (ここから減速しきって止まり、遊びに戻る)
     var followVisLog = [];               // 検証用: 動き出しの記録 {i: 並び順, tc: 追う先が遊びの外へ出た時刻, ts: 動き出した時刻}
     var followVisStats = { vmax: 0 };   // 検証用: 仲間の見た目の 1 コマの速さの最大 (px/ms)
+    var followVisCatchLog = [];          // 検証用: 追いつきの記録 {i: 並び順, t0: 動き出した時刻, t1: 追いついた時刻}
+    const FOLLOWVIS_CATCH_PX = 40;       // 追いついたとみなす距離 (= GLIDEEXP_ALLY_LEAD_PX と同じ値・主人公が待つ距離)
     function visExpTarget(key) {
       if (key === "hero") return visExpHeroGoal || { x: playerX, y: playerY };
       const h = visExpHold && visExpHold.get(key);
@@ -24084,17 +24091,19 @@
           }
           if (now < st.wakeAt) continue;
           st.rest = false; st.wakeAt = 0; st.landing = false;
+          if ((order.get(key) || 0) > 0) { st.catchup = true; st.catchT0 = now; }   // [案か] 遅れて動き出した = 追いつくまで小走り
           if (followVisLog.length < 2000) followVisLog.push({ i: order.get(key) || 0, tc: Math.round(st.tc), ts: Math.round(now) });
         }
         if (follow && !st.landing && d <= FOLLOWVIS_STOP_PX) st.landing = true;
         if (follow && st.landing && d > FOLLOWVIS_START_PX) st.landing = false;   // 着地の途中で追う先が先へ延びた = そのまま追い続ける
+        if (follow && st.catchup && d <= FOLLOWVIS_CATCH_PX) followVisCaught(key, st, order, now);   // [案か] 追いついた
         if (d < 0.25) {
           if (d > 0 || st.vx || st.vy) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; moved = true; }
-          if (follow) { st.rest = true; st.landing = false; }
+          if (follow) { st.rest = true; st.landing = false; if (st.catchup) followVisCaught(key, st, order, now); }
           continue;
         }
         const x0 = st.x, y0 = st.y;
-        const vcap = d > VISEXP_DASH_PX ? (VISEXP_STEP_MAX / dt) : (d > VISEXP_JOG_PX ? VISEXP_VJOG : VISEXP_VMAX);
+        const vcap = d > VISEXP_DASH_PX ? (VISEXP_STEP_MAX / dt) : ((d > VISEXP_JOG_PX || (follow && st.catchup)) ? VISEXP_VJOG : VISEXP_VMAX);
         const s = Math.min(vcap, Math.sqrt(2 * VISEXP_ACC * d));   // 着く手前で加速の上限どおりに減速する
         let wx = dx / d * s - st.vx, wy = dy / d * s - st.vy;
         const dv = Math.hypot(wx, wy), dvMax = VISEXP_ACC * dt * (s < Math.hypot(st.vx, st.vy) ? 2 : 1);   // 減速は 2 倍まで (行き過ぎない)
@@ -24103,7 +24112,7 @@
         let mx = st.vx * dt, my = st.vy * dt;
         const m = Math.hypot(mx, my);
         if (m > VISEXP_STEP_MAX) { mx *= VISEXP_STEP_MAX / m; my *= VISEXP_STEP_MAX / m; }
-        if (Math.hypot(mx, my) >= d) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; if (follow) { st.rest = true; st.landing = false; } }
+        if (Math.hypot(mx, my) >= d) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; if (follow) { st.rest = true; st.landing = false; if (st.catchup) followVisCaught(key, st, order, now); } }
         else { st.x += mx; st.y += my; }
         if (key !== "hero") { const sp = Math.hypot(st.x - x0, st.y - y0) / dt; if (sp > followVisStats.vmax) followVisStats.vmax = sp; }
         moved = true;
@@ -24111,6 +24120,22 @@
         if (GLIDEEXP_ON && glideExploreEngaged()) { if (key === "hero") playerMovingThisFrame = true; else key.playerMovingThisFrame = true; }
       }
       return moved;
+    }
+    // [案か] 追いつき中を終える (記録だけ足す)。
+    function followVisCaught(key, st, order, now) {
+      st.catchup = false;
+      if (followVisCatchLog.length < 2000) followVisCatchLog.push({ i: (order && order.get(key)) || 0, t0: Math.round(st.catchT0), t1: Math.round(now) });
+    }
+    /* [案か] 主人公が次のマスへ進む前の待ち (GLIDEEXP_ALLY_LEAD_PX) で数えない仲間か = 並び順の遅れの間・遅れたあとの追いつき中。
+     *   ?followvis=0 のとき・遅れていない (遅れ 0 の 1 人目・追いついた) 仲間は今までどおり待つ。見るだけ・乱数なし。 */
+    function followVisSkipWait(key, st, d) {
+      if (!FOLLOWVIS_ON || !st) return false;
+      if (st.catchup) return true;
+      if (!st.rest || !(d > FOLLOWVIS_START_PX)) return false;
+      if (st.wakeAt) return performance.now() < st.wakeAt;
+      let n = 0, idx = -1;
+      for (const a of allies) { if (!a || !a.alive) continue; if (a === key) { idx = n; break; } n++; }
+      return Math.min(FOLLOWVIS_DELAY_MAX, FOLLOWVIS_DELAY_STEP * Math.max(idx, 0)) > 0;   // 次のコマで遅れが付く仲間
     }
     function visExpFrame(ts) {
       const V = visExpState();
@@ -24193,7 +24218,8 @@
       window.__followVisState = function () {
         const al = allies.filter(a => a && a.alive);
         const rest = al.map(a => { const st = FOLLOWVIS_ON && visExp && visExp.units.get(a); return st ? (st.rest ? 1 : 0) : null; });
-        return { mode: followVisMode(), rest: rest, log: followVisLog.slice(), vmax: followVisStats.vmax };
+        const cat = al.map(a => { const st = FOLLOWVIS_ON && visExp && visExp.units.get(a); return st ? (st.catchup ? 1 : 0) : null; });
+        return { mode: followVisMode(), rest: rest, catchup: cat, log: followVisLog.slice(), catchLog: followVisCatchLog.slice(), vmax: followVisStats.vmax };
       };
     }
 
@@ -24248,7 +24274,9 @@
         for (const [key, st] of visExp.units) {
           if (key === "hero" || st.handed) continue;
           const t = visExpTarget(key);
-          m = Math.max(m, Math.hypot(t.x - st.x, t.y - st.y));
+          const d = Math.hypot(t.x - st.x, t.y - st.y);
+          if (followVisSkipWait(key, st, d)) continue;   // [案か] 遅れの間・追いつき中の仲間は待たない
+          m = Math.max(m, d);
         }
       } catch (e) { return 0; }
       return m;
