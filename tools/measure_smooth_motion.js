@@ -53,6 +53,7 @@
  *
  *   使い方:  node tools/measure_smooth_motion.js [--headful] [--port 9131]
  *            node tools/measure_smooth_motion.js --visexplore          （見た目の位置の腕だけ）
+ *            node tools/measure_smooth_motion.js --followvis           （2026-12-25 仲間ごとの追い方 3 回目: ?followvis ON vs =0 で同じ判定）
  *            node tools/measure_smooth_motion.js --negative visleak    （その負のコントロール）
  *   ⭐⭐⭐⭐⭐ 2026-12-24 止まらずに歩く 2 回目（設計書 §4-3・§6 の 2・§8）で **--glideexplore 腕**を追加:
  *       ?glideexplore（既定 ON）vs ?glideexplore=0 を同じ乱数・同じ L 字（10 マス）・1 マス・出来事のマス入りで比べる。
@@ -1080,14 +1081,17 @@ function visWalkStats(w) {
   const vmax = spS.length ? spS[spS.length - 1] : 0;
   return { n: S.length, maxJump: +maxJump.toFixed(2), gapMax: +gapMax.toFixed(1), gapOver, gapBy, p95: +p95.toFixed(4), vmax: +vmax.toFixed(4), pathLen: w.pathLen, nAllies: w.n };
 }
-async function measureVisArm(browser, off) {
-  const qs = off ? 'visexplore=0' : '';
+// [2026-12-25 仲間ごとの追い方 3 回目] sw = 'followvis' のときは ?followvis=0 を OFF にし、mode も followVisMode() を読む
+//   (見た目の位置は ON/OFF とも使う = 仲間の追い方だけを比べる)。
+async function measureVisArm(browser, off, sw) {
+  sw = sw || 'visexplore';
+  const qs = off ? (sw + '=0') : '';
   const r = { off: !!off };
   const page = await boot(browser, qs);
   await sleep(800);
   await settleExplore(page);
   try {
-    r.mode = await page.evaluate(() => { try { return typeof visExploreMode === 'function' ? visExploreMode() : null; } catch (e) { return null; } });
+    r.mode = await page.evaluate((sw) => { try { const f = sw === 'followvis' ? (typeof followVisMode === 'function' ? followVisMode : null) : (typeof visExploreMode === 'function' ? visExploreMode : null); return f ? f() : null; } catch (e) { return null; } }, sw);
     r.seam = await page.evaluate(() => typeof window.__exploreVisualPos === 'function');
     const w = await sampleVisWalk(page);
     if (w.err) throw new Error('vis walk failed: ' + w.err);
@@ -1342,6 +1346,26 @@ function runGlideExpAsserts(on, off) {
   const browserPath = findBrowser();
   const srv = await startServer(PORT);
   const browser = await puppeteer.launch({ executablePath: browserPath, headless: !HEADFUL, args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+
+  // ── --followvis: 仲間ごとの追い方 3 回目（?followvis ON vs =0）。e3a〜c の ON=OFF 一致と見た目の跳び・差を見る ──
+  if (flag('followvis')) {
+    try {
+      console.log('[measure] followvis ON 腕（既定）を測定…');
+      const on = await measureVisArm(browser, false, 'followvis');
+      console.log('[measure] followvis OFF 腕（?followvis=0・全員同じ追い方）を測定…');
+      const off = await measureVisArm(browser, true, 'followvis');
+      const R = runVisAsserts(on, off);
+      console.log(JSON.stringify({ on: on.walk, off: off.walk, cntOn: on.logic.cnt, cntOff: off.logic.cnt, drawsOn: on.logic.draws, drawsOff: off.logic.draws, logN: on.logic.log.length }));
+      printAsserts(R);
+      const ok = R.filter(r => r.pass).length;
+      await browser.close(); srv.close();
+      console.log('[measure] followvis ' + ok + '/' + R.length + ' 緑');
+      process.exit(ok === R.length ? 0 : 1);
+    } catch (e) {
+      console.error('[measure] 失敗: ' + (e && e.stack || e));
+      try { await browser.close(); } catch (_) {} srv.close(); process.exit(3);
+    }
+  }
 
   // ── --visexplore: 見た目の位置の 1 回目（?visexplore ON vs =0）だけを測る（--negative visleak で負のコントロール）──
   if (flag('visexplore') || VIS_NEG) {

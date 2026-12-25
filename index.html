@@ -24026,15 +24026,38 @@
       const ensure = (key, lx, ly) => {
         keep.add(key);
         let st = V.units.get(key);
-        if (!st) { V.units.set(key, { x: lx, y: ly, vx: 0, vy: 0, handed: false }); return; }
+        if (!st) { V.units.set(key, { x: lx, y: ly, vx: 0, vy: 0, handed: false, rest: true, wakeAt: 0, tc: 0, landing: false }); return; }
         const t = visExpTarget(key);
-        if (Math.hypot(st.x - t.x, st.y - t.y) > VISEXP_SNAP_PX) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; }
+        if (Math.hypot(st.x - t.x, st.y - t.y) > VISEXP_SNAP_PX) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; st.rest = true; st.wakeAt = 0; st.landing = false; }
       };
       ensure("hero", playerX, playerY);
       for (const a of allies) if (a && a.alive) ensure(a, a.x, a.y);
       for (const k of Array.from(V.units.keys())) if (!keep.has(k)) V.units.delete(k);
       return V;
     }
+    /* ══════════════════════════════════════════════════════════════════════════
+     * [仲間ごとの追い方 2026-12-25 — 設計書 dev-meetings/2026-12-23_realtime-explore-formation.md §4-2・§5 判断3 あ・§6 の 3 回目]
+     *   画面の上だけ、仲間が 1 人ずつ自分のタイミングでリーダーを追う (見た目の位置 visExp の上に乗る)。
+     *   ⭐ 動き出しの遅れ: 止まっている仲間の追う先が遊びの外へ出たら、並び順 (allies の生きている順) で
+     *      0・60・120ms 遅れて動き出す (FOLLOWVIS_DELAY_STEP × 順・上限 FOLLOWVIS_DELAY_MAX)。動いている途中に追う先が
+     *      先へ延びたとき (止まらずに歩くとき) は遅れを入れない = 遅れが積もらない。
+     *   ⭐ 遊び (不感帯) と戻りの差: 止まっている間は、追う先との差が 0.6 マス以下なら見た目を完全に止める (位置も速さも書かない)。
+     *      動き出したら、0.15 マス以内に入ったところで「着地」に入り、減速しきってマスの中心で止まる → また遊びに戻る。
+     *      = 動き出しの距離 (0.6 マス) と止まりの距離 (0.15 マス) を分ける (設計書 §2-2 E)。
+     *   ⭐ 小走り: 離れたら (差 1.5 マス超) 1 回目と同じ小走り 0.55px/ms で追いつく。1 コマの動きは今までどおり 15px まで。
+     *   ⛔ 論理の位置 (ally.x/y)・乱数・判定・sleepMs/await の回数には触れない (見た目の位置の追い方だけ)。
+     *   撤退 ?followvis=0 = 全員同じ追い方 (1 回目・2 回目の動き)。?visexplore=0 のときは見た目の位置ごと使わない。
+     * ══════════════════════════════════════════════════════════════════════════ */
+    var FOLLOWVIS_ON = (function () {
+      try { return new URLSearchParams(location.search).get("followvis") !== "0"; } catch (e) { return true; }
+    })();
+    function followVisMode() { return FOLLOWVIS_ON ? "on" : "off"; }
+    const FOLLOWVIS_DELAY_STEP = 60;     // 並び順 1 つあたりの動き出しの遅れ (ms)
+    const FOLLOWVIS_DELAY_MAX = 120;     // 遅れの上限 (ms)
+    const FOLLOWVIS_START_PX = 0.6 * 96; // 止まっている仲間が動き出す距離 (これ以下は遊び = 完全に止める)
+    const FOLLOWVIS_STOP_PX = 0.15 * 96; // 動いている仲間が着地に入る距離 (ここから減速しきって止まり、遊びに戻る)
+    var followVisLog = [];               // 検証用: 動き出しの記録 {i: 並び順, tc: 追う先が遊びの外へ出た時刻, ts: 動き出した時刻}
+    var followVisStats = { vmax: 0 };   // 検証用: 仲間の見た目の 1 コマの速さの最大 (px/ms)
     function visExpTarget(key) {
       if (key === "hero") return visExpHeroGoal || { x: playerX, y: playerY };
       const h = visExpHold && visExpHold.get(key);
@@ -24045,13 +24068,32 @@
       const V = visExpSync();
       if (V.enc || !(dt > 0)) return false;
       let moved = false;
+      const fv = FOLLOWVIS_ON, now = performance.now();
+      let order = null;
+      if (fv) { order = new Map(); let n = 0; for (const a of allies) if (a && a.alive) order.set(a, n++); }
       for (const [key, st] of V.units) {
         const t = visExpTarget(key);
         const dx = t.x - st.x, dy = t.y - st.y, d = Math.hypot(dx, dy);
+        const follow = fv && key !== "hero";
+        if (follow && st.rest) {
+          // [仲間ごとの追い方] 止まっている間: 遊びの中は何も書かない。外へ出たら並び順の遅れのあとに動き出す。
+          if (d <= FOLLOWVIS_START_PX) { st.wakeAt = 0; continue; }
+          if (!st.wakeAt) {
+            st.tc = now;
+            st.wakeAt = now + Math.min(FOLLOWVIS_DELAY_MAX, FOLLOWVIS_DELAY_STEP * (order.get(key) || 0));
+          }
+          if (now < st.wakeAt) continue;
+          st.rest = false; st.wakeAt = 0; st.landing = false;
+          if (followVisLog.length < 2000) followVisLog.push({ i: order.get(key) || 0, tc: Math.round(st.tc), ts: Math.round(now) });
+        }
+        if (follow && !st.landing && d <= FOLLOWVIS_STOP_PX) st.landing = true;
+        if (follow && st.landing && d > FOLLOWVIS_START_PX) st.landing = false;   // 着地の途中で追う先が先へ延びた = そのまま追い続ける
         if (d < 0.25) {
           if (d > 0 || st.vx || st.vy) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; moved = true; }
+          if (follow) { st.rest = true; st.landing = false; }
           continue;
         }
+        const x0 = st.x, y0 = st.y;
         const vcap = d > VISEXP_DASH_PX ? (VISEXP_STEP_MAX / dt) : (d > VISEXP_JOG_PX ? VISEXP_VJOG : VISEXP_VMAX);
         const s = Math.min(vcap, Math.sqrt(2 * VISEXP_ACC * d));   // 着く手前で加速の上限どおりに減速する
         let wx = dx / d * s - st.vx, wy = dy / d * s - st.vy;
@@ -24061,8 +24103,9 @@
         let mx = st.vx * dt, my = st.vy * dt;
         const m = Math.hypot(mx, my);
         if (m > VISEXP_STEP_MAX) { mx *= VISEXP_STEP_MAX / m; my *= VISEXP_STEP_MAX / m; }
-        if (Math.hypot(mx, my) >= d) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; }
+        if (Math.hypot(mx, my) >= d) { st.x = t.x; st.y = t.y; st.vx = 0; st.vy = 0; if (follow) { st.rest = true; st.landing = false; } }
         else { st.x += mx; st.y += my; }
+        if (key !== "hero") { const sp = Math.hypot(st.x - x0, st.y - y0) / dt; if (sp > followVisStats.vmax) followVisStats.vmax = sp; }
         moved = true;
         // [止まらずに歩く] 論理が先に着いたあとも、見た目が動いている間は歩く絵にする (絵の旗だけ・計算には使われない)。
         if (GLIDEEXP_ON && glideExploreEngaged()) { if (key === "hero") playerMovingThisFrame = true; else key.playerMovingThisFrame = true; }
@@ -24146,6 +24189,12 @@
         return { px: h[0], py: h[1], ax: ap.map(p => p[0]), ay: ap.map(p => p[1]) };
       };
       window.__visExpWillSwap = function () { return visExpEngaged() && !visExpSwapping; };
+      // [仲間ごとの追い方] 検証用: 仲間ごとの止まっている印 (allies の生きている順)・動き出しの記録・最速
+      window.__followVisState = function () {
+        const al = allies.filter(a => a && a.alive);
+        const rest = al.map(a => { const st = FOLLOWVIS_ON && visExp && visExp.units.get(a); return st ? (st.rest ? 1 : 0) : null; });
+        return { mode: followVisMode(), rest: rest, log: followVisLog.slice(), vmax: followVisStats.vmax };
+      };
     }
 
     /* ══════════════════════════════════════════════════════════════════════════
