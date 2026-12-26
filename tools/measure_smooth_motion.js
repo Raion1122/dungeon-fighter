@@ -54,6 +54,8 @@
  *   使い方:  node tools/measure_smooth_motion.js [--headful] [--port 9131]
  *            node tools/measure_smooth_motion.js --visexplore          （見た目の位置の腕だけ）
  *            node tools/measure_smooth_motion.js --followvis           （2026-12-25 仲間ごとの追い方 3 回目: ?followvis ON vs =0 で同じ判定）
+ *            node tools/measure_smooth_motion.js --clickmove --baseindex <基準の index.html>
+ *                                                  （2026-12-26 クリック移動 1 回目: 既定・?clickmove=0・基準の版の 3 つで e3a〜c が一致）
  *            node tools/measure_smooth_motion.js --negative visleak    （その負のコントロール）
  *   ⭐⭐⭐⭐⭐ 2026-12-24 止まらずに歩く 2 回目（設計書 §4-3・§6 の 2・§8）で **--glideexplore 腕**を追加:
  *       ?glideexplore（既定 ON）vs ?glideexplore=0 を同じ乱数・同じ L 字（10 マス）・1 マス・出来事のマス入りで比べる。
@@ -141,6 +143,9 @@ const GLIDE_NEG = (negArgRaw && GLIDE_NEG_NAMES.includes(negArgRaw)) ? negArgRaw
 const NEG_ALL = flag('negative') && !NEG && !VIS_NEG && !GLIDE_NEG;   // --negative 単独（or 不明名）= 10 変異すべて
 
 let CURRENT_MUT = null;   // 配信中に適用する変異名（null = 無改変）
+// [2026-12-26 クリック移動 1 回目] --clickmove 腕: 基準の版の index.html を別のポートで配る（それ以外のファイルは同じ ROOT）。
+let CUR_URL = null;      // null = 既定の URL。基準の版を測る間だけ別のポートの URL にする
+const BASE_INDEX = arg('baseindex', null);   // 基準の版の index.html（例: git show 64ba37a:index.html で書き出したもの）
 
 function transformSource(src, mutName) {
   if (!mutName) return src;
@@ -173,13 +178,17 @@ const MIME = { '.html': 'text/html;charset=utf-8', '.js': 'text/javascript', '.c
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.woff': 'font/woff', '.woff2': 'font/woff2',
   '.ttf': 'font/ttf', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
-function startServer(port) {
+function startServer(port, indexOverride) {
   return new Promise((resolve, reject) => {
     const srv = http.createServer((req, res) => {
       try {
         let u = decodeURIComponent(req.url.split('?')[0]);
         if (u === '/') u = '/index.html';
         const fp = path.join(ROOT, u);
+        if (u === '/index.html' && indexOverride) {   // --clickmove の基準の版（ディスクの index.html は読まない）
+          res.setHeader('Content-Type', MIME['.html']); res.setHeader('Cache-Control', 'no-store');
+          res.end(fs.readFileSync(indexOverride, 'utf8')); return;
+        }
         if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.statusCode = 404; res.end('404'); return; }
         // index.html だけは --negative の変異をかけて配る（ディスクは無改変）。
         if (u === '/index.html' && CURRENT_MUT) {
@@ -256,7 +265,7 @@ async function newPage(browser) {
 
 async function boot(browser, qs) {
   const page = await newPage(browser);
-  await page.goto(URL + '/index.html?diag=1&intel=0' + (qs ? '&' + qs : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto((CUR_URL || URL) + '/index.html?diag=1&intel=0' + (qs ? '&' + qs : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForFunction("typeof buildNode === 'function' && typeof isTileWall === 'function' && document.getElementById('combatLog')", { timeout: 60000 });
   await page.evaluate(() => { try { if (typeof gameStarted === 'undefined' || !gameStarted) startGame(); } catch (e) {} });
   for (let i = 0; i < 120; i++) {
@@ -1358,6 +1367,48 @@ function runGlideExpAsserts(on, off) {
   const browserPath = findBrowser();
   const srv = await startServer(PORT);
   const browser = await puppeteer.launch({ executablePath: browserPath, headless: !HEADFUL, args: ['--no-sandbox', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+
+  // ── --clickmove: クリック移動 1 回目（設計書 2026-12-26_click-to-move.md §3）。おまかせが変わっていないかを
+  //    新しい版の既定・新しい版の ?clickmove=0・基準の版（--baseindex）の 3 つで、e3a〜c が全部一致するかで見る ──
+  if (flag('clickmove')) {
+    try {
+      if (!BASE_INDEX || !fs.existsSync(BASE_INDEX)) throw new Error('--baseindex <基準の index.html> が要る');
+      const srvB = await startServer(PORT + 1, BASE_INDEX);
+      const arms = {};
+      console.log('[measure] clickmove: 新しい版の既定（おまかせ）を測定…');
+      arms.def = await measureVisArm(browser, false, 'clickmove');
+      console.log('[measure] clickmove: 新しい版の ?clickmove=0 を測定…');
+      arms.off = await measureVisArm(browser, true, 'clickmove');
+      console.log('[measure] clickmove: 基準の版（' + BASE_INDEX + '）を測定…');
+      CUR_URL = 'http://localhost:' + (PORT + 1);
+      arms.base = await measureVisArm(browser, false, 'clickmove');
+      CUR_URL = null;
+      srvB.close();
+      const posKinds = ['search', 'disarm', 'trap', 'ally-begin', 'ally-end', 'end'];
+      const R = [];
+      const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
+      for (const [k, other] of [['clickmove=0', arms.off], ['基準 ' + path.basename(BASE_INDEX), arms.base]]) {
+        const a = arms.def.logic, b = other.logic;
+        const aEq = logicKey(a, posKinds) === logicKey(b, posKinds);
+        add('e3a', `★論理の記録（判定のときの主人公のマスと px・仲間の着地・各マスの終わり）が 既定=${k}`, aEq && a.log.length > 0,
+          aEq ? (`一致（${a.log.filter(e => posKinds.includes(e[0])).length} 件）`) : firstDiff(a, b, posKinds));
+        const bEq = logicKey(a, null) === logicKey(b, null) && a.draws === b.draws;
+        add('e3b', `★出来事の順・回数・乱数・HP が 既定=${k}`, bEq && a.log.some(e => e[0] === 'panel-close') && a.log.some(e => e[0] === 'trap-hit'),
+          bEq ? (`一致（全 ${a.log.length} 件・乱数 ${a.draws} 回）`) : firstDiff(a, b, null) + ` 乱数 既定=${a.draws} 相手=${b.draws}`);
+        const cEq = JSON.stringify(a.cnt) === JSON.stringify(b.cnt);
+        add('e3c', `sleepMs / waitSkillCheckIdle / 仲間・敵の手番の呼び出し回数が 既定=${k}`, cEq, `既定=${JSON.stringify(a.cnt)} 相手=${JSON.stringify(b.cnt)}`);
+      }
+      console.log(JSON.stringify({ cnt: { def: arms.def.logic.cnt, off: arms.off.logic.cnt, base: arms.base.logic.cnt }, draws: { def: arms.def.logic.draws, off: arms.off.logic.draws, base: arms.base.logic.draws }, logN: arms.def.logic.log.length }));
+      printAsserts(R);
+      const ok = R.filter(r => r.pass).length;
+      await browser.close(); srv.close();
+      console.log('[measure] clickmove ' + ok + '/' + R.length + ' 緑');
+      process.exit(ok === R.length ? 0 : 1);
+    } catch (e) {
+      console.error('[measure] 失敗: ' + (e && e.stack || e));
+      try { await browser.close(); } catch (_) {} srv.close(); process.exit(3);
+    }
+  }
 
   // ── --followvis: 仲間ごとの追い方 3 回目（?followvis ON vs =0）。e3a〜c の ON=OFF 一致と見た目の跳び・差を見る ──
   if (flag('followvis')) {

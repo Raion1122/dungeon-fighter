@@ -4044,6 +4044,18 @@
         return sessionStorage.getItem("dragonfighters.fieldTraps") === "1";
       } catch (e) { return q === "1"; }
     })();
+    /* ★2026-12-26 探索のクリック移動 1 回目 (設計書 dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目・判断 15)。
+     *   ⚠ 既定が OFF (今の自動探索 = おまかせ)。**?clickmove=1** のときだけ床のクリックで歩く。3 回目までは既定を変えない。
+     *   ⚠ index は酒場・ワールドからクエリ無しで開くので sessionStorage へ写す (?fieldtraps と同じ作法)。?clickmove=0 で写しを消す。
+     *   ⛔ おまかせの経路はこの値 (false) を 1 回見るだけで、クリック移動の部品は 1 命令も走らない (設計書 §3)。 */
+    const CLICKMOVE_ON = (function () {
+      const q = new URLSearchParams(window.location.search).get("clickmove");
+      try {
+        if (q === "1") sessionStorage.setItem("dragonfighters.clickMove", "1");
+        else if (q === "0") sessionStorage.removeItem("dragonfighters.clickMove");
+        return sessionStorage.getItem("dragonfighters.clickMove") === "1";
+      } catch (e) { return q === "1"; }
+    })();
     /* 消えた宝箱のぶんのクリア金貨 (加算額 = 既定の盤面で消える宝箱の個数 × ROAD_CHEST_GOLD_EACH・§12-0 の実測)。
      *   既に clearGold を持つシナリオ (塔の母 300) にも足す。表に無いシナリオ (街道の襲撃ほか) は 0。
      *   生成クエストは id が 1 つ ("generated-quest") なので表に載せず、依頼が宣言した hiddenChestCount から求める。
@@ -23176,6 +23188,8 @@
       // 宝箱クリックはプレイヤーが触れる唯一の要素として残す(観戦でも拾える)
       if (gameOver) return;
       if (e.button !== 0) return;
+      // ★2026-12-26 クリック移動 (?clickmove=1 のときだけ): 床を押す = そこへ歩く。落とし物の絵も「そこへ歩く」(判断 6 あ) ので、ここでは拾わない。
+      if (CLICKMOVE_ON && clickMoveEngaged()) { clickMoveOnClick(e); return; }
       const clickWX = WX(e.clientX);   // ★[P7] 画面px → ワールド (camZ=1 なら従来と同値)
       const clickWY = WY(e.clientY);
       openChestAt(clickWX, clickWY);
@@ -24987,6 +25001,131 @@
       }
     }
 
+    /* ══ ★2026-12-26 探索のクリック移動 1 回目「クリックで歩く芯」(設計書 dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目) ══
+     *   ?clickmove=1 (CLICKMOVE_ON) のときだけ動く。既定・?clickmove=0 は今の自動探索 (おまかせ) のまま。
+     *   作り: 床のクリック → 行き先を覚える (clickMoveDest) → heroAI の「行き先を決める」段で使う → 今の 1 マスの中身
+     *         (heroSlideOneTileExplore) で歩く。1 マスの中身・敵の計算・乱数・sleepMs/await の回数には触れない。
+     *   受けるクリック (判断 14・§2 の 5〜7):
+     *     ・isTrusted のクリックだけ (道具が語りを送る合成クリックでは歩かない)
+     *     ・許す相手だけ = body / html / 主人公 / 仲間の絵・名札 / #nodeLayer の中 (敵・宝箱など)。出口の矢印と羊皮紙は除く
+     *     ・戦闘・語り・選ぶ場面・出口の矢印 (dialogPaused で判定パネルでないもの) の間は捨てる。判定パネルが出ているだけの間は受ける
+     *     ・それらが閉じてから 500ms (= ARROW_TAP_GATE) は受けない (閉じたタップの貫通を防ぐ)
+     *     ・出口・寄り道を選んで歩いている間は受けない (判断 11 あ・§2 の 9)
+     *   行き先の決め方 (判断 7 う と足す決まり (1)〜(3)):
+     *     ① 押した床 (押した方が先 = 決まり (2))
+     *     ② 行き先が無く、敵が見えていなければ、落とし物・見つけた宝箱 (findNearestDrop・今のおまかせと同じ候補) を自動で取りに行く
+     *        (敵が見えていれば取りに行かずに止まる = 決まり (1)。行き先がある間は取りに行かない = 決まり (3))
+     *     ③ 出口・寄り道が決まっていればそこ (今の ②' と同じ)
+     *     ④ どれも無ければ止まってクリックを待つ (このときは足踏みの検知を数えない = §2 の 1)
+     *   届かない床を押したら、いちばん近い「届く・一度見た床」へ (判断 9 あ・扉の向こうは扉の前まで = 判断 10 あ)。
+     *   戦闘が始まったら行き先を消す (判断 3 あ)・選ぶ場面が出たら行き先を消す (判断 2 あ)。
+     *   ⛔ 2 回目に回すもの: 歩いている途中で敵を見つけたら止まる (判断 8)・出口の矢印まわりの詰まりの確認 (9)(9b)。
+     *   ⛔ 3 回目に回すもの: 行き先の印・おまかせボタン・iPhone の拡大止め・既定の切り替え。
+     *   ⛔ 乱数を引かない・sleepMs/await を足さない。防衛戦 (waves) はおまかせのまま (判断 19)。 */
+    let clickMoveDest = null;          // { tx, ty (歩く先), ctx, cty (押したマス), exact }
+    let clickMoveIdleTick = false;     // 前の heroAI で「歩くつもりが無い (行き先が無い・着いている)」だった
+    let clickMoveLastBusyAt = -1e9;    // 戦闘・語り・選ぶ場面・判定パネルが最後に出ていた時刻 (performance.now)
+    const CLICKMOVE_GATE_MS = 500;     // 閉じた直後に受けない時間 (= ARROW_TAP_GATE と同じ値)
+    const clickMoveLog = [];           // 検証用の記録 (押した・捨てた理由・着いた・消した)。⛔ ゲームの判定には使わない
+    function clickMoveEngaged() {
+      if (!CLICKMOVE_ON) return false;
+      // 判断 19: 防衛戦 (隊商護衛・waves) はおまかせのまま
+      if (typeof currentScenario !== "undefined" && currentScenario && Array.isArray(currentScenario.waves) && currentScenario.waves.length > 0) return false;
+      return true;
+    }
+    function clickMoveNote(kind, extra) {
+      const rec = Object.assign({ kind: kind, at: Math.round(performance.now()) }, extra || {});
+      clickMoveLog.push(rec);
+      if (clickMoveLog.length > 400) clickMoveLog.shift();
+    }
+    function clickMoveChoiceOpen() {
+      return !!(document.body && document.body.classList.contains("choice-open"));
+    }
+    // 床のクリックを捨てる間 (戦闘・語り・選ぶ場面・出口の矢印)。判定パネル (skillCheckActive で dialogPaused) だけの間は捨てない。
+    function clickMoveBlocked() {
+      if (!gameStarted || gameOver) return true;
+      if (encounterActive || encounterRunning || currentPhase !== "explore") return true;
+      if (narrationHold || narrationPlaying) return true;
+      if (clickMoveChoiceOpen()) return true;
+      if (dialogPaused && !skillCheckActive) return true;
+      return false;
+    }
+    function clickMoveClear(why) {
+      if (!clickMoveDest) return;
+      clickMoveNote("clear", { why: why, tx: clickMoveDest.tx, ty: clickMoveDest.ty });
+      clickMoveDest = null;
+    }
+    // 50ms ごと (CLICKMOVE_ON のときだけ登録): 閉じた時刻を控え、戦闘・選ぶ場面が出たら行き先を消す。
+    function clickMoveWatch() {
+      if (!clickMoveEngaged()) return;
+      if (clickMoveBlocked() || skillCheckActive) clickMoveLastBusyAt = performance.now();
+      if (clickMoveDest && (encounterActive || encounterRunning)) clickMoveClear("encounter");   // 判断 3 あ
+      if (clickMoveDest && clickMoveChoiceOpen()) clickMoveClear("choice");                     // 判断 2 あ
+    }
+    function clickMoveTargetAllowed(t) {
+      if (!t) return false;
+      if (t === document.body || t === document.documentElement) return true;
+      if (!t.closest) return false;
+      if (t.closest(".exitArrow, .exitHint")) return false;   // 出口の矢印・羊皮紙 (自分の受け口がある)
+      if (t.closest("#player, .ally, .allyLabel, .allyHpBar")) return true;
+      if (t.closest("#nodeLayer")) return true;               // 敵・宝箱・檻など (世界に置かれた絵)
+      return false;
+    }
+    // 押したマスから歩く先を決める。届く床 (isTileWall でない = aStar と同じ判定) を主人公のマスから幅優先でたどり、
+    //   一度見た床 (visitedTiles) のうち押したマスにいちばん近いもの (同じ近さなら歩数の少ない方・先に見つけた方) を選ぶ。
+    function clickMoveResolve(ctx, cty) {
+      const sTX = Math.floor((playerX + 48) / TILE_SIZE), sTY = Math.floor((playerY + 58) / TILE_SIZE);
+      if (sTX < 0 || sTY < 0 || sTX >= MAP_W || sTY >= MAP_H) return null;
+      const seen = new Uint8Array(MAP_W * MAP_H);
+      let cur = [[sTX, sTY]];
+      seen[sTY * MAP_W + sTX] = 1;
+      let best = { tx: sTX, ty: sTY }, bestD = (sTX - ctx) * (sTX - ctx) + (sTY - cty) * (sTY - cty);
+      while (cur.length) {
+        const next = [];
+        for (const [x, y] of cur) {
+          for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) continue;
+            const k = ny * MAP_W + nx;
+            if (seen[k]) continue;
+            seen[k] = 1;
+            if (isTileWall(nx, ny)) continue;
+            next.push([nx, ny]);
+            if (!visitedTiles.has(ny * 100 + nx)) continue;   // 見たことのない床へは行き先を置かない (通り道にはしてよい)
+            const d = (nx - ctx) * (nx - ctx) + (ny - cty) * (ny - cty);
+            if (d < bestD) { bestD = d; best = { tx: nx, ty: ny }; }
+          }
+        }
+        cur = next;
+      }
+      return { tx: best.tx, ty: best.ty, exact: best.tx === ctx && best.ty === cty };
+    }
+    function clickMoveOnClick(e) {
+      const now = performance.now();
+      if (!e.isTrusted) { clickMoveNote("drop", { why: "untrusted" }); return; }
+      if (clickMoveBlocked()) { clickMoveLastBusyAt = now; clickMoveNote("drop", { why: "busy" }); return; }
+      if (!skillCheckActive && now - clickMoveLastBusyAt < CLICKMOVE_GATE_MS) { clickMoveNote("drop", { why: "gate" }); return; }
+      if (RUN && heroForcedGoal) { clickMoveNote("drop", { why: "forced" }); return; }   // 判断 11 あ
+      if (!clickMoveTargetAllowed(e.target)) {
+        clickMoveNote("drop", { why: "target", el: (e.target && (e.target.id || e.target.className)) || "" });
+        return;
+      }
+      const ctx = Math.floor(WX(e.clientX) / TILE_SIZE), cty = Math.floor(WY(e.clientY) / TILE_SIZE);
+      const r = clickMoveResolve(ctx, cty);
+      if (!r) { clickMoveNote("drop", { why: "noreach", ctx: ctx, cty: cty }); return; }
+      clickMoveDest = { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact };
+      clickMoveNote("set", { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact, sliding: !!heroSliding });
+    }
+    if (CLICKMOVE_ON) {
+      setInterval(clickMoveWatch, 50);
+      // 検証用の口 (?clickmove=1 のときだけ置く)。⛔ ゲームの判定には使わない
+      window.__clickMoveState = () => ({
+        on: CLICKMOVE_ON, engaged: clickMoveEngaged(), dest: clickMoveDest ? Object.assign({}, clickMoveDest) : null,
+        idle: clickMoveIdleTick, lastBusyAt: clickMoveLastBusyAt, log: clickMoveLog.slice(), stuck: heroStuckTicks,
+        wiggle: heroWiggleUntil, sliding: !!heroSliding,
+      });
+    }
+
     let heroWaitForBacklineStartAt = 0;
     let heroBacklineWarpedThisWait = false;   // この backline 待機サイクル中に置き去り仲間をワープ済みか
     const WARP_LAGGING_MS = 2500;             // backline 待機がこの実時間を超えたら置き去り仲間をワープ救済
@@ -25030,7 +25169,9 @@
 
       // スタック検知: 移動していない時間をカウント(休止中は無視)
       const moved = Math.hypot(playerX - heroLastX, playerY - heroLastY) > 0.4;
-      if (moved || heroTurnPause > 0) heroStuckTicks = 0;
+      // ★2026-12-26 クリック移動: 行き先が無い・着いている間 (クリック待ち) は数えない = 立っているだけで揺れ・ワープしない (§2 の 1)
+      const __cm = CLICKMOVE_ON && clickMoveEngaged();
+      if (moved || heroTurnPause > 0 || (__cm && clickMoveIdleTick)) heroStuckTicks = 0;
       else heroStuckTicks += 1;
       heroLastX = playerX;
       heroLastY = playerY;
@@ -25124,9 +25265,40 @@
         return;
       }
 
+      let goalTX, goalTY;
+      if (__cm) {
+        /* ★2026-12-26 クリック移動の「行き先を決める」段 (上の clickMove* の注記)。
+         *   ① 押した床 → ② (敵が見えていなければ) 落とし物・見つけた宝箱 → ③ 出口・寄り道 → ④ 止まって待つ。 */
+        clickMoveIdleTick = false;
+        if (clickMoveDest && pTX === clickMoveDest.tx && pTY === clickMoveDest.ty) clickMoveClear("arrive");
+        let cg = clickMoveDest;
+        if (!cg && !findNearestAliveEnemy()) {                 // 決まり (1): 敵が見えていれば取りに行かない
+          const drop = findNearestDrop();
+          if (drop) cg = { tx: Math.floor(drop.x / TILE_SIZE), ty: Math.floor(drop.y / TILE_SIZE) };
+        }
+        if (!cg && RUN && heroForcedGoal) {                    // 今の ②' と同じ (着いたら 400ms tick が遷移を拾う)
+          if (pTX === heroForcedGoal.tx && pTY === heroForcedGoal.ty) {
+            nodeGateReached = true;
+            clickMoveIdleTick = true;
+            targetX = null; targetY = null;
+            heroPath = []; heroPathGoal = null;
+            return;
+          }
+          cg = heroForcedGoal;
+        }
+        if (!cg || (pTX === cg.tx && pTY === cg.ty)) {         // ④ クリックを待つ
+          clickMoveIdleTick = true;
+          targetX = null; targetY = null;
+          heroPath = []; heroPathGoal = null;
+          // 待っている間も休止を減らす (おまかせの「攻撃の届く所で待つ」枝と同じ)。減らさないと、押してから最初の 1 歩まで残りの休止 (最大 12 tick) 待たされる
+          if (heroTurnPause > 0) heroTurnPause -= 1;
+          return;
+        }
+        goalTX = cg.tx; goalTY = cg.ty;
+      } else {
+      // ⚠ ここから下の ①〜④ (おまかせ) は 2026-12-26 より前と 1 文字も変えていない (字下げも変えずに else で包んだだけ)。
       // ① 敵発見 → 最も近い敵を目標
       const enemy = findNearestAliveEnemy();
-      let goalTX, goalTY;
       if (enemy) {
         const size = enemy.def.displaySize;
         const eCX = enemy.x + size / 2;
@@ -25198,6 +25370,7 @@
           }
         }
       }
+      }   // ← if (__cm) { … } else { おまかせの ①〜④ } の閉じ
 
       // A*経路を計算(目標変化 or TTL切れ or 経路無し時)
       heroPathTTL -= 1;
@@ -25218,6 +25391,9 @@
         // 壁を考慮しても到達不可 = 本当に届かない → unreachable 登録
         if (pathIgnoreAllies.length === 0 && !(pTX === goalTX && pTY === goalTY)) {
           heroPath = [];
+          // ★2026-12-26 クリック移動: 押した床が (扉が閉じた等で) 届かなくなったら、その行き先を消すだけ (落とし物の「届かない」の印には入れない = §2 の 2)
+          if (__cm && clickMoveDest && clickMoveDest.tx === goalTX && clickMoveDest.ty === goalTY) clickMoveClear("unreachable");
+          else
           unreachableDropTiles.add(dropTileKey(goalTX, goalTY));
           heroPathGoal = null;
           targetX = null; targetY = null;
