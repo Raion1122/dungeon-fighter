@@ -1,8 +1,21 @@
 #!/usr/bin/env node
 /*
- * verify_click_move.js — 探索のクリック移動 1 回目「クリックで歩く芯」の受け入れ
+ * verify_click_move.js — 探索のクリック移動 1 回目「クリックで歩く芯」・2 回目「出来事と戦闘のつなぎ」の受け入れ
  * ════════════════════════════════════════════════════════════════════════════════
- *   設計書: dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目（12/26 決定・判断 7 は う）。
+ *   設計書: dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目・2 回目（12/26 決定・判断 7 は う）。
+ *
+ *   ── 2 回目（2026-12-27）で足した項目（--only core,r2,11,13 で選べる。--play <シナリオ> で (12)）──
+ *   (7)   歩いている途中で新しい敵が見えた瞬間に止まり（敵も動かない）、敵を押せば近づいて戦闘・オートバトルは今のまま
+ *   (8)   戦闘のあと、落とし物と見つけた宝箱を自動で取ってから止まる（判断 3・判断 7 う）
+ *   (9)   自動で取り終えて（敵も倒して）出口の矢印が出る
+ *   (9b)  届かない宝箱（見つけた・届かない床）が残っても出口の矢印が出る（詰まらない）
+ *   (10)  「留まる」のあと出口のマスを押しても扉の前まで・ノードは移らない。出口を選んだあとの押し直しで行き先が変わらず、選んだノードへ移る
+ *   (11)  1 歩あたりの await/sleepMs の回数（sleepMs・waitSkillCheckIdle・仲間の番・敵の番・見た目の待ち）がおまかせと同じ
+ *   (12)  --play goblin-mine|arcane-tower|haigane-ch1 : 酒場から（クエリ無し・写しで ON）出発し、制覇までクリックだけで遊ぶ
+ *         （床・敵・出口の矢印・選択のボタンは page.mouse.click。語りの送りだけは今の道具と同じ合成の mousedown）
+ *   (13') 気になる点 1: 壁 1 枚向こう 170px 以内（視線なし）に敵がいると、自動の素振りが続いて歩けなくなる → クリック移動では振らずに歩ける
+ *   負のコントロール（追加）: --negative nostop8 … 判断 8 の止まりを外す → (7) が赤
+ *                              --negative blindswing … 視線なしの素振りの守りを外す → (13') が赤
  *   本番 index.html を実 Chrome（puppeteer-core）・http 配信で ?clickmove=1 で開き、
  *   page.mouse.click（isTrusted=true のクリック）で床を押して確かめる。
  *
@@ -45,8 +58,14 @@ const SHOT = arg('shot', null);
 const MUT = {
   idleguard: [['if (moved || heroTurnPause > 0 || (__cm && clickMoveIdleTick)) heroStuckTicks = 0;', 'if (moved || heroTurnPause > 0) heroStuckTicks = 0;']],
   anytarget: [['function clickMoveTargetAllowed(t) {\n      if (!t) return false;', 'function clickMoveTargetAllowed(t) {\n      return true;']],
+  nostop8: [['if (clickMoveDest && clickMoveSpotNewEnemy()) clickMoveClear("enemy");', '/* nostop8 */']],
+  blindswing: [['if (CLICKMOVE_ON && clickMoveEngaged() && clickMoveSkipBlindSwing()) return;', '/* blindswing */']],
 };
-const NEG_EXPECT = { idleguard: ['5'], anytarget: ['4'] };
+const NEG_EXPECT = { idleguard: ['5'], anytarget: ['4'], nostop8: ['7'], blindswing: ["13'"] };
+// 流す項目: core = (0)〜(6)(P1)〜(P3) / r2 = (7)(8)(9)(9b)(10) / 11 / 13 = (13') / play = (12)（--play で 1 シナリオ）
+const PLAY = arg('play', null);
+const ONLY = new Set((arg('only', PLAY ? 'play' : 'core,r2,11,13')).split(','));
+const want = (k) => ONLY.has(k);
 const NEG = arg('negative', null);
 if (NEG && !MUT[NEG]) { console.error('unknown negative: ' + NEG); process.exit(2); }
 
@@ -130,7 +149,7 @@ async function boot(page, qs) {
     await sleep(180);
   }
 }
-async function settle(page) {
+async function settle(page, loose) {   // loose: おまかせ (歩き続ける) のときは「歩いていない」を求めない
   let quiet = 0, last = null;
   for (let i = 0; i < 100 && quiet < 4; i++) {
     last = await page.evaluate(() => {
@@ -142,7 +161,7 @@ async function settle(page) {
         return { open, sca: !!skillCheckActive, dp: !!dialogPaused, nh: !!narrationHold, np: !!narrationPlaying, enc: !!(encounterActive || encounterRunning), sl: !!heroSliding };
       } catch (e) { return { err: String(e) }; }
     });
-    quiet = (last && !last.open && !last.sca && !last.dp && !last.nh && !last.np && !last.enc && !last.sl) ? quiet + 1 : 0;
+    quiet = (last && !last.open && !last.sca && !last.dp && !last.nh && !last.np && !last.enc && (loose || !last.sl)) ? quiet + 1 : 0;
     await sleep(250);
   }
   if (quiet < 4) throw new Error('探索が静まらない: ' + JSON.stringify(last));
@@ -152,6 +171,7 @@ async function neutralize(page) {
   await page.evaluate(() => {
     window.detectEngaged = () => [];
     window.findNearestAliveEnemy = () => null;
+    window.clickMoveSeenEnemyIds = () => [];   // 2 回目: 「見えている敵」の物差し (判断 8・決まり (1)) も空にする
     // 遭遇を止めたので、近くの敵への自動の素振り (checkAutoAttack・170px 以内) も止める (本番では先に遭遇になる距離)
     window.checkAutoAttack = () => {};
     window.runRoomSearchCheck = () => {}; window.runTrapDisarmCheck = () => {}; window.checkTrapTrigger = () => {};
@@ -252,6 +272,475 @@ const recMark = (page) => page.evaluate(() => window.__cmRec.tiles.length);
 const recSince = (page, i) => page.evaluate((i) => window.__cmRec.tiles.slice(i), i);
 const adjacentOk = (seq) => { for (let i = 1; i < seq.length; i++) if (Math.abs(seq[i][0] - seq[i - 1][0]) + Math.abs(seq[i][1] - seq[i - 1][1]) !== 1) return false; return true; };
 
+// ══════════════════════════════════════════════════════════════════════════════
+// ★2026-12-27 2 回目「出来事と戦闘のつなぎ」(7)〜(13')
+// ══════════════════════════════════════════════════════════════════════════════
+// 画面の様子から次の一手を決める部品 (PLAN・botStep・SIG・botUntil) は tools/click_bot.js に切り出した (2026-12-27)
+const { PLAN, botStep, SIG, botUntil } = require('./click_bot');
+async function settleR2(page, ms) {
+  const t0 = Date.now(); let quiet = 0;
+  while (Date.now() - t0 < (ms || 40000) && quiet < 4) {
+    const a = await botStep(page, { mode: 'passive' }, {});
+    const q = await page.evaluate(() => !skillCheckActive && !dialogPaused && !narrationHold && !narrationPlaying && !heroSliding && !(encounterActive || encounterRunning) && currentPhase === 'explore');
+    quiet = (q && a.kind !== 'choice' && a.kind !== 'narr') ? quiet + 1 : 0;
+  }
+}
+const logSince = (page, n) => page.evaluate((n) => window.__clickMoveState().log.slice(n), n);
+const logLen = (page) => page.evaluate(() => window.__clickMoveState().log.length);
+async function newPageBare(browser) {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  page.on('pageerror', e => console.error('  PAGEERROR ' + e.message));
+  await page.evaluateOnNewDocument(() => {
+    try {
+      if (!sessionStorage.getItem('__cmBooted')) {
+        [localStorage, sessionStorage].forEach(s => Object.keys(s).forEach(k => { if (k.indexOf('dragonfighters.') === 0 || k.indexOf('df.') === 0) s.removeItem(k); }));
+        sessionStorage.setItem('__cmBooted', '1');
+        localStorage.setItem('dragonfighters.prologueSeen', '1');
+        localStorage.setItem('dragonfighters.xp', '45000');   // Lv10 → 仲間 3 人
+        localStorage.setItem('dragonfighters.cleared', JSON.stringify(['goblin-mine']));
+      }
+    } catch (e) {}
+  });
+  return page;
+}
+async function waitGameStarted(page) {
+  for (let i = 0; i < 150; i++) {
+    const gs = await page.evaluate(() => {
+      try {
+        const g = (typeof gameStarted !== 'undefined') ? gameStarted : false;
+        const d = document.getElementById('choiceDialog');
+        const open = !!(d && d.classList.contains('show'));
+        if (!g) { if (open) { const b = d.querySelector('.choiceButtons button'); if (b) b.click(); } else document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); }
+        return g;
+      } catch (e) { return false; }
+    });
+    if (gs) return true;
+    await sleep(200);
+  }
+  return false;
+}
+const SWING_SETUP = () => {
+  // 壁 (または閉じた扉) 1 枚の向こう・170px 以内・視線なしに敵を 1 体置く (ほかの敵は檻の中と同じ扱いで眠らせる)。主人公は右向きで手前の床に立つ
+  const T = TILE_SIZE;
+  const s = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+  const seen = new Map([[s.join(','), 0]]); let cur = [s];
+  while (cur.length) { const nx = []; for (const [x, y] of cur) for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = x + dx, b = y + dy, k = a + ',' + b; if (seen.has(k)) continue; seen.set(k, seen.get(x + ',' + y) + 1); if (isTileWall(a, b)) { seen.set(k, -1); continue; } nx.push([a, b]); } cur = nx; }
+  let pick = null;
+  for (const [k, d] of seen) { if (d < 2) continue; const [x, y] = k.split(',').map(Number);
+    if (isTileWall(x + 1, y) && !isTileWall(x + 2, y) && !isTileWall(x - 1, y) && !isTileWall(x - 2, y) && !isTileWall(x - 3, y) && seen.get((x - 3) + ',' + y) > 0) { pick = { H: [x, y], W: [x + 1, y], E: [x + 2, y], door: isDoorBlocking(x + 1, y) }; break; } }
+  if (!pick) return { err: 'no spot' };
+  for (const e of enemies) if (e.alive) e.inactive = true;
+  const e = enemies.find(x => x.alive);
+  e.inactive = false;
+  const ds = e.def.displaySize;
+  const cx = pick.E[0] * T + 2, cy = pick.E[1] * T + T / 2;
+  e.x = cx - ds / 2; e.y = cy - ds / 2; e.originX = e.x; e.originY = e.y; e.state = 'idle';
+  window.runRoomSearchCheck = () => {}; window.runTrapDisarmCheck = () => {};
+  playerX = pick.H[0] * T + SNAP_X_OFFSET; playerY = pick.H[1] * T + SNAP_Y_OFFSET; facing = 'right';
+  heroPath = []; heroPathGoal = null;
+  try { warpLaggingAlliesToPlayer(); } catch (er) {}
+  markVisitedAround(pick.H[0], pick.H[1], 6);
+  const pc = getPlayerCenter();
+  window.__sw = 0; const o = window.runSwing; window.runSwing = function () { window.__sw++; return o.apply(this, arguments); };
+  return { pick, enemy: e.def.name, dist: Math.round(Math.hypot(cx - pc.x, cy - pc.y)), los: hasLineOfSight(pc.x, pc.y, cx, cy) };
+};
+
+async function runRound2(browser, add) {
+  // ── (7)(8)(9)(9b)(10) 廃坑を本物の敵でクリックだけで進める ──
+  //   n0: 見えている敵を押して戦う → (8) 戦闘のあとの自動の取りに行き → (9)(9b) 出口の矢印 → (10) 出口のまわり → n1 へ
+  //   n1 (大部屋・敵は霧の中): (7) 見えていない敵へ床だけで近づく → 見えた瞬間に止まる → 敵を押して戦闘
+  if (want('r2')) {
+    const page = await newPage(browser);
+    await boot(page, 'clickmove=1');
+    await sleep(800);
+    await settleR2(page);
+    const stats = {};
+    const ST = {};
+    // ── n0: 見えている敵を押して戦闘に入る。戦闘が始まったら、見つけた宝箱を 2 つ置く (届く床に 1 つ・届かない床に 1 つ) ──
+    const m0 = await logLen(page);
+    const encA = await botUntil(page, { mode: 'full' }, () => !!(encounterActive || encounterRunning), 120000, stats, 'n0 first encounter');
+    ST.firstEnemyClick = (await logSince(page, m0)).some(r => r.kind === 'set' && r.enemy >= 0);
+    ST.inj = await page.evaluate(() => {
+      const T = TILE_SIZE;
+      const hero = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+      const m = new Map([[hero.join(','), 0]]); let cur = [hero];
+      while (cur.length) { const nx = []; for (const [x, y] of cur) for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = x + dx, b = y + dy, k = a + ',' + b; if (m.has(k) || isTileWall(a, b)) continue; m.set(k, m.get(x + ',' + y) + 1); nx.push([a, b]); } cur = nx; }
+      const used = new Set(enemies.concat(allies).filter(u => u && u.alive).map(u => Math.floor((u.x + u.def.displaySize / 2) / T) + ',' + Math.floor((u.y + u.def.displaySize / 2) / T)));
+      const near = Array.from(m.entries()).filter(([k, d]) => d >= 3 && d <= 5 && !used.has(k)).map(([k]) => k.split(',').map(Number));
+      let far = null;
+      for (let y = 0; y < MAP_H && !far; y++) for (let x = 0; x < MAP_W; x++) { if (isTileWall(x, y) || m.has(x + ',' + y)) continue; far = [x, y]; break; }
+      const mk = (t) => { const c = { tx: t[0], ty: t[1], opened: false, found: true, hidden: true, locked: false, loot: { kind: 'goldSmall', amount: 10 }, el: null }; roomChests.push(c); createRoomChestDom(c, roomChests.length - 1); return c; };
+      // 見つけた宝箱 (探索判定で見つけたのと同じ印 found=true)。中身は金貨 10 枚に決めて置く (乱数を引かない)
+      window.__r8chest = near.length ? mk(near[0]) : null;
+      window.__r9chest = far ? mk(far) : null;
+      return { hero, near: near[0] || null, far, enc: encounterActive || encounterRunning };
+    });
+    // 戦闘中に床を押しても捨てる
+    await sleep(1500);
+    { const m3 = await logLen(page); await page.mouse.click(640, 420); await sleep(200); const l3 = await logSince(page, m3); ST.busyDrop = l3.length > 0 && l3.every(r => r.kind === 'drop'); ST.busyWhy = l3.map(r => r.why).join(','); }
+    const endA = await botUntil(page, { mode: 'passive' }, () => !(encounterActive || encounterRunning) && currentPhase === 'explore' && !narrationHold && !narrationPlaying, 300000, stats, 'n0 encounter end');
+    ST.afterEncDest = await page.evaluate(() => window.__clickMoveState().dest);
+    // 戦闘で何も落ちなかったときだけ、倒れた敵の 1 体に「落とした武器」の印を立てる (乱数は引かない)。宝箱が残っているので、この間に出口の矢印は出ない
+    ST.drops = await page.evaluate(() => {
+      const T = TILE_SIZE; const drops = [];
+      for (const e of enemies) { if (e.coinVisible) drops.push('coin'); if (e.weaponVisible) drops.push('weapon'); if (e.armorVisible) drops.push('armor'); }
+      let inj = null;
+      if (!drops.length) {
+        const hero = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+        const m = new Map([[hero.join(','), 0]]); let cur = [hero];
+        while (cur.length) { const nx = []; for (const [x, y] of cur) for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = x + dx, b = y + dy, k = a + ',' + b; if (m.has(k) || isTileWall(a, b)) continue; m.set(k, m.get(x + ',' + y) + 1); nx.push([a, b]); } cur = nx; }
+        const dead = enemies.find(e => !e.alive && !e.weaponVisible);
+        const spot = Array.from(m.entries()).filter(([k, d]) => d >= 3 && d <= 6).map(([k]) => k.split(',').map(Number))
+          .filter(([x, y]) => !(window.__r8chest && window.__r8chest.tx === x && window.__r8chest.ty === y))[0];
+        if (dead && spot) { dead.weaponVisible = true; dead.weaponX = spot[0] * T + T / 2 - 13; dead.weaponY = spot[1] * T + T / 2 - 13; inj = spot; }
+      }
+      return { drops, inj, arrows: document.querySelectorAll('.exitArrow').length };
+    });
+    // 見えている敵が残っていれば先に倒す (決まり (1): 見えている敵がいる間は取りに行かない)
+    let fight8 = { ok: true };
+    if (await page.evaluate(() => clickMoveSeenEnemyIds().length > 0))
+      fight8 = await botUntil(page, { mode: 'full' }, () => clickMoveSeenEnemyIds().length === 0 && !(encounterActive || encounterRunning) && currentPhase === 'explore', 400000, stats, 'fight seen');
+    // (8) 自動で取りに行くのを待つ (道具は床を押さない)
+    const hero8 = await heroTile(page);
+    const m8 = await logLen(page);
+    const tk = await botUntil(page, { mode: 'passive' }, () => {
+      const vis = enemies.some(e => e.coinVisible || e.weaponVisible || e.armorVisible);
+      return !vis && (!window.__r8chest || window.__r8chest.opened) && !heroSliding && !skillCheckActive && (document.querySelectorAll('.exitArrow').length > 0 || (!dialogPaused && window.__clickMoveState().idle));
+    }, 120000, stats, 'pickup');
+    const a8 = await page.evaluate(() => ({ chestOpened: window.__r8chest ? !!window.__r8chest.opened : null, dropVis: enemies.some(e => e.coinVisible || e.weaponVisible || e.armorVisible), st: window.__clickMoveState(), t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)] }));
+    await sleep(1500);
+    const still8 = await heroTile(page);
+    const sets8 = (await logSince(page, m8)).filter(r => r.kind === 'set').length;
+    const walked8 = a8.t[0] !== hero8[0] || a8.t[1] !== hero8[1];
+    add('8', '戦闘のあと、落とし物と見つけた宝箱を自動で取ってから止まる（判断 3・判断 7 う）',
+      encA.ok && endA.ok && !ST.afterEncDest && fight8.ok && tk.ok && !a8.dropVis && a8.chestOpened === true && sets8 === 0 && walked8 && still8[0] === a8.t[0] && still8[1] === a8.t[1],
+      `敵を押して戦闘=${encA.ok}（敵を押した記録=${ST.firstEnemyClick}） 戦闘中に置いた見つけた宝箱=${ST.inj.near}（届かない床=${ST.inj.far}） 戦闘のあと行き先なし=${!ST.afterEncDest} 戦闘で落ちた物=${ST.drops.drops.join('/') || 'なし'}${ST.drops.inj ? '（何も落ちなかったので落とした武器の印を ' + ST.drops.inj + ' に立てた）' : ''} 取り終えた=${tk.ok}${tk.ok ? '' : ' ' + tk.why + ' ' + (tk.sig || '')} 箱が開いた=${a8.chestOpened} 落とし物が残る=${a8.dropVis} 道具が床を押した回数=${sets8} 歩いた=${walked8}（${hero8}→${a8.t}） 取ったあと止まって待つ=${still8[0] === a8.t[0] && still8[1] === a8.t[1]}`);
+
+    // (9)(9b) 残りの敵がいればクリックで倒し、自動で取り終えて出口の矢印が出る。届かない宝箱は残ったまま
+    {
+      const fight = await botUntil(page, { mode: 'full' }, () => (enemies.every(e => !e.alive || e.passiveNpc) && !(encounterActive || encounterRunning) && currentPhase === 'explore') || document.querySelectorAll('.exitArrow').length > 0, 600000, stats, 'clear node');
+      const t0 = Date.now();
+      const st = await botUntil(page, { mode: 'passive' }, () => document.querySelectorAll('.exitArrow').length > 0, 60000, stats, 'arrows');
+      const after = await page.evaluate(() => ({ arrows: document.querySelectorAll('.exitArrow').length, chestLeft: window.__r9chest ? !window.__r9chest.opened : null, unreach: window.__r9chest ? unreachableDropTiles.has(dropTileKey(window.__r9chest.tx, window.__r9chest.ty)) : null, dropVis: enemies.some(e => e.coinVisible || e.weaponVisible || e.armorVisible), alive: enemies.filter(e => e.alive && !e.passiveNpc).length }));
+      add('9', '自動で取り終えて（敵も倒して）出口の矢印が出る',
+        fight.ok && st.ok && after.arrows > 0 && !after.dropVis && after.alive === 0,
+        `敵を倒した=${fight.ok}${fight.ok ? '' : ' ' + fight.why} 矢印=${after.arrows} 本（倒し終えてから ${Math.round((Date.now() - t0) / 100) / 10} 秒） 残りの落とし物=${after.dropVis} 残りの敵=${after.alive} 道具の手=${JSON.stringify(stats)}`);
+      add('9b', '届かない宝箱（見つけた・届かない床）が残っても出口の矢印が出る（詰まらない）',
+        !!ST.inj.far && st.ok && after.arrows > 0 && after.chestLeft === true && after.unreach === true,
+        !ST.inj.far ? '届かない床が見つからない' : `届かない床=${ST.inj.far}（見つけた宝箱を置いた） 矢印が出た=${after.arrows > 0} 箱は残っている=${after.chestLeft} 「届かない」の印=${after.unreach}`);
+    }
+
+    // (10) 「留まる」→ 出口 (閉じた扉) を押しても扉の前まで・ノードは移らない → 離れてから出口を選ぶ → 押し直しても行き先が変わらず、選んだノードへ移る
+    {
+      const r = {};
+      const node0 = await page.evaluate(() => (window.__node0 = currentNodeId));
+      await page.keyboard.press('Escape');
+      await sleep(600);
+      r.stayed = await page.evaluate(() => document.querySelectorAll('.exitArrow').length === 0 && !heroForcedGoal && !nodePendingExit);
+      const exitAt = await page.evaluate(() => { const n = RUN.byId[currentNodeId]; const ex = n.exits[0]; return { at: ex.at, to: ex.to, door: isDoorBlocking(ex.at[0], ex.at[1]) }; });
+      const clickNear = (at, far) => page.evaluate((at, far) => {
+        const T = TILE_SIZE; const hero = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+        const m = new Set([hero.join(',')]); let cur = [hero];
+        while (cur.length) { const nx = []; for (const [x, y] of cur) for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = x + dx, b = y + dy, k = a + ',' + b; if (m.has(k) || isTileWall(a, b)) continue; m.add(k); nx.push([a, b]); } cur = nx; }
+        let best = null; const ok = (el) => !!el && (el === document.body || !!(el.closest && el.closest('#nodeLayer') && !el.closest('.exitArrow,.exitHint')));
+        for (const k of m) { const [tx, ty] = k.split(',').map(Number); if (!visitedTiles.has(ty * 100 + tx)) continue; const sx = ((tx * T + T / 2) - camX) * camZ, sy = ((ty * T + T / 2) - camY) * camZ; if (sx < 40 || sy < 40 || sx > innerWidth - 40 || sy > innerHeight - 40) continue; if (!ok(document.elementFromPoint(sx, sy))) continue; const d = Math.hypot(tx - at[0], ty - at[1]); const sc = far ? -d : d; if (!best || sc < best.sc) best = { x: Math.round(sx), y: Math.round(sy), sc, tx, ty, d }; }
+        return best; }, at, !!far);
+      for (let k = 0; k < 8; k++) {
+        const on = await page.evaluate((at) => { const T = TILE_SIZE; const sx = ((at[0] * T + T / 2) - camX) * camZ, sy = ((at[1] * T + T / 2) - camY) * camZ; return sx >= 40 && sy >= 40 && sx <= innerWidth - 40 && sy <= innerHeight - 40; }, exitAt.at);
+        if (on) break;
+        const a = await clickNear(exitAt.at, false); if (!a) break;
+        await page.mouse.click(a.x, a.y);
+        await botUntil(page, { mode: 'passive' }, () => !window.__clickMoveState().dest && !heroSliding, 30000, {}, 'near exit');
+      }
+      await sleep(700);
+      const m10 = await logLen(page);
+      const sc = await page.evaluate((at) => { const T = TILE_SIZE; return [Math.round(((at[0] * T + T / 2) - camX) * camZ), Math.round(((at[1] * T + T / 2) - camY) * camZ)]; }, exitAt.at);
+      await page.mouse.click(sc[0], sc[1]);
+      await sleep(250);
+      const set = (await logSince(page, m10)).find(x => x.kind === 'set');
+      if (set) await botUntil(page, { mode: 'passive' }, () => !window.__clickMoveState().dest && !heroSliding, 30000, {}, 'to door');
+      await sleep(3000);
+      const at1 = await page.evaluate(() => ({ node: currentNodeId, t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], pend: !!nodePendingExit }));
+      r.doorFront = !!set && set.exact === false && Math.abs(at1.t[0] - exitAt.at[0]) + Math.abs(at1.t[1] - exitAt.at[1]) <= 2;
+      r.noMove = at1.node === node0 && !at1.pend;
+      // 出口から離れる (矢印が出るまで・最大 3 回押す)
+      for (let k = 0; k < 3; k++) {
+        // 矢印が出ていれば「留まる」で閉じてから離れる (矢印の間は床の押しを捨てるため)
+        if (await page.evaluate(() => document.querySelectorAll('.exitArrow').length > 0)) { await page.keyboard.press('Escape'); await sleep(600); }
+        if (await page.evaluate((at) => { const t = [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)]; return Math.abs(t[0] - at[0]) + Math.abs(t[1] - at[1]) >= 3; }, exitAt.at)) break;
+        const a = await clickNear(exitAt.at, true); if (!a || a.d < 3) break;
+        await page.mouse.click(a.x, a.y);
+        await botUntil(page, { mode: 'passive' }, () => !window.__clickMoveState().dest && !heroSliding, 40000, {}, 'away');
+      }
+      const ar = await botUntil(page, { mode: 'passive' }, () => document.querySelectorAll('.exitArrow').length > 0, 60000, {}, 'arrows again');
+      r.away = await page.evaluate((at) => { const t = [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)]; return Math.abs(t[0] - at[0]) + Math.abs(t[1] - at[1]); }, exitAt.at);
+      let chosenTo = null, dropsOk = false, goalSame = false, midNode = null;
+      if (ar.ok) {
+        await sleep(800);
+        const a = await page.evaluate(PLAN, { mode: 'full' });
+        if (a.kind === 'arrow') {
+          chosenTo = a.to;
+          await page.mouse.click(a.x, a.y);
+          await sleep(700);
+          const g0 = await page.evaluate(() => heroForcedGoal ? [heroForcedGoal.tx, heroForcedGoal.ty] : null);
+          const m11 = await logLen(page);
+          // 押し直し 3 回 (床・別の床・扉のマス)
+          for (const p of [[300, 300], [900, 500], sc]) { await page.mouse.click(p[0], p[1]); await sleep(250); }
+          const l11 = await logSince(page, m11);
+          const g1 = await page.evaluate(() => ({ g: heroForcedGoal ? [heroForcedGoal.tx, heroForcedGoal.ty] : null, dest: window.__clickMoveState().dest, node: currentNodeId }));
+          midNode = g1.node;
+          dropsOk = l11.length >= 3 && l11.every(x => x.kind === 'drop') && !g1.dest;
+          goalSame = JSON.stringify(g0) === JSON.stringify(g1.g) && !!g0;
+          r.dropWhy = l11.map(x => x.kind + ':' + (x.why || '')).join(',');
+        }
+      }
+      const moved = await botUntil(page, { mode: 'passive' }, () => currentNodeId !== window.__node0 && !nodeBusy, 90000, {}, 'node move');
+      const node1 = await page.evaluate(() => currentNodeId);
+      add('10', '「留まる」のあと出口を押しても扉の前まで・ノードは移らない／出口を選んだあとの押し直しで行き先が変わらず、選んだノードへ移る',
+        r.stayed && r.doorFront && r.noMove && ar.ok && r.away >= 3 && dropsOk && goalSame && midNode === node0 && moved.ok && node1 === chosenTo,
+        `留まる=${r.stayed} 出口のマス=${exitAt.at}（閉じた扉=${exitAt.door}） 押した→歩いた先=${set ? set.tx + ',' + set.ty : 'なし'}（扉の前=${r.doorFront}） 3 秒待ってもノード=${at1.node}（移らない=${r.noMove}） 離れて矢印がまた出た=${ar.ok}（出口から ${r.away} マス） 選んだ出口=${chosenTo} 押し直し 3 回=${r.dropWhy}（全部捨てた=${dropsOk}） 出口の行き先そのまま=${goalSame} 押し直しの間のノード=${midNode} 移った先=${node1}`);
+    }
+
+    // (7) n1: 見えていない敵へ床だけで近づき、見えた瞬間に止まるか → 敵を押して戦闘
+    await settleR2(page, 30000);
+    let r7 = { stop: false };
+    const cands = await page.evaluate(() => { const T = TILE_SIZE; const seen = new Set(clickMoveSeenEnemyIds()); const h = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+      return enemies.map((e, i) => ({ i, alive: e.alive && !e.inactive && !e.passiveNpc, seen: seen.has(i), t: [Math.floor((e.x + e.def.displaySize / 2) / T), Math.floor((e.y + e.def.displaySize / 2) / T)] }))
+        .filter(o => o.alive && !o.seen).sort((a, b) => Math.hypot(a.t[0] - h[0], a.t[1] - h[1]) - Math.hypot(b.t[0] - h[0], b.t[1] - h[1])); });
+    console.log('  [7] ノード=' + (await page.evaluate(() => currentNodeId)) + ' 見えていない敵=' + JSON.stringify(cands.map(c => c.i + '@' + c.t)) + ' 主人公=' + JSON.stringify(await heroTile(page)));
+    for (const c of cands) {
+      const m = await logLen(page);
+      for (let hop = 0; hop < 14 && !r7.stop; hop++) {
+        const a = await botStep(page, { mode: 'toward', enemy: c.i }, stats);
+        for (let k = 0; k < 400; k++) {
+          const s = await page.evaluate(() => { const st = window.__clickMoveState(); return { dest: !!st.dest, sl: !!heroSliding, enc: !!(encounterActive || encounterRunning), busy: !!(skillCheckActive || dialogPaused || narrationHold || narrationPlaying) }; });
+          if (s.enc) break;
+          if (!s.dest && !s.sl && !s.busy) break;
+          const dlg = await page.evaluate(PLAN, { mode: 'passive' });
+          if (dlg.kind === 'choice') { await page.mouse.click(dlg.x, dlg.y); await sleep(400); }
+          else if (dlg.kind === 'narr') await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+          await sleep(60);
+        }
+        const lg = await logSince(page, m);
+        if (process.env.CM_DEBUG) console.log('  [7] hop ' + hop + ' ' + JSON.stringify(a) + ' 記録=' + JSON.stringify(lg.slice(-3)) + ' 主人公=' + JSON.stringify(await heroTile(page)));
+        const stopRec = lg.find(r => r.kind === 'clear' && r.why === 'enemy');
+        const enc = await page.evaluate(() => !!(encounterActive || encounterRunning));
+        if (stopRec) { r7.stop = true; r7.rec = stopRec; break; }
+        if (enc) { r7.encFirst = (r7.encFirst || 0) + 1; break; }
+        if (a.kind === 'wait' && a.why && a.why.indexOf('noprogress') === 0) break;
+      }
+      if (r7.stop || r7.encFirst) { r7.enemy = c.i; break; }
+    }
+    if (r7.stop) {
+      const s0 = await page.evaluate(() => ({ t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], e: enemies.map(e => [Math.round(e.x), Math.round(e.y)]) }));
+      await sleep(2500);
+      const s1 = await page.evaluate(() => ({ t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], e: enemies.map(e => [Math.round(e.x), Math.round(e.y)]), enc: !!(encounterActive || encounterRunning), st: window.__clickMoveState() }));
+      r7.still = s0.t[0] === s1.t[0] && s0.t[1] === s1.t[1] && !s1.st.dest && s1.st.idle;
+      r7.enemyStill = JSON.stringify(s0.e) === JSON.stringify(s1.e);
+      r7.noEnc = !s1.enc;
+      r7.stopAt = s0.t;
+      // 敵を押す (いちばん近い見えている敵)
+      const tgt = await page.evaluate(() => { const h = [playerX + 48, playerY + 58]; const ids = clickMoveSeenEnemyIds(); ids.sort((a, b) => Math.hypot(enemies[a].x - h[0], enemies[a].y - h[1]) - Math.hypot(enemies[b].x - h[0], enemies[b].y - h[1])); return ids[0]; });
+      const c = await page.evaluate((i) => { const el = document.getElementById('enemy' + i); const e = enemies[i];
+        const r = el ? el.getBoundingClientRect() : null; const cs = el ? getComputedStyle(el) : null;
+        const inScr = (x, y) => x >= 20 && y >= 20 && x <= innerWidth - 20 && y <= innerHeight - 20;
+        if (r && r.width > 2 && cs.display !== 'none' && inScr(r.left + r.width / 2, r.top + r.height / 2)) return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), el: true };
+        return { x: Math.round(((e.x + e.def.displaySize / 2) - camX) * camZ), y: Math.round(((e.y + e.def.displaySize / 2) - camY) * camZ), el: false }; }, tgt);
+      const m2 = await logLen(page);
+      await page.mouse.click(c.x, c.y);
+      await sleep(200);
+      const setRec = (await logSince(page, m2)).find(r => r.kind === 'set');
+      r7.clickEnemy = setRec ? setRec.enemy : null; r7.clickedEl = c.el; r7.tgt = tgt;
+      let encOn = false;
+      for (let k = 0; k < 900 && !encOn; k++) { encOn = await page.evaluate(() => !!(encounterActive || encounterRunning)); if (!encOn) { const dlg = await page.evaluate(PLAN, { mode: 'passive' }); if (dlg.kind === 'choice') await page.mouse.click(dlg.x, dlg.y); if (dlg.kind === 'narr') await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await sleep(100); } }
+      r7.encStarted = encOn;
+      if (encOn) {
+        await sleep(1500);
+        const m3 = await logLen(page);
+        await page.mouse.click(640, 420);
+        await sleep(200);
+        const l3 = await logSince(page, m3);
+        r7.busyDrop = l3.length > 0 && l3.every(r => r.kind === 'drop');
+        r7.clearedByEnc = (await logSince(page, m2)).some(r => r.kind === 'clear' && (r.why === 'encounter' || r.why === 'arrive'));
+        const t0 = Date.now();
+        const endR = await botUntil(page, { mode: 'passive' }, () => !(encounterActive || encounterRunning) && currentPhase === 'explore' && !narrationHold && !narrationPlaying, 300000, stats, 'n1 encounter end');
+        r7.encEnded = endR.ok; r7.encMs = Date.now() - t0;
+        r7.afterDest = await page.evaluate(() => window.__clickMoveState().dest);
+      }
+    }
+    add('7', '歩いている途中で新しい敵が見えた瞬間に止まり（敵も動かない）、敵を押せば近づいて戦闘・オートバトルは今のまま',
+      r7.stop && r7.still && r7.enemyStill && r7.noEnc && r7.clickEnemy === r7.tgt && r7.encStarted && r7.busyDrop && r7.clearedByEnc && r7.encEnded && !r7.afterDest && ST.busyDrop,
+      `止まった=${r7.stop}${r7.encFirst ? '（先に戦闘になった回=' + r7.encFirst + '）' : ''} 止まったマス=${r7.stopAt} 2.5 秒そのまま=${r7.still} 敵も動かない=${r7.enemyStill} 戦闘にならない=${r7.noEnc} 押した敵=${r7.clickEnemy}（狙い=${r7.tgt}・絵を押した=${r7.clickedEl}） 戦闘が始まった=${r7.encStarted} 戦闘中の床は捨てた=${r7.busyDrop}（n0 でも=${ST.busyDrop}:${ST.busyWhy}） 戦闘で行き先が消えた=${r7.clearedByEnc} 戦闘が終わった=${r7.encEnded}（${Math.round((r7.encMs || 0) / 1000)} 秒） 戦闘のあと行き先なし=${!r7.afterDest}`);
+    await page.close();
+  }
+
+  // ── (11) 1 歩あたりの await/sleepMs の回数がおまかせと同じ ──
+  //   主人公の 1 マス (heroSlideOneTileExplore) が自分で呼ぶ await/sleepMs の回数と順番を数える。
+  //   仲間の番・敵の番・見た目の待ち (glideExpWaitHero) の「中で」呼ばれる sleepMs/slideAnim は、仲間の追いかけの長さで
+  //   変わる (場面しだい) ので「中」として別に数え、参考に出す。glideExpWaitHero の回数は、敵や近づく出来事が近いマス (2 回) と
+  //   静かなマス (1 回) で変わる = 歩きの種類。種類ごとに、おまかせとクリック移動の「自分の呼び出しの順番」が同じことを確かめる。
+  //   (2026-12-27 直し: 前の比べ方は「中」も足していたので、場面が違うだけで赤になった)
+  if (want('11')) {
+    const instrument = (page) => page.evaluate(() => {
+      const ABBR = { sleepMs: 'S', waitSkillCheckIdle: 'W', exploreAllyTurn: 'A', exploreEnemyTurn: 'E', glideExpWaitHero: 'G', slideAnim: 's' };
+      const NEST = new Set(['exploreAllyTurn', 'exploreEnemyTurn', 'glideExpWaitHero']);
+      let inner = 0, cur = null;
+      window.__steps = [];
+      for (const n of Object.keys(ABBR)) {
+        const f = window[n];
+        window[n] = function () {
+          if (cur) { if (inner === 0) cur.seq.push(ABBR[n]); else cur.nest[ABBR[n]] = (cur.nest[ABBR[n]] || 0) + 1; }
+          if (!NEST.has(n)) return f.apply(this, arguments);
+          inner++;
+          let r; try { r = f.apply(this, arguments); } catch (e) { inner--; throw e; }
+          return Promise.resolve(r).finally(() => { inner--; });
+        };
+      }
+      // 近いと見た理由 (a = 近づく出来事・e = 敵) も控える (読むだけ)
+      for (const [n, c] of [['glideExpApproachNear', 'a'], ['glideExpEnemyNear', 'e']]) { const f = window[n]; window[n] = function () { const r = f.apply(this, arguments); if (cur && r) cur.why[c] = 1; return r; }; }
+      const hs = window.heroSlideOneTileExplore;
+      window.heroSlideOneTileExplore = function (wp, old) {
+        if (heroSliding || cur) return hs.apply(this, arguments);
+        const me = cur = { seq: [], nest: {}, why: {} };
+        const r = hs.apply(this, arguments);
+        Promise.resolve(r).then(() => { if (cur === me) cur = null; window.__steps.push({ seq: me.seq.join(''), nest: me.nest, why: Object.keys(me.why).join(''), to: [wp.tx, wp.ty] }); });
+        return r;
+      };
+    });
+    const cls = (d) => (d.seq.match(/G/g) || []).length;
+    // 先にクリック移動で歩き、押した床を控える。おまかせも同じ床を歩かせて比べる (場所が違うと「近い/静か」の種類が変わるため)
+    const clicked = [];
+    const p1 = await newPage(browser);
+    await boot(p1, 'clickmove=1');
+    await sleep(800); await settle(p1); await neutralize(p1);
+    await waitIdle(p1, 30000); await settle(p1);
+    await instrument(p1);
+    for (let hop = 0; hop < 8; hop++) {
+      const n = await p1.evaluate(() => window.__steps.length); if (n >= 18) break;
+      const c = await candidates(p1, { min: 4, max: 9 });
+      const t = c.list.sort((a, b) => b.d - a.d)[0]; if (!t) break;
+      clicked.push([t.tx, t.ty]);
+      await p1.mouse.click(t.sx, t.sy);
+      await waitArrive(p1, t.tx, t.ty, 30000);
+    }
+    const s1 = await p1.evaluate(() => window.__steps.slice());
+    if (flag('debug11')) console.log('[11 debug p1] ' + JSON.stringify(s1.map(d => d.why + '@' + d.to)));
+    await p1.close();
+    const p0 = await newPage(browser);
+    await boot(p0, 'clickmove=0');
+    await sleep(800); await settle(p0, true); await neutralize(p0); await instrument(p0);
+    // おまかせにも、クリック移動で押した床の順に、検証のページの中だけで落とし物を置いて取りに行かせる ((P1) と同じ置き方・乱数は引かない)
+    const placeDrop0 = (t) => p0.evaluate((t) => { const e = enemies[0]; e.weaponVisible = true; e.weaponX = t[0] * TILE_SIZE + TILE_SIZE / 2 - 13; e.weaponY = t[1] * TILE_SIZE + TILE_SIZE / 2 - 13; }, t);
+    let di = 0;
+    for (let i = 0; i < 1200; i++) {
+      const st = await p0.evaluate(() => ({ n: window.__steps.length, v: !!enemies[0].weaponVisible }));
+      if (st.n >= 40) break;
+      if (!st.v) { if (di >= clicked.length) break; await placeDrop0(clicked[di++]); }
+      await p0.evaluate(() => { if (skillCheckActive || dialogPaused || narrationHold || narrationPlaying) document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); }); await sleep(150);
+    }
+    for (let i = 0; i < 40; i++) { if (!(await p0.evaluate(() => !!heroSliding))) break; await sleep(150); }
+    const s0 = await p0.evaluate(() => window.__steps.slice());
+    if (flag('debug11')) console.log('[11 debug p0] ' + JSON.stringify(s0.map(d => d.why + '@' + d.to)) + ' 置いた=' + di + '/' + clicked.length);
+    await p0.close();
+    const byCls = (s) => { const m = {}; for (const d of s) { const k = cls(d); (m[k] = m[k] || {}); m[k][d.seq] = (m[k][d.seq] || 0) + 1; } return m; };
+    const b0 = byCls(s0), b1 = byCls(s1);
+    const shared = Object.keys(b1).filter(k => k in b0);
+    // 種類ごとに 1 通りの順番しか無いこと (場面で変わらない) と、両方にある種類では同じ順番であること
+    const oneEach = (b) => Object.values(b).every(m => Object.keys(m).length === 1);
+    const sameOrder = shared.every(k => Object.keys(b0[k]).join() === Object.keys(b1[k]).join());
+    // 自分で呼ぶ判定待ち・仲間の番・敵の番・sleepMs はどの歩きも 1 回ずつ (種類で変わるのは G と s だけ)
+    const fixed = (d) => ['W', 'A', 'E', 'S'].every(c => (d.seq.split(c).length - 1) === 1);   // 主人公の滑り s は静かなマスでは呼ばない (論理を先に着ける) = 種類で決まる
+    const allFixed = s0.concat(s1).every(fixed);
+    const nestSum = (s) => { const t = {}; for (const d of s) for (const [k, v] of Object.entries(d.nest)) t[k] = (t[k] || 0) + v; return t; };
+    add('11', '1 歩あたりの await/sleepMs の回数がおまかせと同じ（主人公の 1 マスが自分で呼ぶ sleepMs・判定待ち・仲間の番・敵の番・見た目の待ち・滑りの回数と順番を、歩きの種類ごとに比べる）',
+      s0.length >= 12 && s1.length >= 12 && shared.length >= 1 && Object.keys(b1).every(k => k in b0) && oneEach(b0) && oneEach(b1) && sameOrder && allFixed,
+      `おまかせ ${s0.length} 歩=${JSON.stringify(b0)} ／ クリック移動 ${s1.length} 歩=${JSON.stringify(b1)} ／ 両方にある種類（G の回数）=${shared} 順番が同じ=${sameOrder} クリックの種類が全部おまかせにもある=${Object.keys(b1).every(k => k in b0)} どの歩きも W/A/E/S が 1 回ずつ=${allFixed}`
+      + ` ／ 参考（中で呼ばれた分・場面しだい） おまかせ=${JSON.stringify(nestSum(s0))} クリック=${JSON.stringify(nestSum(s1))}`);
+  }
+
+  // ── (13') 気になる点 1: 壁 1 枚向こう 170px 以内・視線なしの敵 ──
+  if (want('13')) {
+    const res = {};
+    for (const qs of ['clickmove=1', 'clickmove=0']) {
+      const page = await newPage(browser);
+      await boot(page, qs);
+      await sleep(2500);
+      await settle(page, qs === 'clickmove=0');
+      const setup = await page.evaluate(SWING_SETUP);
+      if (setup.err) { res[qs] = { err: setup.err }; await page.close(); continue; }
+      await settle(page, qs === 'clickmove=0');
+      await page.evaluate((H) => { playerX = H[0] * TILE_SIZE + SNAP_X_OFFSET; playerY = H[1] * TILE_SIZE + SNAP_Y_OFFSET; facing = 'right'; heroPath = []; heroPathGoal = null; window.__sw = 0; }, setup.pick.H);
+      await sleep(6000);
+      const s1 = await page.evaluate(() => ({ sw: window.__sw, t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], enc: !!(encounterActive || encounterRunning), skips: window.__clickMoveState ? window.__clickMoveState().blindSkips : null }));
+      const r = { setup, idleSwings: s1.sw, idleSkips: s1.skips, enc: s1.enc, idleTile: s1.t };
+      const H = setup.pick.H;
+      if (qs === 'clickmove=1') {
+        const sc = await page.evaluate((tx, ty) => [Math.round(((tx * TILE_SIZE + TILE_SIZE / 2) - camX) * camZ), Math.round(((ty * TILE_SIZE + TILE_SIZE / 2) - camY) * camZ)], H[0] - 3, H[1]);
+        const t0 = Date.now();
+        await page.mouse.click(sc[0], sc[1]);
+        let arrived = false;
+        for (let i = 0; i < 200 && !arrived; i++) { const t = await page.evaluate(() => [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)]); arrived = t[0] === H[0] - 3 && t[1] === H[1]; if (!arrived) await sleep(100); }
+        r.arrived = arrived; r.walkMs = Date.now() - t0; r.swings = await page.evaluate(() => window.__sw);
+        r.set = (await page.evaluate(() => window.__clickMoveState().log.filter(x => x.kind === 'set').length)) > 0;
+      } else {
+        await sleep(6000);
+        const s2 = await page.evaluate(() => ({ sw: window.__sw, t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)] }));
+        r.swings12 = s2.sw; r.tile12 = s2.t;
+      }
+      res[qs] = r;
+      await page.close();
+    }
+    const c = res['clickmove=1'] || {}, o = res['clickmove=0'] || {};
+    add("13'", '気になる点 1: 壁 1 枚向こう 170px 以内（視線なし）の敵 — クリック移動では素振りをせず、押した床へ歩ける',
+      !c.err && c.setup && c.setup.los === false && c.idleSwings === 0 && c.idleSkips > 0 && !c.enc && c.set && c.arrived && c.swings === 0,
+      c.err ? '置けなかった: ' + c.err : `置いた所: 主人公=${c.setup.pick.H} ${c.setup.pick.door ? '扉' : '壁'}=${c.setup.pick.W} 敵=${c.setup.enemy}（${c.setup.dist}px・視線=${c.setup.los}） 立って 6 秒の素振り=${c.idleSwings}（振らなかった判定=${c.idleSkips} 回） 戦闘=${c.enc} 左 3 マスを押して着いた=${c.arrived}（${c.walkMs}ms・その間の素振り=${c.swings}）`
+      + ` ／ 参考 おまかせ（直さない）: 立って 6 秒の素振り=${o.idleSwings} 12 秒で ${o.swings12} 回・主人公 ${o.idleTile}→${o.tile12}`);
+  }
+
+  // ── (12) 酒場から出発して、制覇までクリックだけで遊ぶ ──
+  if (want('play')) {
+    const sc = PLAY || 'goblin-mine';
+    const page = await newPageBare(browser);
+    await page.goto(URL + '/tavern.html?dev=1&recruittalk=0&handout=0', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForFunction("typeof departToScenario === 'function' && typeof regeneratePartyMembers === 'function' && typeof scenarios !== 'undefined'" + (sc === 'haigane-ch1' ? " && window.__haiganeTV && window.__haiganeTV.buildSynthetic" : ''), { timeout: 60000 });
+    await sleep(300);
+    const kick = await page.evaluate((sc) => {
+      try {
+        sessionStorage.setItem('dragonfighters.clickMove', '1');   // 酒場では ?clickmove=1 を付けない = index は写しで ON になる
+        sessionStorage.setItem('dragonfighters.worldOff', '1');    // 地方全景を挟まない
+        prepScenario = sc === 'haigane-ch1' ? window.__haiganeTV.buildSynthetic() : scenarios.find(s => s.id === sc);
+        if (!prepScenario) return { err: 'no scenario ' + sc };
+        regeneratePartyMembers(); departToScenario();
+        return { ok: true, party: (selection.partyMembers || []).length };
+      } catch (e) { return { err: String(e && e.message || e) }; }
+    }, sc);
+    if (kick.err) { add('12', sc + ' を制覇までクリックだけで遊ぶ', false, '出発できない: ' + kick.err); await page.close(); return; }
+    await page.waitForFunction("location.pathname.indexOf('index.html') >= 0 && typeof heroAI === 'function' && typeof CLICKMOVE_ON !== 'undefined'", { timeout: 60000 });
+    const boot0 = await page.evaluate(() => ({ q: location.search, on: CLICKMOVE_ON, eng: clickMoveEngaged(), sc: scenarioId, wd: navigator.webdriver }));
+    await waitGameStarted(page);
+    const stats = {};
+    const t0 = Date.now();
+    const nodes = [];
+    let res = null;
+    const MAXMS = parseInt(arg('maxms', '1500000'), 10);
+    let lastLog = Date.now();
+    const deadline = t0 + MAXMS;
+    while (Date.now() < deadline) {
+      res = await botUntil(page, { mode: 'full' }, () => !!dungeonCleared || !!gameOver, Math.min(60000, deadline - Date.now()), stats, 'play');
+      const n = await page.evaluate(() => typeof currentNodeId !== 'undefined' ? currentNodeId : null); if (nodes[nodes.length - 1] !== n) nodes.push(n);
+      if (res.ok) break;
+      if (res.why && res.why.indexOf('timeout') !== 0) break;
+      if (Date.now() - lastLog > 120000) { lastLog = Date.now(); console.log('  [play] ' + Math.round((Date.now() - t0) / 1000) + ' 秒 ノード=' + n + ' 手=' + JSON.stringify(stats) + ' ' + (await page.evaluate(SIG))); }
+    }
+    const fin = await page.evaluate(() => ({ cleared: !!dungeonCleared, over: !!gameOver, node: typeof currentNodeId !== 'undefined' ? currentNodeId : null, hp, sets: window.__clickMoveState().log.filter(x => x.kind === 'set').length }));
+    add('12', sc + ' を酒場から出発して制覇までクリックだけで遊ぶ（床・敵・矢印・選択は page.mouse.click）',
+      boot0.on && boot0.eng && boot0.q.indexOf('clickmove') < 0 && fin.cleared && !fin.over,
+      `出発=${JSON.stringify(boot0)} 制覇=${fin.cleared} 全滅=${fin.over} 最後のノード=${fin.node} 通ったノード=${nodes.join('→')} かかった=${Math.round((Date.now() - t0) / 1000)} 秒 手=${JSON.stringify(stats)} 行き先が決まった回数(記録の末尾 400 件中)=${fin.sets}${res && !res.ok ? ' 止まった理由=' + res.why + ' ' + JSON.stringify(res.last) + ' ' + (res.sig || '') : ''}`);
+    await page.close();
+  }
+}
+
 (async () => {
   const puppeteer = loadPuppeteer();
   const srv = await startServer(PORT);
@@ -260,6 +749,7 @@ const adjacentOk = (seq) => { for (let i = 1; i < seq.length; i++) if (Math.abs(
   const add = (sec, name, pass, detail) => { R.push({ sec, name, pass: !!pass, detail }); console.log((pass ? '  ✅ ' : '  ❌ ') + '(' + sec + ') ' + name + ' — ' + detail); };
   let code = 0;
   try {
+    if (want('core')) {
     // ── (0) スイッチ ──
     {
       const p0 = await newPage(browser);
@@ -576,7 +1066,7 @@ const adjacentOk = (seq) => { for (let i = 1; i < seq.length; i++) if (Math.abs(
       // P2: 敵が見えている間は取りに行かない
       const c = await candidates(page, { min: 4, max: 7 });
       const t = c.list.sort((a, b) => b.d - a.d)[0];
-      await page.evaluate(() => { window.findNearestAliveEnemy = () => (enemies.find(e => e && e.alive) || { alive: true }); });
+      await page.evaluate(() => { window.findNearestAliveEnemy = () => (enemies.find(e => e && e.alive) || { alive: true }); window.clickMoveSeenEnemyIds = () => [0]; });
       const t0 = await heroTile(page);
       await placeDrop(t);
       await sleep(2000);
@@ -584,7 +1074,7 @@ const adjacentOk = (seq) => { for (let i = 1; i < seq.length; i++) if (Math.abs(
       add('P2', '敵が見えていれば落とし物を取りに行かない（決まり (1)）', p2.t[0] === t0[0] && p2.t[1] === t0[1] && p2.idle && p2.v,
         `2 秒後の主人公=${p2.t}（前=${t0}） 待ち=${p2.idle} 落とし物が残っている=${p2.v}`);
       // P1: 敵が見えなくなれば取りに行く
-      await page.evaluate(() => { window.findNearestAliveEnemy = () => null; });
+      await page.evaluate(() => { window.findNearestAliveEnemy = () => null; window.clickMoveSeenEnemyIds = () => []; });
       let took = false;
       for (let i = 0; i < 200 && !took; i++) { took = await dropTaken(); if (!took) await sleep(80); }
       const p1idle = await waitIdle(page, 8000);
@@ -607,6 +1097,8 @@ const adjacentOk = (seq) => { for (let i = 1; i < seq.length; i++) if (Math.abs(
         `落とし物=${dropT.tx},${dropT.ty} 押した=${clk.tx},${clk.ty} 先に押した床へ着いた=${okClick} その時まだ落とし物が残っていた=${stillThere} あとで取った=${took3}`);
     }
     await page.close();
+    } // ← if (want('core'))
+    await runRound2(browser, add);
   } catch (e) {
     console.error('[click] 失敗: ' + (e && e.stack || e));
     code = 3;

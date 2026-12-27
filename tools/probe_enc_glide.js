@@ -14,7 +14,8 @@
  *     見た目の位置の版では、開戦の滑りが「見た目の位置 → 戦闘のマス」で論理の位置を書き始めるので、
  *     論理の位置だけを見ると「論理 → 見た目」の書き換え (画面には出ない・最大 ≈1.3 マス) が跳びに見える。
  *     論理の位置の跳びは参考 (GL1-logic) として並べて出す。見た目の口が無い版 (main 4fb4fdd 以前) では両者は同じ。
- * 使い方: node tools/probe_enc_glide.js [--browser <exe>] [--port 9105] [--headful]
+ * 使い方: node tools/probe_enc_glide.js [--browser <exe>] [--port 9105] [--headful] [--clickmove]
+ *   --clickmove … ?clickmove=1 を足し、主人公を tools/click_bot.js でクリックだけで敵へ進める (2026-12-27 クリック移動 2 回目)
  * exit 0=PASS / 1=FAIL / 2=環境不足 / 3=戦闘を観測できなかった
  */
 'use strict';
@@ -27,6 +28,9 @@ const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const arg  = (n, d) => { const i = argv.indexOf('--' + n); return (i >= 0 && argv[i + 1]) ? argv[i + 1] : d; };
 const HEADFUL = argv.includes('--headful');
+const CM = argv.includes('--clickmove');   // ★2026-12-27 クリック移動 2 回目: ?clickmove=1 で流す
+const CMQ = CM ? '&clickmove=1' : '';
+const clickBot = CM ? require('./click_bot') : null;
 const PORT = parseInt(arg('port', '9105'), 10);
 const JUMP_MAX = 16;
 
@@ -112,7 +116,7 @@ async function dismissDialogs(page) {
 
 async function measure(browser, qs, tag) {
   const page = await newPage(browser, tag);
-  await page.goto('http://localhost:' + PORT + '/index.html?' + qs, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto('http://localhost:' + PORT + '/index.html?' + qs + CMQ, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForFunction("typeof buildNode === 'function' && window.__graphRun && typeof runEncounter === 'function'", { timeout: 25000 });
   await page.evaluate(() => { try { if (typeof gameStarted === 'undefined' || !gameStarted) startGame(); } catch (e) {} });
   await sleep(500);
@@ -156,7 +160,7 @@ async function measure(browser, qs, tag) {
   while (Date.now() - t0 < 90000) {
     const g = await page.evaluate(() => window.__gl);
     if (g.done) break;
-    if (!g.started) await dismissDialogs(page);
+    if (!g.started) { if (CM) await clickBot.botStep(page, { mode: 'full' }, {}); else await dismissDialogs(page); }
     await sleep(300);
   }
   const g = await page.evaluate(() => window.__gl);

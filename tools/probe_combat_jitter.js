@@ -40,6 +40,7 @@
  *        [--port 9141] [--seed 1234567] [--headful] [--dump out.json] [--notrace]
  *   --rev ac8097a  … index.html だけその版 (git show) を配る = 直す前の版で流す
  *   --negative     … --rev 既定 ac8097a で流し、**赤くなること**を確かめる (赤なら exit 0)
+ *   --clickmove    … ?clickmove=1 を足し、主人公を tools/click_bot.js でクリックだけで敵へ進める (2026-12-27 クリック移動 2 回目)
  *
  * exit 0=合格 (negative では予告どおり赤) / 1=不合格 (negative では空振り) / 2=環境不足 / 3=観測を作れなかった
  */
@@ -58,8 +59,10 @@ const flag = (n) => argv.includes('--' + n);
 const HEADFUL = flag('headful');
 const NEG  = flag('negative');
 const TRACE = !flag('notrace');
+const CM = flag('clickmove');   // ★2026-12-27 クリック移動 2 回目
+const clickBot = CM ? require('./click_bot') : null;
 const PORT = parseInt(arg('port', '9141'), 10);
-const QS   = arg('qs', '');
+const QS   = [arg('qs', ''), CM ? 'clickmove=1' : ''].filter(Boolean).join('&');
 const REV  = arg('rev', NEG ? 'ac8097a' : null);
 const SECS = parseFloat(arg('secs', '30'));
 const SEED = parseInt(arg('seed', '1234567'), 10);
@@ -313,7 +316,8 @@ function analyze(frames) {
     const t0 = Date.now();
     let lastCheck = 0;
     while (Date.now() - t0 < MAX_TOTAL_MS) {
-      await sleep(400);
+      if (CM && !(await page.evaluate(() => !!(encounterActive || encounterRunning)))) await clickBot.botStep(page, { mode: 'full' }, {});
+      else await sleep(400);
       const s = await nudge();
       if (s && s.go) break;
       if (Date.now() - lastCheck > 4000) {
