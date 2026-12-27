@@ -25022,7 +25022,19 @@
      *   ⛔ 2 回目に回すもの: 歩いている途中で敵を見つけたら止まる (判断 8)・出口の矢印まわりの詰まりの確認 (9)(9b)。
      *   ⛔ 3 回目に回すもの: 行き先の印・おまかせボタン・iPhone の拡大止め・既定の切り替え。
      *   ⛔ 乱数を引かない・sleepMs/await を足さない。防衛戦 (waves) はおまかせのまま (判断 19)。 */
-    let clickMoveDest = null;          // { tx, ty (歩く先), ctx, cty (押したマス), exact }
+    /* ══ ★2026-12-27 2 回目「出来事と戦闘のつなぎ」(設計書 §4 の 2 回目) で足したもの ══
+     *   ・歩いている途中で新しい敵が見えたら止まってクリックを待つ (判断 8 あ)。押したときに見えていた敵では止まらない
+     *     (= 敵が見えている間に別の床を押せばそちらへ歩ける)。「見えている」は findNearestAliveEnemy と同じ物差し
+     *     (一度見た床 visitedTiles に居る・檻の中と護衛対象は数えない) に、友好の NPC (passiveNpc) を数えない 1 条件を足したもの。
+     *     決まり (1) (敵が見えていれば落とし物を取りに行かない) も同じ物差しに揃えた。
+     *   ・敵を押したら、その敵へ向かって歩く (敵が動けば行き先も付いていく)。近づけば今どおり遭遇して戦闘 (オートバトルは今のまま)。
+     *   ・出口・寄り道・塔の母の行き先 (heroForcedGoal) が立ったら、押した行き先を消す (判断 11 あ・着くまで受けないのは 1 回目から)。
+     *   ・見つけた罠のマスは、仲間を避ける道と同じ扱いで避けて歩く (小さな点 18・?fieldtraps=1 のときだけ罠がある)。
+     *   ・クリック移動のときは、視線の通らない敵 (壁・閉じた扉の向こう) へ自動の素振りをしない
+     *     (2 回目の気になる点 1)。視線の通る敵には今どおり振る。おまかせは今のまま。
+     *   ⛔ 乱数を引かない・sleepMs/await を足さない。おまかせ (CLICKMOVE_ON=false) では 1 命令も走らない。 */
+    let clickMoveDest = null;          // { tx, ty (歩く先), ctx, cty (押したマス), exact, enemy (押した敵の番号・無ければ -1) }
+    let clickMoveSeenIds = new Set();  // 押したときに見えていた敵 (+ 歩いている途中で見つけて止まった敵)。判断 8 の「新しい敵」の見分けに使う
     let clickMoveIdleTick = false;     // 前の heroAI で「歩くつもりが無い (行き先が無い・着いている)」だった
     let clickMoveLastBusyAt = -1e9;    // 戦闘・語り・選ぶ場面・判定パネルが最後に出ていた時刻 (performance.now)
     const CLICKMOVE_GATE_MS = 500;     // 閉じた直後に受けない時間 (= ARROW_TAP_GATE と同じ値)
@@ -25048,6 +25060,8 @@
       if (narrationHold || narrationPlaying) return true;
       if (clickMoveChoiceOpen()) return true;
       if (dialogPaused && !skillCheckActive) return true;
+      // ★2 回目: 部屋の移り変わり (暗転・扉を開ける・出口の選択) の間も捨てる。受けると、移った先の地図で前の地図のマスへ歩き出す
+      if (RUN && nodeBusy) return true;
       return false;
     }
     function clickMoveClear(why) {
@@ -25061,7 +25075,72 @@
       if (clickMoveBlocked() || skillCheckActive) clickMoveLastBusyAt = performance.now();
       if (clickMoveDest && (encounterActive || encounterRunning)) clickMoveClear("encounter");   // 判断 3 あ
       if (clickMoveDest && clickMoveChoiceOpen()) clickMoveClear("choice");                     // 判断 2 あ
+      if (clickMoveDest && RUN && heroForcedGoal) clickMoveClear("forced");                    // 判断 11 あ: 出口・寄り道・塔の母の行き先が先
     }
+    // 「見えている敵」の番号 (findNearestAliveEnemy と同じ物差し + 友好の NPC を数えない)。乱数は引かない。
+    function clickMoveSeenEnemyIds() {
+      const out = [];
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || !e.alive || e.inactive || e.passiveNpc) continue;
+        if (isEscortObjective(e)) continue;
+        const s = e.def.displaySize;
+        const eTX = Math.floor((e.x + s / 2) / TILE_SIZE), eTY = Math.floor((e.y + s / 2) / TILE_SIZE);
+        if (!visitedTiles.has(eTY * 100 + eTX)) continue;
+        out.push(i);
+      }
+      return out;
+    }
+    // 判断 8: 押したときに見えていなかった敵が見えたら true (見えた敵は覚える = 同じ敵で二度は止まらない)
+    function clickMoveSpotNewEnemy() {
+      let hit = false;
+      for (const i of clickMoveSeenEnemyIds()) {
+        if (clickMoveSeenIds.has(i)) continue;
+        clickMoveSeenIds.add(i);
+        hit = true;
+      }
+      return hit;
+    }
+    // 押した所にいる敵の番号 (絵の div か、敵の絵の四角の中)。いなければ -1
+    function clickMoveEnemyAt(t, wx, wy) {
+      const el = t && t.closest ? t.closest(".enemy") : null;
+      const m = el && /^enemy(\d+)$/.exec(el.id || "");
+      const ok = (i) => { const e = enemies[i]; return !!(e && e.alive && !e.inactive && !e.passiveNpc && !isEscortObjective(e)); };
+      if (m && ok(+m[1])) return +m[1];
+      for (let i = 0; i < enemies.length; i++) {
+        if (!ok(i)) continue;
+        const e = enemies[i], s = e.def.displaySize;
+        if (!isEnemyVisibleToParty(e)) continue;
+        if (wx >= e.x && wx <= e.x + s && wy >= e.y && wy <= e.y + s) return i;
+      }
+      return -1;
+    }
+    // 小さな点 18: 見つけた罠 (解除していない・起きていない) のマスを、仲間を避ける道の「避けるマス」に足す
+    function clickMoveAvoidFoundTraps(avoid) {
+      if (typeof traps === "undefined" || !traps || !traps.length) return;
+      for (const t of traps) if (t && t.found && !t.disarmed && !t.triggered && !t.rearmed) avoid.add(t.tx + "," + t.ty);
+    }
+    // 気になる点 1: クリック移動のとき、視線の通らない敵 (壁・閉じた扉の向こう) には自動の素振りをしない。
+    //   checkAutoAttack と同じ「向いている側・170px 以内でいちばん近い敵」を選び、その敵へ視線が通らなければ true (= 振らない)。
+    //   ⛔ 視線の通る敵への素振り・当たり・乱数は今のまま (この関数は読むだけ)。
+    function clickMoveSkipBlindSwing() {
+      const center = getPlayerCenter();
+      let best = -1, bestD = Infinity;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e.alive || e.inactive || isEscortObjective(e)) continue;
+        const ex = e.x + e.def.displaySize / 2, ey = e.y + e.def.displaySize / 2;
+        const dx = ex - center.x, d = Math.hypot(dx, ey - center.y);
+        const inFacing = (facing === "right" && dx > 0) || (facing === "left" && dx < 0);
+        if (d <= 170 && inFacing && d < bestD) { bestD = d; best = i; }
+      }
+      if (best < 0) return false;
+      const e = enemies[best];
+      const blind = !hasLineOfSight(center.x, center.y, e.x + e.def.displaySize / 2, e.y + e.def.displaySize / 2);
+      if (blind) clickMoveBlindSkips += 1;
+      return blind;
+    }
+    let clickMoveBlindSkips = 0;       // 検証用: 振らなかった回数。⛔ ゲームの判定には使わない
     function clickMoveTargetAllowed(t) {
       if (!t) return false;
       if (t === document.body || t === document.documentElement) return true;
@@ -25110,11 +25189,19 @@
         clickMoveNote("drop", { why: "target", el: (e.target && (e.target.id || e.target.className)) || "" });
         return;
       }
-      const ctx = Math.floor(WX(e.clientX) / TILE_SIZE), cty = Math.floor(WY(e.clientY) / TILE_SIZE);
+      const wx = WX(e.clientX), wy = WY(e.clientY);
+      // ★2 回目: 敵を押したら、その敵の立っているマスを押したことにする (敵の絵は足もとのマスからずれて描かれるため)
+      const ei = clickMoveEnemyAt(e.target, wx, wy);
+      let ctx = Math.floor(wx / TILE_SIZE), cty = Math.floor(wy / TILE_SIZE);
+      if (ei >= 0) {
+        const en = enemies[ei], s = en.def.displaySize;
+        ctx = Math.floor((en.x + s / 2) / TILE_SIZE); cty = Math.floor((en.y + s / 2) / TILE_SIZE);
+      }
       const r = clickMoveResolve(ctx, cty);
       if (!r) { clickMoveNote("drop", { why: "noreach", ctx: ctx, cty: cty }); return; }
-      clickMoveDest = { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact };
-      clickMoveNote("set", { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact, sliding: !!heroSliding });
+      clickMoveDest = { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact, enemy: ei };
+      clickMoveSeenIds = new Set(clickMoveSeenEnemyIds());   // 判断 8: いま見えている敵では止まらない
+      clickMoveNote("set", { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact, sliding: !!heroSliding, enemy: ei });
     }
     if (CLICKMOVE_ON) {
       setInterval(clickMoveWatch, 50);
@@ -25123,6 +25210,7 @@
         on: CLICKMOVE_ON, engaged: clickMoveEngaged(), dest: clickMoveDest ? Object.assign({}, clickMoveDest) : null,
         idle: clickMoveIdleTick, lastBusyAt: clickMoveLastBusyAt, log: clickMoveLog.slice(), stuck: heroStuckTicks,
         wiggle: heroWiggleUntil, sliding: !!heroSliding,
+        seen: Array.from(clickMoveSeenIds), blindSkips: clickMoveBlindSkips,
       });
     }
 
@@ -25270,9 +25358,21 @@
         /* ★2026-12-26 クリック移動の「行き先を決める」段 (上の clickMove* の注記)。
          *   ① 押した床 → ② (敵が見えていなければ) 落とし物・見つけた宝箱 → ③ 出口・寄り道 → ④ 止まって待つ。 */
         clickMoveIdleTick = false;
+        // ★2 回目: 押した敵へ向かう間は、敵の今のマスを行き先にする (倒れた・檻に戻った等で居なくなったら行き先を消す)
+        if (clickMoveDest && clickMoveDest.enemy >= 0) {
+          const en = enemies[clickMoveDest.enemy];
+          if (!en || !en.alive || en.inactive || en.passiveNpc) clickMoveClear("enemy-gone");
+          else {
+            const s = en.def.displaySize;
+            const etx = Math.floor((en.x + s / 2) / TILE_SIZE), ety = Math.floor((en.y + s / 2) / TILE_SIZE);
+            if (!isTileWall(etx, ety)) { clickMoveDest.tx = etx; clickMoveDest.ty = ety; }
+          }
+        }
         if (clickMoveDest && pTX === clickMoveDest.tx && pTY === clickMoveDest.ty) clickMoveClear("arrive");
+        // ★2 回目 判断 8 あ: 歩いている途中で新しい敵が見えたら、今のマスで止まってクリックを待つ
+        if (clickMoveDest && clickMoveSpotNewEnemy()) clickMoveClear("enemy");
         let cg = clickMoveDest;
-        if (!cg && !findNearestAliveEnemy()) {                 // 決まり (1): 敵が見えていれば取りに行かない
+        if (!cg && !clickMoveSeenEnemyIds().length) {          // 決まり (1): 敵が見えていれば取りに行かない
           const drop = findNearestDrop();
           if (drop) cg = { tx: Math.floor(drop.x / TILE_SIZE), ty: Math.floor(drop.y / TILE_SIZE) };
         }
@@ -25383,6 +25483,7 @@
       if (needsRecalc) {
         // 仲間を避けた経路と、仲間を無視した(壁のみ考慮)経路を両方計算
         const allyAvoid = getUnitOccupiedTiles("player");
+        if (__cm) clickMoveAvoidFoundTraps(allyAvoid);   // ★2026-12-27 クリック移動だけ: 見つけた罠を避ける (小さな点 18)
         // 訪問履歴ペナルティ: 直近通ったタイルに戻る経路に追加 g-cost (オシレーション抑制)
         const recentPenalty = heroRecentPenaltyMap();
         const pathAvoidAllies = aStar(pTX, pTY, goalTX, goalTY, allyAvoid, recentPenalty) || [];
@@ -25552,6 +25653,9 @@
       if (attackActive || isGuarding || counterActive || gameOver || !gameStarted) return;
       // ターン休止中は攻撃しない(1ターン1アクション制)
       if (heroTurnPause > 0) return;
+      // ★2026-12-27 クリック移動だけ: 視線の通らない敵 (壁・閉じた扉の向こう) へは振らない。振ると休止が明けるたびに素振りが先に入り、
+      //   主人公が 1 マスも歩けなくなる (2 回目の気になる点 1・強制の再現で確かめた)。おまかせは CLICKMOVE_ON=false でここを素通り。
+      if (CLICKMOVE_ON && clickMoveEngaged() && clickMoveSkipBlindSwing()) return;
 
       const center = getPlayerCenter();
       const attackRange = 170;
