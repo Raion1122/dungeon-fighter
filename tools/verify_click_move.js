@@ -13,6 +13,8 @@
  *   (11)  1 歩あたりの await/sleepMs の回数（sleepMs・waitSkillCheckIdle・仲間の番・敵の番・見た目の待ち）がおまかせと同じ
  *   (12)  --play goblin-mine|arcane-tower|haigane-ch1 : 酒場から（クエリ無し・写しで ON）出発し、制覇までクリックだけで遊ぶ
  *         （床・敵・出口の矢印・選択のボタンは page.mouse.click。語りの送りだけは今の道具と同じ合成の mousedown）
+ *         --play <シナリオ> --omakase : 参考の腕。同じ出発でおまかせのまま遊ぶ（全滅がクリック移動のせいかを分けるため）
+ *         --xp <数> : 一行の経験値を検証のページの中だけで置く（塔は経験値 0 の一行だとおまかせでも全滅する）
  *   (13') 気になる点 1: 壁 1 枚向こう 170px 以内（視線なし）に敵がいると、自動の素振りが続いて歩けなくなる → クリック移動では振らずに歩ける
  *   負のコントロール（追加）: --negative nostop8 … 判断 8 の止まりを外す → (7) が赤
  *                              --negative blindswing … 視線なしの素振りの守りを外す → (13') が赤
@@ -705,19 +707,23 @@ async function runRound2(browser, add) {
     await page.goto(URL + '/tavern.html?dev=1&recruittalk=0&handout=0', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForFunction("typeof departToScenario === 'function' && typeof regeneratePartyMembers === 'function' && typeof scenarios !== 'undefined'" + (sc === 'haigane-ch1' ? " && window.__haiganeTV && window.__haiganeTV.buildSynthetic" : ''), { timeout: 60000 });
     await sleep(300);
-    const kick = await page.evaluate((sc) => {
+    const OMA = flag('omakase');   // 参考の腕 (2026-12-27): 同じ出発でおまかせのまま遊ぶ。全滅がクリック移動のせいかを分けるため
+    const XP = arg('xp', null);    // 参考 (2026-12-27): 一行の経験値を検証のページの中だけで置く (塔は経験値 0 の一行だとおまかせでも全滅する)
+    const kick = await page.evaluate((sc, OMA, XP) => {
       try {
-        sessionStorage.setItem('dragonfighters.clickMove', '1');   // 酒場では ?clickmove=1 を付けない = index は写しで ON になる
+        if (XP) localStorage.setItem('dragonfighters.xp', String(XP));
+        if (OMA) sessionStorage.removeItem('dragonfighters.clickMove');   // 参考の腕: おまかせで同じように遊ぶ
+        else sessionStorage.setItem('dragonfighters.clickMove', '1');   // 酒場では ?clickmove=1 を付けない = index は写しで ON になる
         sessionStorage.setItem('dragonfighters.worldOff', '1');    // 地方全景を挟まない
         prepScenario = sc === 'haigane-ch1' ? window.__haiganeTV.buildSynthetic() : scenarios.find(s => s.id === sc);
         if (!prepScenario) return { err: 'no scenario ' + sc };
         regeneratePartyMembers(); departToScenario();
         return { ok: true, party: (selection.partyMembers || []).length };
       } catch (e) { return { err: String(e && e.message || e) }; }
-    }, sc);
+    }, sc, OMA, XP);
     if (kick.err) { add('12', sc + ' を制覇までクリックだけで遊ぶ', false, '出発できない: ' + kick.err); await page.close(); return; }
     await page.waitForFunction("location.pathname.indexOf('index.html') >= 0 && typeof heroAI === 'function' && typeof CLICKMOVE_ON !== 'undefined'", { timeout: 60000 });
-    const boot0 = await page.evaluate(() => ({ q: location.search, on: CLICKMOVE_ON, eng: clickMoveEngaged(), sc: scenarioId, wd: navigator.webdriver }));
+    const boot0 = await page.evaluate(() => ({ q: location.search, on: CLICKMOVE_ON, eng: CLICKMOVE_ON && clickMoveEngaged(), sc: scenarioId, wd: navigator.webdriver }));
     await waitGameStarted(page);
     const stats = {};
     const t0 = Date.now();
@@ -727,16 +733,16 @@ async function runRound2(browser, add) {
     let lastLog = Date.now();
     const deadline = t0 + MAXMS;
     while (Date.now() < deadline) {
-      res = await botUntil(page, { mode: 'full' }, () => !!dungeonCleared || !!gameOver, Math.min(60000, deadline - Date.now()), stats, 'play');
+      res = await botUntil(page, { mode: OMA ? 'omakase' : 'full' }, () => !!dungeonCleared || !!gameOver, Math.min(60000, deadline - Date.now()), stats, 'play');
       const n = await page.evaluate(() => typeof currentNodeId !== 'undefined' ? currentNodeId : null); if (nodes[nodes.length - 1] !== n) nodes.push(n);
       if (res.ok) break;
       if (res.why && res.why.indexOf('timeout') !== 0) break;
       if (Date.now() - lastLog > 120000) { lastLog = Date.now(); console.log('  [play] ' + Math.round((Date.now() - t0) / 1000) + ' 秒 ノード=' + n + ' 手=' + JSON.stringify(stats) + ' ' + (await page.evaluate(SIG))); }
     }
-    const fin = await page.evaluate(() => ({ cleared: !!dungeonCleared, over: !!gameOver, node: typeof currentNodeId !== 'undefined' ? currentNodeId : null, hp, sets: window.__clickMoveState().log.filter(x => x.kind === 'set').length }));
-    add('12', sc + ' を酒場から出発して制覇までクリックだけで遊ぶ（床・敵・矢印・選択は page.mouse.click）',
-      boot0.on && boot0.eng && boot0.q.indexOf('clickmove') < 0 && fin.cleared && !fin.over,
-      `出発=${JSON.stringify(boot0)} 制覇=${fin.cleared} 全滅=${fin.over} 最後のノード=${fin.node} 通ったノード=${nodes.join('→')} かかった=${Math.round((Date.now() - t0) / 1000)} 秒 手=${JSON.stringify(stats)} 行き先が決まった回数(記録の末尾 400 件中)=${fin.sets}${res && !res.ok ? ' 止まった理由=' + res.why + ' ' + JSON.stringify(res.last) + ' ' + (res.sig || '') : ''}`);
+    const fin = await page.evaluate(() => ({ cleared: !!dungeonCleared, over: !!gameOver, node: typeof currentNodeId !== 'undefined' ? currentNodeId : null, hp, sets: window.__clickMoveState ? window.__clickMoveState().log.filter(x => x.kind === 'set').length : null }));
+    add('12', OMA ? sc + ' を酒場から出発して制覇までおまかせで遊ぶ（参考の腕・クリック移動は OFF）' : sc + ' を酒場から出発して制覇までクリックだけで遊ぶ（床・敵・矢印・選択は page.mouse.click）',
+      (OMA ? boot0.on === false : boot0.on && boot0.eng) && boot0.q.indexOf('clickmove') < 0 && fin.cleared && !fin.over,
+      `${XP ? '経験値=' + XP + ' ' : ''}出発=${JSON.stringify(boot0)} 制覇=${fin.cleared} 全滅=${fin.over} 最後のノード=${fin.node} 通ったノード=${nodes.join('→')} かかった=${Math.round((Date.now() - t0) / 1000)} 秒 手=${JSON.stringify(stats)} 行き先が決まった回数(記録の末尾 400 件中)=${fin.sets}${res && !res.ok ? ' 止まった理由=' + res.why + ' ' + JSON.stringify(res.last) + ' ' + (res.sig || '') : ''}`);
     await page.close();
   }
 }

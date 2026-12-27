@@ -9,6 +9,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 //   選ぶ場面のボタン → 出口の矢印 (ボスへの近道・寄り道は「奥へ進む」) → 見えている敵 → 落とし物 → 見えていない敵 → まだ行っていない部屋。
 //   床は「画面に見えていて、押すと body / #nodeLayer に当たる、届く・一度見た床」のうち、目当てにいちばん近いものを押す。
 //   opts.mode: 'full' (全部) / 'passive' (選ぶ場面と語りだけ・床も敵も押さない) / 'toward' (opts.enemy の敵へ床だけで近づく・敵は押さない)
+//              / 'omakase' (参考の腕: おまかせで遊ぶ。選ぶ場面・語り・出口の矢印だけ押す・床も敵も押さない)
 function PLAN(opts) {
   const T = TILE_SIZE;
   const g = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return d; } };
@@ -52,7 +53,7 @@ function PLAN(opts) {
   if (currentPhase !== 'explore') return { kind: 'wait', why: 'phase:' + currentPhase };
   if (skillCheckActive || dialogPaused) return { kind: 'wait', why: 'panel' };
   if (g(() => nodeBusy, false)) return { kind: 'wait', why: 'nodeBusy' };
-  if (opts.mode === 'passive') return { kind: 'wait', why: 'passive' };
+  if (opts.mode === 'passive' || opts.mode === 'omakase') return { kind: 'wait', why: opts.mode };
   const st = window.__clickMoveState();
   if (heroSliding || st.dest || (RUN && heroForcedGoal) || exploreAllyTurnRunning || exploreEnemyTurnRunning) return { kind: 'wait', why: 'walking' };
   if (!st.idle) return { kind: 'wait', why: 'auto' };
