@@ -2459,6 +2459,27 @@
       box-shadow: 0 0 10px rgba(180, 230, 255, 0.5);
     }
 
+    /* ★2026-12-29 クリック移動 (?clickmove=1 のときだけ置く): 押した床のマスを光らせる (判断 12 の直し)。
+     *   z-index 9 + 文書の最後に置く = 暗幕 (#lightingCanvas z9) より上・左右の札 (z10) より下。
+     *   暗い所の床を押しても印が見えるように、わざと暗幕の上に出す。大きさ・位置は JS が毎コマ camZ に合わせて書く。 */
+    #clickMoveGlow {
+      position: fixed; display: none; pointer-events: none; z-index: 9;
+      box-sizing: border-box; border-radius: 10%;
+      border: 4px solid rgba(255, 244, 170, 1);
+      background: radial-gradient(ellipse at center, rgba(255, 248, 200, 0.85) 0%, rgba(255, 220, 110, 0.55) 55%, rgba(255, 196, 70, 0.30) 100%);
+      box-shadow: 0 0 20px 8px rgba(255, 220, 110, 0.85), inset 0 0 14px rgba(255, 252, 220, 0.8);
+      animation: clickMoveGlowPulse 1.1s ease-in-out infinite;
+    }
+    @keyframes clickMoveGlowPulse {
+      0%, 100% { opacity: 0.75; transform: scale(1.00); }
+      50%      { opacity: 1.00; transform: scale(1.12); }
+    }
+    #clickMoveX {
+      position: fixed; display: none; pointer-events: none; z-index: 9;
+      color: rgba(255, 110, 90, 0.95); font-weight: bold; text-align: center;
+      text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+    }
+
     /* パーティーステータス: 左端をフル高で確保 (下までメニュー領域) */
     #partyPanel {
       position: fixed;
@@ -21619,6 +21640,8 @@
           trap.el.style.top  = SY(wy) + "px";
         }
       }
+      // ★2026-12-29 クリック移動の行き先の光 (?clickmove=1 のときだけ。宣言より前に呼ばれても落ちないよう try で包む)
+      if (CLICKMOVE_ON) { try { clickMoveMarkUpdate(); } catch (e) { /* 起動の途中 */ } }
       // Sce3 蛇祭壇の微光オーラ: 封印中のみ、ハイドラ位置 (=祭壇中心) にカメラ追従で配置
       if (altarGlowEl) {
         const he = (hydraIdx >= 0) ? enemies[hydraIdx] : null;
@@ -25202,8 +25225,74 @@
       clickMoveDest = { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact, enemy: ei };
       clickMoveSeenIds = new Set(clickMoveSeenEnemyIds());   // 判断 8: いま見えている敵では止まらない
       clickMoveNote("set", { tx: r.tx, ty: r.ty, ctx: ctx, cty: cty, exact: r.exact, sliding: !!heroSliding, enemy: ei });
+      clickMoveXAt = (!r.exact && ei < 0) ? { tx: ctx, ty: cty, until: now + 700 } : null;   // ★12/29 判断 9 の ×
+    }
+    /* ══ ★2026-12-29 3 つ目の直し (遊んだ感想 2 つ・設計書 判断 8 と 12 の 12/29 の欄) ══
+     *   (1) 押した床のマスを光らせる。着いたら消す。届かない所を押したら、歩いて行く床を光らせ、押した所に × を短く出す。
+     *   (2) 押した床 (光った床) に着くまでは、戦闘より移動を優先する: 敵が見えた・交戦の距離に入っただけでは戦闘を始めない。
+     *       【仮・ボードで確認中】敵が手の届く所 (その敵が殴り始める距離 meleeRange か、主人公が振る距離 170px の大きい方 + 半マス)
+     *       まで来たら、今どおり戦闘を始める。止めたままにすると、戦闘の外の古い作り (探索のリアルタイムの攻撃 damagePlayer・
+     *       主人公の自動の振り checkAutoAttack) が動いてしまうため (= 敵と戦闘の計算に新しい道を作らない)。
+     *       着いたあとは今どおり (交戦の距離の中に見えている敵がいれば、その場で戦闘)。敵を押した行き先・落とし物を取りに行く間は今どおり。
+     *   ⛔ 乱数を引かない・sleepMs/await を足さない。おまかせ (CLICKMOVE_ON=false) では 1 命令も走らない。 */
+    const CLICKMOVE_REACH_PAD = 48;    // 手の届く所の余白 (半マス)
+    let clickMoveHoldCount = 0;        // 検証用: 移動を優先して戦闘を始めなかったコマの数。⛔ ゲームの判定には使わない
+    let clickMoveHoldDest = null;      // 検証用: いちど以上 戦闘を後回しにした行き先
+    let clickMoveXAt = null;           // × の印 { tx, ty, until }
+    let clickMoveGlowEl = null, clickMoveXEl = null;
+    function clickMoveEnemyInReach() {
+      const pCX = playerX + 48, pCY = playerY + 58;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || !e.alive || e.inactive) continue;
+        if (e.def.isObjective) continue;
+        const ex = e.x + e.def.displaySize / 2, ey = e.y + e.def.displaySize / 2;
+        const reach = Math.max(e.def.meleeRange || 120, 170) + CLICKMOVE_REACH_PAD;
+        if (Math.hypot(pCX - ex, pCY - ey) < reach) return true;
+      }
+      return false;
+    }
+    // 押した床へ歩いている間は true (= この コマ は戦闘を始めない)。敵を押した行き先は今どおり (false)
+    function clickMoveWalkFirst() {
+      if (!clickMoveEngaged()) return false;
+      if (!clickMoveDest || clickMoveDest.enemy >= 0) return false;
+      if (clickMoveEnemyInReach()) return false;
+      if (detectEngaged().length === 0) return false;   // 始まる戦闘が無いコマは数えない
+      clickMoveHoldCount += 1;
+      if (clickMoveHoldDest !== clickMoveDest) { clickMoveHoldDest = clickMoveDest; clickMoveNote("hold", { tx: clickMoveDest.tx, ty: clickMoveDest.ty }); }
+      return true;
+    }
+    function clickMoveMarkUpdate() {
+      if (!clickMoveGlowEl) return;
+      const sz = TILE_SIZE * camZ;
+      const d = clickMoveDest;
+      if (d && d.enemy < 0 && !encounterActive) {
+        clickMoveGlowEl.style.display = "block";
+        clickMoveGlowEl.style.left = SX(d.tx * TILE_SIZE) + "px";
+        clickMoveGlowEl.style.top = SY(d.ty * TILE_SIZE) + "px";
+        clickMoveGlowEl.style.width = sz + "px";
+        clickMoveGlowEl.style.height = sz + "px";
+      } else {
+        clickMoveGlowEl.style.display = "none";
+      }
+      const x = clickMoveXAt;
+      if (x && performance.now() < x.until) {
+        clickMoveXEl.style.display = "block";
+        clickMoveXEl.style.left = SX(x.tx * TILE_SIZE) + "px";
+        clickMoveXEl.style.top = SY(x.ty * TILE_SIZE) + "px";
+        clickMoveXEl.style.width = sz + "px";
+        clickMoveXEl.style.height = sz + "px";
+        clickMoveXEl.style.lineHeight = sz + "px";
+        clickMoveXEl.style.fontSize = Math.round(sz * 0.7) + "px";
+      } else {
+        clickMoveXEl.style.display = "none";
+        if (x) clickMoveXAt = null;
+      }
     }
     if (CLICKMOVE_ON) {
+      clickMoveGlowEl = document.createElement("div"); clickMoveGlowEl.id = "clickMoveGlow";
+      clickMoveXEl = document.createElement("div"); clickMoveXEl.id = "clickMoveX"; clickMoveXEl.textContent = "×";
+      document.body.appendChild(clickMoveGlowEl); document.body.appendChild(clickMoveXEl);
       setInterval(clickMoveWatch, 50);
       // 検証用の口 (?clickmove=1 のときだけ置く)。⛔ ゲームの判定には使わない
       window.__clickMoveState = () => ({
@@ -25211,6 +25300,8 @@
         idle: clickMoveIdleTick, lastBusyAt: clickMoveLastBusyAt, log: clickMoveLog.slice(), stuck: heroStuckTicks,
         wiggle: heroWiggleUntil, sliding: !!heroSliding,
         seen: Array.from(clickMoveSeenIds), blindSkips: clickMoveBlindSkips,
+        holds: clickMoveHoldCount, glow: !!(clickMoveGlowEl && clickMoveGlowEl.style.display === "block"),
+        cross: !!(clickMoveXEl && clickMoveXEl.style.display === "block"),
       });
     }
 
@@ -25369,8 +25460,8 @@
           }
         }
         if (clickMoveDest && pTX === clickMoveDest.tx && pTY === clickMoveDest.ty) clickMoveClear("arrive");
-        // ★2 回目 判断 8 あ: 歩いている途中で新しい敵が見えたら、今のマスで止まってクリックを待つ
-        if (clickMoveDest && clickMoveSpotNewEnemy()) clickMoveClear("enemy");
+        // ★2026-12-29 判断 8 の置き換え: 歩いている途中で敵が見えても止まらない (押した床に着くまでは移動が先・tryStartEncounter の clickMoveWalkFirst)。
+        //   2 回目の「新しい敵が見えたら止まる」(clickMoveSpotNewEnemy) はここで呼ばなくなった。
         let cg = clickMoveDest;
         if (!cg && !clickMoveSeenEnemyIds().length) {          // 決まり (1): 敵が見えていれば取りに行かない
           const drop = findNearestDrop();
@@ -28719,6 +28810,8 @@
       if (encounterActive || encounterRunning) return;
       if (!gameStarted || gameOver) return;
       if (attackActive || counterActive || playerHitStun > 0) return;
+      // ★2026-12-29 クリック移動だけ: 押した床に着くまでは戦闘より移動が先 (clickMoveWalkFirst の注記)。おまかせでは 1 命令も走らない
+      if (CLICKMOVE_ON && clickMoveWalkFirst()) return;
       const engaged = detectEngaged();
       if (engaged.length > 0) {
         /* ★★★ [P8 / 2026-08-20] **戦闘が始まる瞬間にも「玉座へ詰めたか」を見る**。
