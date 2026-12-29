@@ -2479,6 +2479,21 @@
       color: rgba(255, 110, 90, 0.95); font-weight: bold; text-align: center;
       text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
     }
+    /* ★2026-12-30 クリック移動 3 回目: おまかせボタン (判断 4 あ)。押すと今の自動探索・もう一度でクリック移動。
+     *   置き場所 = 盤面の右下 (ログ枠のすぐ上・畳んだときは下の HP 欄のすぐ上)。左の札・撤退・⚙・フェーズの札とは重ならない。
+     *   判定パネル・選ぶ場面 (右下の隅) が出ている間は、そちらが上に重なってよい。検証の印で開いたときは置かない。 */
+    #cmToggle {
+      position: fixed; right: calc(10px + env(safe-area-inset-right)); bottom: calc(var(--ui-log-h) + 10px);
+      z-index: 11; display: none; box-sizing: border-box; min-width: 92px; min-height: 40px; padding: 5px 12px;
+      font-family: 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif; font-size: 14px; line-height: 1.2; letter-spacing: 1px;
+      color: #f5e8c8; background: linear-gradient(180deg, rgba(58,40,18,0.92) 0%, rgba(30,20,9,0.92) 100%);
+      border: 2px solid #8b6914; border-radius: 6px; box-shadow: 0 3px 8px rgba(0,0,0,0.55); cursor: pointer;
+      touch-action: manipulation; -webkit-tap-highlight-color: transparent; text-align: center;
+    }
+    #cmToggle .cmSub { display: block; font-size: 10px; letter-spacing: 0; opacity: 0.85; }
+    #cmToggle.cmAuto { color: #2a1a06; background: linear-gradient(180deg, #f3d98a 0%, #c99a3a 100%); border-color: #fff0b8; }
+    #cmToggle:active { transform: translateY(1px); }
+    body.ui-collapsed #cmToggle { bottom: calc(var(--ui-log-h) + 64px + 8px); right: calc(8px + env(safe-area-inset-right)); }
 
     /* パーティーステータス: 左端をフル高で確保 (下までメニュー領域) */
     #partyPanel {
@@ -4066,17 +4081,34 @@
       } catch (e) { return q === "1"; }
     })();
     /* ★2026-12-26 探索のクリック移動 1 回目 (設計書 dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目・判断 15)。
-     *   ⚠ 既定が OFF (今の自動探索 = おまかせ)。**?clickmove=1** のときだけ床のクリックで歩く。3 回目までは既定を変えない。
-     *   ⚠ index は酒場・ワールドからクエリ無しで開くので sessionStorage へ写す (?fieldtraps と同じ作法)。?clickmove=0 で写しを消す。
-     *   ⛔ おまかせの経路はこの値 (false) を 1 回見るだけで、クリック移動の部品は 1 命令も走らない (設計書 §3)。 */
-    const CLICKMOVE_ON = (function () {
-      const q = new URLSearchParams(window.location.search).get("clickmove");
+     *   ⚠ index は酒場・ワールドからクエリ無しで開くので、URL の ?clickmove=0/1 は sessionStorage へ写す (?fieldtraps と同じ作法)。
+     *   ⛔ おまかせの経路はこの値 (false) を見るだけで、クリック移動の部品は 1 命令も走らない (設計書 §3)。
+     * ★2026-12-30 3 回目 (§4 の 3 回目・判断 4・5・14): おまかせボタンで遊んでいる途中に替えられるので let。決まる順番:
+     *   ① URL の ?clickmove=0/1 (と、その写し)  ② 検証の印 (navigator.webdriver・?autoplay・?autodebug・?diag=1) ならおまかせ
+     *   ③ 保存した選択 (おまかせボタンが localStorage に書く)  ④ 既定
+     *   ⛔ 乱数を引かない。決め方は clickMoveDecideMode の 1 か所 (検証の道具が同じ関数で分岐を確かめる)。 */
+    const CLICKMOVE_PREF_KEY = "dragonfighters.clickMovePref";   // おまかせボタンで選んだ方 ("1" = クリック移動 / "0" = おまかせ)
+    function clickMoveDecideMode(o) {
+      if (o.url === "1" || o.url === "0") return { on: o.url === "1", why: "url" };
+      if (o.copy === "1" || o.copy === "0") return { on: o.copy === "1", why: "copy" };
+      if (o.verify) return { on: false, why: "verify" };
+      if (o.saved === "1" || o.saved === "0") return { on: o.saved === "1", why: "saved" };
+      return { on: false, why: "default" };
+    }
+    const CLICKMOVE_START = (function () {
+      let p = null; try { p = new URLSearchParams(window.location.search); } catch (e) {}
+      const q = p ? p.get("clickmove") : null;
+      let copy = null, saved = null, wd = false;
       try {
-        if (q === "1") sessionStorage.setItem("dragonfighters.clickMove", "1");
-        else if (q === "0") sessionStorage.removeItem("dragonfighters.clickMove");
-        return sessionStorage.getItem("dragonfighters.clickMove") === "1";
-      } catch (e) { return q === "1"; }
+        if (q === "1" || q === "0") sessionStorage.setItem("dragonfighters.clickMove", q);
+        copy = sessionStorage.getItem("dragonfighters.clickMove");
+      } catch (e) {}
+      try { saved = localStorage.getItem(CLICKMOVE_PREF_KEY); } catch (e) {}
+      try { wd = !!navigator.webdriver; } catch (e) {}
+      const verify = wd || !!window.__autoplay || !!window.__autodebug || !!(p && p.get("diag") === "1");
+      return clickMoveDecideMode({ url: q, copy: copy, verify: verify, saved: saved });
     })();
+    let CLICKMOVE_ON = CLICKMOVE_START.on;
     /* 消えた宝箱のぶんのクリア金貨 (加算額 = 既定の盤面で消える宝箱の個数 × ROAD_CHEST_GOLD_EACH・§12-0 の実測)。
      *   既に clearGold を持つシナリオ (塔の母 300) にも足す。表に無いシナリオ (街道の襲撃ほか) は 0。
      *   生成クエストは id が 1 つ ("generated-quest") なので表に載せず、依頼が宣言した hiddenChestCount から求める。
@@ -25311,12 +25343,18 @@
         if (x) clickMoveXAt = null;
       }
     }
-    if (CLICKMOVE_ON) {
+    /* ★2026-12-30 3 回目: 部品 (光・×・50ms の見張り・検証の口) は「クリック移動を初めて使うとき」に 1 回だけ置く。
+     *   始めがクリック移動なら読み込みのときに置く (2 回目までと同じ)。始めがおまかせなら、おまかせボタンで替えるまで 1 つも置かない
+     *   (= 検証の既定・?clickmove=0 では今までどおり 1 命令も走らない)。 */
+    let clickMoveInited = false;
+    function clickMoveInit() {
+      if (clickMoveInited) return;
+      clickMoveInited = true;
       clickMoveGlowEl = document.createElement("div"); clickMoveGlowEl.id = "clickMoveGlow";
       clickMoveXEl = document.createElement("div"); clickMoveXEl.id = "clickMoveX"; clickMoveXEl.textContent = "×";
       document.body.appendChild(clickMoveGlowEl); document.body.appendChild(clickMoveXEl);
       setInterval(clickMoveWatch, 50);
-      // 検証用の口 (?clickmove=1 のときだけ置く)。⛔ ゲームの判定には使わない
+      // 検証用の口 (クリック移動の部品を置いたときだけ)。⛔ ゲームの判定には使わない
       window.__clickMoveState = () => ({
         on: CLICKMOVE_ON, engaged: clickMoveEngaged(), dest: clickMoveDest ? Object.assign({}, clickMoveDest) : null,
         idle: clickMoveIdleTick, lastBusyAt: clickMoveLastBusyAt, log: clickMoveLog.slice(), stuck: heroStuckTicks,
@@ -25324,7 +25362,81 @@
         seen: Array.from(clickMoveSeenIds), blindSkips: clickMoveBlindSkips,
         holds: clickMoveHoldCount, glow: !!(clickMoveGlowEl && clickMoveGlowEl.style.display === "block"),
         cross: !!(clickMoveXEl && clickMoveXEl.style.display === "block"),
+        start: Object.assign({}, CLICKMOVE_START), pending: clickMovePendingOn,
       });
+    }
+    if (CLICKMOVE_ON) clickMoveInit();
+
+    /* ══ ★2026-12-30 3 回目: おまかせボタン (判断 4 あ・判断 5 の「選んだ方を覚える」) ══
+     *   押すと今の自動探索 (おまかせ)・もう一度でクリック移動。選んだ方は localStorage に覚え、次のクエストも同じにする
+     *   (URL の写し (sessionStorage) はここで消す = 次に開くときは覚えた方が効く)。
+     *   戦闘中に押したら、戦闘が終わってから替わる (判断 4 あ)。防衛戦 (waves) はおまかせのままなので出さない (判断 19)。
+     *   検証の印 (navigator.webdriver・?autoplay・?autodebug・?diag=1) で開いたときはボタンを置かない
+     *   (= 検証の道具の画面は今までと 1 つも変わらない。URL に ?clickmove=0/1 を付けたときは置く)。
+     *   ⛔ 乱数を引かない・sleepMs/await を足さない。替えるのは CLICKMOVE_ON と行き先・印の片付けだけ。 */
+    let clickMovePendingOn = null;     // 戦闘中に押したときの替える先 (null = 替える予定なし)
+    let clickMoveToggleEl = null;
+    function clickMoveApplyMode(on) {
+      if (on === CLICKMOVE_ON) return;
+      if (on) {
+        clickMoveInit();
+        clickMoveDest = null; clickMoveIdleTick = false; clickMoveXAt = null;
+        clickMoveLastBusyAt = performance.now();   // 押したタップが床まで抜けても歩き出さない (閉じた直後と同じ 500ms)
+        CLICKMOVE_ON = true;
+      } else {
+        clickMoveClear("omakase");
+        CLICKMOVE_ON = false;
+        clickMoveIdleTick = false; clickMoveXAt = null;
+        if (clickMoveGlowEl) clickMoveGlowEl.style.display = "none";
+        if (clickMoveXEl) clickMoveXEl.style.display = "none";
+      }
+      clickMoveNote("mode", { on: on });
+    }
+    function clickMoveToggleRender() {
+      const el = clickMoveToggleEl;
+      if (!el) return;
+      const autoNow = !CLICKMOVE_ON;
+      const pend = clickMovePendingOn !== null;
+      el.classList.toggle("cmAuto", autoNow);
+      el.setAttribute("aria-pressed", autoNow ? "true" : "false");
+      el.title = autoNow ? "おまかせで探索中。押すと床を押して歩く操作に戻ります" : "押すと今までの自動探索 (おまかせ) になります";
+      el.innerHTML = (autoNow ? "おまかせ中" : "おまかせ") +
+        '<span class="cmSub">' + (pend ? "戦闘のあとで替わる" : (autoNow ? "押すと自分で歩く" : "自動で探索")) + "</span>";
+    }
+    function clickMoveTogglePressed(e) {
+      if (e) { e.stopPropagation(); e.preventDefault(); }
+      const cur = (clickMovePendingOn !== null) ? clickMovePendingOn : CLICKMOVE_ON;
+      const want = !cur;
+      try { localStorage.setItem(CLICKMOVE_PREF_KEY, want ? "1" : "0"); } catch (err) {}
+      try { sessionStorage.removeItem("dragonfighters.clickMove"); } catch (err) {}
+      if (encounterActive || encounterRunning) clickMovePendingOn = (want === CLICKMOVE_ON) ? null : want;
+      else { clickMovePendingOn = null; clickMoveApplyMode(want); }
+      clickMoveToggleRender();
+    }
+    function clickMoveToggleTick() {
+      const el = clickMoveToggleEl;
+      if (!el) return;
+      const waves = !!(typeof currentScenario !== "undefined" && currentScenario && Array.isArray(currentScenario.waves) && currentScenario.waves.length > 0);
+      const show = gameStarted && !gameOver && !waves;
+      const want = show ? "block" : "none";
+      if (el.style.display !== want) el.style.display = want;
+      if (clickMovePendingOn !== null && !(encounterActive || encounterRunning)) {
+        const on = clickMovePendingOn;
+        clickMovePendingOn = null;
+        clickMoveApplyMode(on);
+        clickMoveToggleRender();
+      }
+    }
+    if (CLICKMOVE_START.why !== "verify") {
+      clickMoveToggleEl = document.createElement("button");
+      clickMoveToggleEl.id = "cmToggle"; clickMoveToggleEl.type = "button";
+      // 床のクリック (document の click) と語りの送り (mousedown) へ抜けないように止める
+      clickMoveToggleEl.addEventListener("mousedown", (e) => e.stopPropagation());
+      clickMoveToggleEl.addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });
+      clickMoveToggleEl.addEventListener("click", clickMoveTogglePressed);
+      document.body.appendChild(clickMoveToggleEl);
+      clickMoveToggleRender();
+      setInterval(clickMoveToggleTick, 200);
     }
 
     let heroWaitForBacklineStartAt = 0;
