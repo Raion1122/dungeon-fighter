@@ -5,7 +5,8 @@
  *   設計書: dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目・2 回目（12/26 決定・判断 7 は う）。
  *
  *   ── 2 回目（2026-12-27）で足した項目（--only core,r2,11,13 で選べる。--play <シナリオ> で (12)）──
- *   (7)   歩いている途中で新しい敵が見えた瞬間に止まり（敵も動かない）、敵を押せば近づいて戦闘・オートバトルは今のまま
+ *   (7)   （12/29 書き直し・判断 8 の置き換え）押した床（光った床）へ歩く途中で敵が見えても止まらず、着くまで戦闘にならない
+ *         （敵は殴り始めず・触れても当たらず・主人公も振らない・床は光ったまま）。着いたら戦闘・オートバトルは今のまま
  *   (8)   戦闘のあと、落とし物と見つけた宝箱を自動で取ってから止まる（判断 3・判断 7 う）
  *   (9)   自動で取り終えて（敵も倒して）出口の矢印が出る
  *   (9b)  届かない宝箱（見つけた・届かない床）が残っても出口の矢印が出る（詰まらない）
@@ -16,7 +17,7 @@
  *         --play <シナリオ> --omakase : 参考の腕。同じ出発でおまかせのまま遊ぶ（全滅がクリック移動のせいかを分けるため）
  *         --xp <数> : 一行の経験値を検証のページの中だけで置く（塔は経験値 0 の一行だとおまかせでも全滅する）
  *   (13') 気になる点 1: 壁 1 枚向こう 170px 以内（視線なし）に敵がいると、自動の素振りが続いて歩けなくなる → クリック移動では振らずに歩ける
- *   負のコントロール（追加）: --negative nostop8 … 判断 8 の止まりを外す → (7) が赤
+ *   負のコントロール（追加）: --negative nowalkfirst … 着くまで戦闘を始めない守りを外す → (7) が赤（12/29 に nostop8 から差し替え）
  *                              --negative blindswing … 視線なしの素振りの守りを外す → (13') が赤
  *   本番 index.html を実 Chrome（puppeteer-core）・http 配信で ?clickmove=1 で開き、
  *   page.mouse.click（isTrusted=true のクリック）で床を押して確かめる。
@@ -60,10 +61,10 @@ const SHOT = arg('shot', null);
 const MUT = {
   idleguard: [['if (moved || heroTurnPause > 0 || (__cm && clickMoveIdleTick)) heroStuckTicks = 0;', 'if (moved || heroTurnPause > 0) heroStuckTicks = 0;']],
   anytarget: [['function clickMoveTargetAllowed(t) {\n      if (!t) return false;', 'function clickMoveTargetAllowed(t) {\n      return true;']],
-  nostop8: [['if (clickMoveDest && clickMoveSpotNewEnemy()) clickMoveClear("enemy");', '/* nostop8 */']],
+  nowalkfirst: [['if (CLICKMOVE_ON && clickMoveWalkFirst()) return;', '/* nowalkfirst */']],
   blindswing: [['if (CLICKMOVE_ON && clickMoveEngaged() && clickMoveSkipBlindSwing()) return;', '/* blindswing */']],
 };
-const NEG_EXPECT = { idleguard: ['5'], anytarget: ['4'], nostop8: ['7'], blindswing: ["13'"] };
+const NEG_EXPECT = { idleguard: ['5'], anytarget: ['4'], nowalkfirst: ['7'], blindswing: ["13'"] };
 // 流す項目: core = (0)〜(6)(P1)〜(P3) / r2 = (7)(8)(9)(9b)(10) / 11 / 13 = (13') / play = (12)（--play で 1 シナリオ）
 const PLAY = arg('play', null);
 const ONLY = new Set((arg('only', PLAY ? 'play' : 'core,r2,11,13')).split(','));
@@ -445,7 +446,7 @@ async function runRound2(browser, add) {
         const T = TILE_SIZE; const hero = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
         const m = new Set([hero.join(',')]); let cur = [hero];
         while (cur.length) { const nx = []; for (const [x, y] of cur) for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) { const a = x + dx, b = y + dy, k = a + ',' + b; if (m.has(k) || isTileWall(a, b)) continue; m.add(k); nx.push([a, b]); } cur = nx; }
-        let best = null; const ok = (el) => !!el && (el === document.body || !!(el.closest && el.closest('#nodeLayer') && !el.closest('.exitArrow,.exitHint')));
+        let best = null; const ok = (el) => clickMoveTargetAllowed(el) && !(el.closest && el.closest('.enemy'));   // 12/29: ゲーム自身の受け口に合わせる (html に当たった押しも床として受ける)。敵の絵は除く
         for (const k of m) { const [tx, ty] = k.split(',').map(Number); if (!visitedTiles.has(ty * 100 + tx)) continue; const sx = ((tx * T + T / 2) - camX) * camZ, sy = ((ty * T + T / 2) - camY) * camZ; if (sx < 40 || sy < 40 || sx > innerWidth - 40 || sy > innerHeight - 40) continue; if (!ok(document.elementFromPoint(sx, sy))) continue; const d = Math.hypot(tx - at[0], ty - at[1]); const sc = far ? -d : d; if (!best || sc < best.sc) best = { x: Math.round(sx), y: Math.round(sy), sc, tx, ty, d }; }
         return best; }, at, !!far);
       for (let k = 0; k < 8; k++) {
@@ -471,9 +472,12 @@ async function runRound2(browser, add) {
         // 矢印が出ていれば「留まる」で閉じてから離れる (矢印の間は床の押しを捨てるため)
         if (await page.evaluate(() => document.querySelectorAll('.exitArrow').length > 0)) { await page.keyboard.press('Escape'); await sleep(600); }
         if (await page.evaluate((at) => { const t = [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)]; return Math.abs(t[0] - at[0]) + Math.abs(t[1] - at[1]) >= 3; }, exitAt.at)) break;
-        const a = await clickNear(exitAt.at, true); if (!a || a.d < 3) break;
+        const a = await clickNear(exitAt.at, true);
+        if (!a || a.d < 3) { if (process.env.CM_DEBUG) console.log('  [10] away ' + k + ' 押す床なし ' + JSON.stringify(a)); break; }
         await page.mouse.click(a.x, a.y);
+        const mA = await logLen(page);
         await botUntil(page, { mode: 'passive' }, () => !window.__clickMoveState().dest && !heroSliding, 40000, {}, 'away');
+        if (process.env.CM_DEBUG) console.log('  [10] away ' + k + ' 押した=' + JSON.stringify(a) + ' 記録=' + JSON.stringify(await logSince(page, mA)) + ' 主人公=' + JSON.stringify(await heroTile(page)));
       }
       const ar = await botUntil(page, { mode: 'passive' }, () => document.querySelectorAll('.exitArrow').length > 0, 60000, {}, 'arrows again');
       r.away = await page.evaluate((at) => { const t = [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)]; return Math.abs(t[0] - at[0]) + Math.abs(t[1] - at[1]); }, exitAt.at);
@@ -504,76 +508,71 @@ async function runRound2(browser, add) {
         `留まる=${r.stayed} 出口のマス=${exitAt.at}（閉じた扉=${exitAt.door}） 押した→歩いた先=${set ? set.tx + ',' + set.ty : 'なし'}（扉の前=${r.doorFront}） 3 秒待ってもノード=${at1.node}（移らない=${r.noMove}） 離れて矢印がまた出た=${ar.ok}（出口から ${r.away} マス） 選んだ出口=${chosenTo} 押し直し 3 回=${r.dropWhy}（全部捨てた=${dropsOk}） 出口の行き先そのまま=${goalSame} 押し直しの間のノード=${midNode} 移った先=${node1}`);
     }
 
-    // (7) n1: 見えていない敵へ床だけで近づき、見えた瞬間に止まるか → 敵を押して戦闘
+    // (7) n1: 見えていない敵へ床だけで近づく → 敵が見えても止まらず、押した床 (光った床) に着くまで戦闘にならない
+    //   (2026-12-29 判断 8 の置き換え・判断 A い): 歩いている間は 戦闘の開始・敵の殴り始め・触れて当たる・主人公の振り がどれも起きない。着いたら戦闘
     await settleR2(page, 30000);
-    let r7 = { stop: false };
+    let r7 = { hold: false };
+    await page.evaluate(() => {
+      // 検証のページの中だけで数える (呼ぶ回数を数えるだけ・中身は今のまま)
+      window.__w7 = { dmg: 0, swing: 0, atk: 0, glowOff: 0, frames: 0 };
+      const origDmg = damagePlayer;
+      damagePlayer = function () { if (!encounterActive && clickMoveWalkingToFloor()) window.__w7.dmg++; return origDmg.apply(this, arguments); };
+    });
     const cands = await page.evaluate(() => { const T = TILE_SIZE; const seen = new Set(clickMoveSeenEnemyIds()); const h = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
       return enemies.map((e, i) => ({ i, alive: e.alive && !e.inactive && !e.passiveNpc, seen: seen.has(i), t: [Math.floor((e.x + e.def.displaySize / 2) / T), Math.floor((e.y + e.def.displaySize / 2) / T)] }))
         .filter(o => o.alive && !o.seen).sort((a, b) => Math.hypot(a.t[0] - h[0], a.t[1] - h[1]) - Math.hypot(b.t[0] - h[0], b.t[1] - h[1])); });
     console.log('  [7] ノード=' + (await page.evaluate(() => currentNodeId)) + ' 見えていない敵=' + JSON.stringify(cands.map(c => c.i + '@' + c.t)) + ' 主人公=' + JSON.stringify(await heroTile(page)));
     for (const c of cands) {
-      const m = await logLen(page);
-      for (let hop = 0; hop < 14 && !r7.stop; hop++) {
+      for (let hop = 0; hop < 14 && !r7.done; hop++) {
+        const m = await logLen(page);
         const a = await botStep(page, { mode: 'toward', enemy: c.i }, stats);
-        for (let k = 0; k < 400; k++) {
-          const s = await page.evaluate(() => { const st = window.__clickMoveState(); return { dest: !!st.dest, sl: !!heroSliding, enc: !!(encounterActive || encounterRunning), busy: !!(skillCheckActive || dialogPaused || narrationHold || narrationPlaying) }; });
+        for (let k = 0; k < 600; k++) {
+          const s = await page.evaluate(() => { const st = window.__clickMoveState(); const w = clickMoveWalkingToFloor();
+            if (w && !encounterActive) { window.__w7.frames++; if (attackActive) window.__w7.swing++; if (enemies.some(e => e.alive && e.state === 'attack')) window.__w7.atk++;
+              if (document.getElementById('clickMoveGlow').style.display !== 'block') window.__w7.glowOff++; }
+            return { dest: !!st.dest, sl: !!heroSliding, enc: !!(encounterActive || encounterRunning), busy: !!(skillCheckActive || dialogPaused || narrationHold || narrationPlaying) }; });
           if (s.enc) break;
           if (!s.dest && !s.sl && !s.busy) break;
           const dlg = await page.evaluate(PLAN, { mode: 'passive' });
           if (dlg.kind === 'choice') { await page.mouse.click(dlg.x, dlg.y); await sleep(400); }
           else if (dlg.kind === 'narr') await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
-          await sleep(60);
+          await sleep(40);
         }
+        // 着いた次のコマで戦闘が始まる (判断 B あ)。道具の次の押しが先に入らないよう、少し待ってから見る
+        await sleep(300);
         const lg = await logSince(page, m);
-        if (process.env.CM_DEBUG) console.log('  [7] hop ' + hop + ' ' + JSON.stringify(a) + ' 記録=' + JSON.stringify(lg.slice(-3)) + ' 主人公=' + JSON.stringify(await heroTile(page)));
-        const stopRec = lg.find(r => r.kind === 'clear' && r.why === 'enemy');
+        if (process.env.CM_DEBUG) console.log('  [7] hop ' + hop + ' ' + JSON.stringify(a) + ' 記録=' + JSON.stringify(lg.slice(-4)) + ' 主人公=' + JSON.stringify(await heroTile(page)));
         const enc = await page.evaluate(() => !!(encounterActive || encounterRunning));
-        if (stopRec) { r7.stop = true; r7.rec = stopRec; break; }
-        if (enc) { r7.encFirst = (r7.encFirst || 0) + 1; break; }
+        if (lg.some(r => r.kind === 'hold')) r7.hold = true;
+        // 押した床へ歩き出してから (押して 300ms より後に) 戦闘で行き先が消えたら「途中で戦闘になった」(あってはならない)
+        { let lastSet = null; for (const r of lg) { if (r.kind === 'set') lastSet = r;
+            if (r.kind === 'clear' && r.why === 'encounter' && (!lastSet || (lastSet.enemy < 0 && r.at - lastSet.at > 300))) r7.encMidway = (r7.encMidway || 0) + 1; } }
+        if (lg.some(r => r.kind === 'clear' && r.why === 'enemy')) r7.oldStop = true;                              // 前の「見えたら止まる」(あってはならない)
+        if (enc) { const fc = lg.filter(r => r.kind === 'clear' && (r.why === 'arrive' || r.why === 'blocked')); r7.encAfter = fc.length ? fc[fc.length - 1].why : '(行き先なし)'; r7.done = true; break; }
         if (a.kind === 'wait' && a.why && a.why.indexOf('noprogress') === 0) break;
       }
-      if (r7.stop || r7.encFirst) { r7.enemy = c.i; break; }
+      if (r7.done) { r7.enemy = c.i; break; }
     }
-    if (r7.stop) {
-      const s0 = await page.evaluate(() => ({ t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], e: enemies.map(e => [Math.round(e.x), Math.round(e.y)]) }));
-      await sleep(2500);
-      const s1 = await page.evaluate(() => ({ t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], e: enemies.map(e => [Math.round(e.x), Math.round(e.y)]), enc: !!(encounterActive || encounterRunning), st: window.__clickMoveState() }));
-      r7.still = s0.t[0] === s1.t[0] && s0.t[1] === s1.t[1] && !s1.st.dest && s1.st.idle;
-      r7.enemyStill = JSON.stringify(s0.e) === JSON.stringify(s1.e);
-      r7.noEnc = !s1.enc;
-      r7.stopAt = s0.t;
-      // 敵を押す (いちばん近い見えている敵)
-      const tgt = await page.evaluate(() => { const h = [playerX + 48, playerY + 58]; const ids = clickMoveSeenEnemyIds(); ids.sort((a, b) => Math.hypot(enemies[a].x - h[0], enemies[a].y - h[1]) - Math.hypot(enemies[b].x - h[0], enemies[b].y - h[1])); return ids[0]; });
-      const c = await page.evaluate((i) => { const el = document.getElementById('enemy' + i); const e = enemies[i];
-        const r = el ? el.getBoundingClientRect() : null; const cs = el ? getComputedStyle(el) : null;
-        const inScr = (x, y) => x >= 20 && y >= 20 && x <= innerWidth - 20 && y <= innerHeight - 20;
-        if (r && r.width > 2 && cs.display !== 'none' && inScr(r.left + r.width / 2, r.top + r.height / 2)) return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), el: true };
-        return { x: Math.round(((e.x + e.def.displaySize / 2) - camX) * camZ), y: Math.round(((e.y + e.def.displaySize / 2) - camY) * camZ), el: false }; }, tgt);
-      const m2 = await logLen(page);
-      await page.mouse.click(c.x, c.y);
+    r7.w = await page.evaluate(() => window.__w7);
+    if (r7.done) {
+      r7.encStarted = true;
+      await sleep(1500);
+      const m3 = await logLen(page);
+      await page.mouse.click(640, 420);
       await sleep(200);
-      const setRec = (await logSince(page, m2)).find(r => r.kind === 'set');
-      r7.clickEnemy = setRec ? setRec.enemy : null; r7.clickedEl = c.el; r7.tgt = tgt;
-      let encOn = false;
-      for (let k = 0; k < 900 && !encOn; k++) { encOn = await page.evaluate(() => !!(encounterActive || encounterRunning)); if (!encOn) { const dlg = await page.evaluate(PLAN, { mode: 'passive' }); if (dlg.kind === 'choice') await page.mouse.click(dlg.x, dlg.y); if (dlg.kind === 'narr') await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await sleep(100); } }
-      r7.encStarted = encOn;
-      if (encOn) {
-        await sleep(1500);
-        const m3 = await logLen(page);
-        await page.mouse.click(640, 420);
-        await sleep(200);
-        const l3 = await logSince(page, m3);
-        r7.busyDrop = l3.length > 0 && l3.every(r => r.kind === 'drop');
-        r7.clearedByEnc = (await logSince(page, m2)).some(r => r.kind === 'clear' && (r.why === 'encounter' || r.why === 'arrive'));
-        const t0 = Date.now();
-        const endR = await botUntil(page, { mode: 'passive' }, () => !(encounterActive || encounterRunning) && currentPhase === 'explore' && !narrationHold && !narrationPlaying, 300000, stats, 'n1 encounter end');
-        r7.encEnded = endR.ok; r7.encMs = Date.now() - t0;
-        r7.afterDest = await page.evaluate(() => window.__clickMoveState().dest);
-      }
+      const l3 = await logSince(page, m3);
+      r7.busyDrop = l3.length > 0 && l3.every(r => r.kind === 'drop');
+      r7.glowInEnc = await page.evaluate(() => document.getElementById('clickMoveGlow').style.display === 'block');
+      const t0 = Date.now();
+      const endR = await botUntil(page, { mode: 'passive' }, () => !(encounterActive || encounterRunning) && currentPhase === 'explore' && !narrationHold && !narrationPlaying, 300000, stats, 'n1 encounter end');
+      r7.encEnded = endR.ok; r7.encMs = Date.now() - t0;
+      r7.afterDest = await page.evaluate(() => window.__clickMoveState().dest);
     }
-    add('7', '歩いている途中で新しい敵が見えた瞬間に止まり（敵も動かない）、敵を押せば近づいて戦闘・オートバトルは今のまま',
-      r7.stop && r7.still && r7.enemyStill && r7.noEnc && r7.clickEnemy === r7.tgt && r7.encStarted && r7.busyDrop && r7.clearedByEnc && r7.encEnded && !r7.afterDest && ST.busyDrop,
-      `止まった=${r7.stop}${r7.encFirst ? '（先に戦闘になった回=' + r7.encFirst + '）' : ''} 止まったマス=${r7.stopAt} 2.5 秒そのまま=${r7.still} 敵も動かない=${r7.enemyStill} 戦闘にならない=${r7.noEnc} 押した敵=${r7.clickEnemy}（狙い=${r7.tgt}・絵を押した=${r7.clickedEl}） 戦闘が始まった=${r7.encStarted} 戦闘中の床は捨てた=${r7.busyDrop}（n0 でも=${ST.busyDrop}:${ST.busyWhy}） 戦闘で行き先が消えた=${r7.clearedByEnc} 戦闘が終わった=${r7.encEnded}（${Math.round((r7.encMs || 0) / 1000)} 秒） 戦闘のあと行き先なし=${!r7.afterDest}`);
+    const w7 = r7.w || {};
+    add('7', '押した床（光った床）へ歩く途中で敵が見えても止まらず、着くまで戦闘にならない（敵は殴り始めず・触れても当たらず・主人公も振らない）。着いたら戦闘・オートバトルは今のまま',
+      r7.hold && !r7.encMidway && !r7.oldStop && (r7.encAfter === 'arrive' || r7.encAfter === 'blocked') && w7.frames > 0 && w7.dmg === 0 && w7.swing === 0 && w7.atk === 0 && w7.glowOff === 0 &&
+        r7.encStarted && r7.busyDrop && !r7.glowInEnc && r7.encEnded && !r7.afterDest && ST.busyDrop,
+      `戦闘を後回しにした=${r7.hold} 途中で戦闘になった回=${r7.encMidway || 0} 前の止まり=${!!r7.oldStop} 戦闘の前の行き先の消え方=${r7.encAfter}（arrive=着いた・blocked=ふさがれた） 歩いた間の見た回=${w7.frames} 当たった=${w7.dmg} 主人公の振り=${w7.swing} 敵の殴り=${w7.atk} 光っていない回=${w7.glowOff} 戦闘中の床は捨てた=${r7.busyDrop}（n0 でも=${ST.busyDrop}:${ST.busyWhy}） 戦闘中に光が消えた=${!r7.glowInEnc} 戦闘が終わった=${r7.encEnded}（${Math.round((r7.encMs || 0) / 1000)} 秒） 戦闘のあと行き先なし=${!r7.afterDest}`);
     await page.close();
   }
 

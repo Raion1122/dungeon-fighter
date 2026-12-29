@@ -23012,6 +23012,8 @@
     function checkPlayerCollision() {
       if (gameOver || counterActive) return;
       if (encounterActive) return;  // 観戦フェーズ中はダイス側に任せる
+      // ★2026-12-29 クリック移動だけ (判断 A い): 押した床へ歩いている間は、触れても当たらない。おまかせは今どおり
+      if (CLICKMOVE_ON && clickMoveWalkingToFloor()) return;
 
       const playerHitbox = getPlayerHitbox();
 
@@ -23911,9 +23913,11 @@
         }
 
         // chase中、近接&視線あり&クールダウン明け → 攻撃モーション開始
+        //   ★2026-12-29 クリック移動だけ (判断 A い): 押した床へ歩いている間は殴り始めない (追うのは今どおり)。おまかせは CLICKMOVE_ON=false で今どおり
         if (def.hasAttackAnim && enemy.state === "chase" &&
             playerVisible && enemy.attackCooldown <= 0 &&
-            Math.hypot(pCX - eCX, pCY - eCY) < def.meleeRange) {
+            Math.hypot(pCX - eCX, pCY - eCY) < def.meleeRange &&
+            !(CLICKMOVE_ON && clickMoveWalkingToFloor())) {
           enemy.state = "attack";
           enemy.attackTimer = 0;
           enemy.attackHitDealt = false;
@@ -25230,17 +25234,21 @@
     /* ══ ★2026-12-29 3 つ目の直し (遊んだ感想 2 つ・設計書 判断 8 と 12 の 12/29 の欄) ══
      *   (1) 押した床のマスを光らせる。着いたら消す。届かない所を押したら、歩いて行く床を光らせ、押した所に × を短く出す。
      *   (2) 押した床 (光った床) に着くまでは、戦闘より移動を優先する: 敵が見えた・交戦の距離に入っただけでは戦闘を始めない。
-     *       【仮・ボードで確認中】敵が手の届く所 (その敵が殴り始める距離 meleeRange か、主人公が振る距離 170px の大きい方 + 半マス)
-     *       まで来たら、今どおり戦闘を始める。止めたままにすると、戦闘の外の古い作り (探索のリアルタイムの攻撃 damagePlayer・
-     *       主人公の自動の振り checkAutoAttack) が動いてしまうため (= 敵と戦闘の計算に新しい道を作らない)。
-     *       着いたあとは今どおり (交戦の距離の中に見えている敵がいれば、その場で戦闘)。敵を押した行き先・落とし物を取りに行く間は今どおり。
+     *       ★12/29 3:41 決まり (開発確認ページのカード): 判断 A い = 着くまでは戦闘にしない。敵は追ってくるが殴り始めず、主人公も振らない。
+     *         止めるのは「始め」だけ 4 か所 (clickMoveWalkingToFloor が true の間): ① 戦闘の開始 tryStartEncounter
+     *         ② 敵が殴り始める moveEnemies の chase→attack ③ 触れて当たる checkPlayerCollision ④ 主人公の自動の振り checkAutoAttack。
+     *         ダメージ・命中・乱数の計算は 1 文字も変えない (呼ぶ / 呼ばないだけ)。
+     *       判断 C あ = 敵に道をふさがれて動けない (主人公が 10 コマ動けず、敵が手の届く所にいる) → 行き先を消して、その場で戦闘。
+     *       判断 B あ = 着いたら今どおり (交戦の距離の中に見えている敵がいれば、その場で戦闘)。
+     *       判断 D・E あ = 落とし物を取りに行く間・敵を押した行き先は今どおり (光らせない・止めない)。判断 F あ = 押し直したら光る床が移り、優先も続く。
      *   ⛔ 乱数を引かない・sleepMs/await を足さない。おまかせ (CLICKMOVE_ON=false) では 1 命令も走らない。 */
+    const CLICKMOVE_BLOCKED_TICKS = 10;  // 判断 C: これだけ動けず、敵が手の届く所にいたら「ふさがれた」とみなす (ウィグル 20 より前)
     const CLICKMOVE_REACH_PAD = 48;    // 手の届く所の余白 (半マス)
     let clickMoveHoldCount = 0;        // 検証用: 移動を優先して戦闘を始めなかったコマの数。⛔ ゲームの判定には使わない
     let clickMoveHoldDest = null;      // 検証用: いちど以上 戦闘を後回しにした行き先
     let clickMoveXAt = null;           // × の印 { tx, ty, until }
     let clickMoveGlowEl = null, clickMoveXEl = null;
-    function clickMoveEnemyInReach() {
+    function clickMoveEnemyInReach(needSight) {
       const pCX = playerX + 48, pCY = playerY + 58;
       for (let i = 0; i < enemies.length; i++) {
         const e = enemies[i];
@@ -25248,16 +25256,19 @@
         if (e.def.isObjective) continue;
         const ex = e.x + e.def.displaySize / 2, ey = e.y + e.def.displaySize / 2;
         const reach = Math.max(e.def.meleeRange || 120, 170) + CLICKMOVE_REACH_PAD;
-        if (Math.hypot(pCX - ex, pCY - ey) < reach) return true;
+        if (Math.hypot(pCX - ex, pCY - ey) < reach && (!needSight || hasLineOfSight(ex, ey, pCX, pCY))) return true;
       }
       return false;
     }
-    // 押した床へ歩いている間は true (= この コマ は戦闘を始めない)。敵を押した行き先は今どおり (false)
-    function clickMoveWalkFirst() {
+    // 押した床へ歩いている間は true。敵を押した行き先・行き先なしは false (= 今どおり)。何も書き換えない
+    function clickMoveWalkingToFloor() {
       if (!clickMoveEngaged()) return false;
-      if (!clickMoveDest || clickMoveDest.enemy >= 0) return false;
-      if (clickMoveEnemyInReach()) return false;
-      if (detectEngaged().length === 0) return false;   // 始まる戦闘が無いコマは数えない
+      return !!(clickMoveDest && clickMoveDest.enemy < 0);
+    }
+    // tryStartEncounter から: 押した床へ歩いている間は true (= この コマ は戦闘を始めない)
+    function clickMoveWalkFirst() {
+      if (!clickMoveWalkingToFloor()) return false;
+      if (detectEngaged().length === 0) return false;   // 始まる戦闘が無いコマは数えない (検証の数を正しくするだけ)
       clickMoveHoldCount += 1;
       if (clickMoveHoldDest !== clickMoveDest) { clickMoveHoldDest = clickMoveDest; clickMoveNote("hold", { tx: clickMoveDest.tx, ty: clickMoveDest.ty }); }
       return true;
@@ -25354,6 +25365,11 @@
       else heroStuckTicks += 1;
       heroLastX = playerX;
       heroLastY = playerY;
+      // ★2026-12-29 判断 C あ: 押した床へ歩く途中で敵に道をふさがれて動けない → 行き先を消す (次のコマから今どおりその場で戦闘)
+      //   壁の向こう (視線の通らない) 敵ではふさがれたことにしない (気になる点 1 の (13') と同じ形で、歩けるのに行き先を消してしまうため)
+      if (__cm && clickMoveWalkingToFloor() && heroStuckTicks >= CLICKMOVE_BLOCKED_TICKS && clickMoveEnemyInReach(true)) {
+        clickMoveClear("blocked");
+      }
 
       // ウィグル中: 8方向に脱出移動を試みる(moveTowardTargetに邪魔されないよう target も消す)
       if (heroWiggleUntil > 0) {
@@ -25747,6 +25763,8 @@
       // ★2026-12-27 クリック移動だけ: 視線の通らない敵 (壁・閉じた扉の向こう) へは振らない。振ると休止が明けるたびに素振りが先に入り、
       //   主人公が 1 マスも歩けなくなる (2 回目の気になる点 1・強制の再現で確かめた)。おまかせは CLICKMOVE_ON=false でここを素通り。
       if (CLICKMOVE_ON && clickMoveEngaged() && clickMoveSkipBlindSwing()) return;
+      // ★2026-12-29 クリック移動だけ (判断 A い): 押した床へ歩いている間は主人公も振らない
+      if (CLICKMOVE_ON && clickMoveWalkingToFloor()) return;
 
       const center = getPlayerCenter();
       const attackRange = 170;
