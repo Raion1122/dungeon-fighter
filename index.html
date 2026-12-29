@@ -2494,6 +2494,23 @@
     #cmToggle.cmAuto { color: #2a1a06; background: linear-gradient(180deg, #f3d98a 0%, #c99a3a 100%); border-color: #fff0b8; }
     #cmToggle:active { transform: translateY(1px); }
     body.ui-collapsed #cmToggle { bottom: calc(var(--ui-log-h) + 64px + 8px); right: calc(8px + env(safe-area-inset-right)); }
+    /* ★2026-12-30 クリック移動 3 回目: 残りの敵／まだの部屋の方向の案内 (小さな点 17)。クリック移動で立ち止まって少し経ち、
+     *   見えている敵がいないときだけ、主人公から少し離れた所に小さな矢印と一言を薄く出す。押せない (pointer-events: none)。
+     *   z-index 9 = 押した床の光と同じ (暗幕の上・左右の札の下)。位置と向きは JS が毎コマ書く。 */
+    #cmHint {
+      position: fixed; display: none; pointer-events: none; z-index: 9; width: 0; height: 0;
+      opacity: 0.78; transition: opacity 0.4s;
+    }
+    #cmHint .cmArrow {
+      position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; line-height: 26px; text-align: center;
+      font-size: 16px; color: #fff3c4; background: rgba(20, 13, 5, 0.55); border: 1px solid rgba(232, 200, 120, 0.7);
+      border-radius: 50%; text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+    }
+    #cmHint .cmText {
+      position: absolute; left: -60px; top: 15px; width: 120px; text-align: center; white-space: nowrap;
+      font: 11px 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif; color: #f5e8c8;
+      text-shadow: 0 0 3px #000, 0 0 3px #000;
+    }
 
     /* パーティーステータス: 左端をフル高で確保 (下までメニュー領域) */
     #partyPanel {
@@ -25146,6 +25163,7 @@
       if (clickMoveDest && (encounterActive || encounterRunning)) clickMoveClear("encounter");   // 判断 3 あ
       if (clickMoveDest && clickMoveChoiceOpen()) clickMoveClear("choice");                     // 判断 2 あ
       if (clickMoveDest && RUN && heroForcedGoal) clickMoveClear("forced");                    // 判断 11 あ: 出口・寄り道・塔の母の行き先が先
+      clickMoveHintWatch();                                                                      // ★3 回目: 方向の案内
     }
     // 「見えている敵」の番号 (findNearestAliveEnemy と同じ物差し + 友好の NPC を数えない)。乱数は引かない。
     function clickMoveSeenEnemyIds() {
@@ -25342,6 +25360,71 @@
         clickMoveXEl.style.display = "none";
         if (x) clickMoveXAt = null;
       }
+      clickMoveHintPlace();
+    }
+    /* ══ ★2026-12-30 3 回目: 残りの敵／まだの部屋の方向の案内 (小さな点 17・設計書 §2 の 4 と 11) ══
+     *   クリック移動で立ち止まって CLICKMOVE_HINT_WAIT_MS 経ち、見えている敵がいないときだけ出す。
+     *   向き先 = 残りの敵 (生きている・檻の中/友好/護衛の相手でない) のいちばん近いもの → いなければ、まだ行っていない部屋 (findNextRoomGoal と同じ選び方)。
+     *   出口の矢印が出る (片付いた) とき・出口や寄り道を選んで歩いているとき・戦闘や語りの間は出さない。
+     *   矢印は向きだけを示す (主人公から少し離れた所に置く。霧の中の敵の位置そのものは見せない)。
+     *   ⛔ 読むだけ (乱数を引かない・何も書き換えない)。おまかせでは呼ばれない (clickMoveWatch / clickMoveMarkUpdate の中だけ)。 */
+    const CLICKMOVE_HINT_WAIT_MS = 1500;   // 立ち止まってから出すまで (歩くたびにちらつかないように)
+    const CLICKMOVE_HINT_RADIUS = 64;      // 主人公の中心から矢印までの画面の距離 (px)
+    let clickMoveIdleSince = 0;            // 立ち止まった時刻 (0 = 歩いている)
+    let clickMoveHint = null;              // { kind: "enemy"|"room", n, x, y } (世界の px)
+    let clickMoveHintEl = null;
+    let clickMoveHintAt = 0;
+    function clickMoveHintTarget() {
+      if (!clickMoveEngaged() || clickMoveDest || heroSliding || !clickMoveIdleTick) return null;
+      if (clickMoveBlocked() || skillCheckActive) return null;
+      if (RUN && (heroForcedGoal || nodeBusy)) return null;
+      if (typeof dungeonCleared !== "undefined" && dungeonCleared) return null;
+      if (clickMoveSeenEnemyIds().length) return null;              // 見えている敵がいれば、その敵を押せばよい
+      if (RUN && isNodeSettled()) return null;                      // 片付いた = 出口の矢印が出る
+      const pCX = playerX + 48, pCY = playerY + 58;
+      let best = null, bestD = Infinity, n = 0;
+      for (const e of enemies) {
+        if (!e || !e.alive || e.inactive || e.passiveNpc || isEscortObjective(e)) continue;
+        n += 1;
+        const sz = e.def.displaySize, ex = e.x + sz / 2, ey = e.y + sz / 2;
+        const d = Math.hypot(ex - pCX, ey - pCY);
+        if (d < bestD) { bestD = d; best = { x: ex, y: ey }; }
+      }
+      if (best) return { kind: "enemy", n: n, x: best.x, y: best.y };
+      const ri = findNextRoomGoal();
+      if (ri >= 0) {
+        const [r1, c1, r2, c2] = ROOMS[ri];
+        return { kind: "room", n: 0, x: ((c1 + c2) / 2) * TILE_SIZE + TILE_SIZE / 2, y: ((r1 + r2) / 2) * TILE_SIZE + TILE_SIZE / 2 };
+      }
+      return null;
+    }
+    // clickMoveWatch (50ms) から: 立ち止まった時刻を控え、250ms ごとに向き先を決め直す
+    function clickMoveHintWatch() {
+      const now = performance.now();
+      const idle = clickMoveIdleTick && !clickMoveDest && !heroSliding;
+      if (!idle) { clickMoveIdleSince = 0; clickMoveHint = null; return; }
+      if (!clickMoveIdleSince) clickMoveIdleSince = now;
+      if (now - clickMoveIdleSince < CLICKMOVE_HINT_WAIT_MS) { clickMoveHint = null; return; }
+      if (now - clickMoveHintAt < 250 && clickMoveHint) return;
+      clickMoveHintAt = now;
+      clickMoveHint = clickMoveHintTarget();
+    }
+    function clickMoveHintPlace() {
+      if (!clickMoveHintEl) return;
+      const h = clickMoveEngaged() ? clickMoveHint : null;
+      if (!h || encounterActive) { if (clickMoveHintEl.style.display !== "none") clickMoveHintEl.style.display = "none"; return; }
+      const pCX = playerX + 48, pCY = playerY + 58;
+      const dx = h.x - pCX, dy = h.y - pCY, len = Math.hypot(dx, dy);
+      if (len < 1) { clickMoveHintEl.style.display = "none"; return; }
+      const ux = dx / len, uy = dy / len;
+      clickMoveHintEl.style.display = "block";
+      clickMoveHintEl.style.left = Math.round(SX(pCX) + ux * CLICKMOVE_HINT_RADIUS) + "px";
+      clickMoveHintEl.style.top = Math.round(SY(pCY) + uy * CLICKMOVE_HINT_RADIUS) + "px";
+      const arrow = clickMoveHintEl.firstChild, text = clickMoveHintEl.lastChild;
+      arrow.style.transform = "rotate(" + Math.round(Math.atan2(uy, ux) * 180 / Math.PI) + "deg)";
+      const label = h.kind === "enemy" ? ("敵 あと " + h.n) : "まだの部屋";
+      if (text.textContent !== label) text.textContent = label;
+      clickMoveHintEl.dataset.kind = h.kind;
     }
     /* ★2026-12-30 3 回目: 部品 (光・×・50ms の見張り・検証の口) は「クリック移動を初めて使うとき」に 1 回だけ置く。
      *   始めがクリック移動なら読み込みのときに置く (2 回目までと同じ)。始めがおまかせなら、おまかせボタンで替えるまで 1 つも置かない
@@ -25353,6 +25436,9 @@
       clickMoveGlowEl = document.createElement("div"); clickMoveGlowEl.id = "clickMoveGlow";
       clickMoveXEl = document.createElement("div"); clickMoveXEl.id = "clickMoveX"; clickMoveXEl.textContent = "×";
       document.body.appendChild(clickMoveGlowEl); document.body.appendChild(clickMoveXEl);
+      clickMoveHintEl = document.createElement("div"); clickMoveHintEl.id = "cmHint";
+      clickMoveHintEl.innerHTML = '<div class="cmArrow">➤</div><div class="cmText"></div>';
+      document.body.appendChild(clickMoveHintEl);
       setInterval(clickMoveWatch, 50);
       // 検証用の口 (クリック移動の部品を置いたときだけ)。⛔ ゲームの判定には使わない
       window.__clickMoveState = () => ({
@@ -25363,6 +25449,7 @@
         holds: clickMoveHoldCount, glow: !!(clickMoveGlowEl && clickMoveGlowEl.style.display === "block"),
         cross: !!(clickMoveXEl && clickMoveXEl.style.display === "block"),
         start: Object.assign({}, CLICKMOVE_START), pending: clickMovePendingOn,
+        hint: (clickMoveHintEl && clickMoveHintEl.style.display === "block") ? { kind: clickMoveHintEl.dataset.kind, text: clickMoveHintEl.lastChild.textContent } : null,
       });
     }
     if (CLICKMOVE_ON) clickMoveInit();
@@ -25389,6 +25476,8 @@
         clickMoveIdleTick = false; clickMoveXAt = null;
         if (clickMoveGlowEl) clickMoveGlowEl.style.display = "none";
         if (clickMoveXEl) clickMoveXEl.style.display = "none";
+        clickMoveHint = null; clickMoveIdleSince = 0;
+        if (clickMoveHintEl) clickMoveHintEl.style.display = "none";
       }
       clickMoveNote("mode", { on: on });
     }
