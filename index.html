@@ -4106,7 +4106,7 @@
      *   ⛔ おまかせの経路はこの値 (false) を見るだけで、クリック移動の部品は 1 命令も走らない (設計書 §3)。
      * ★2026-12-30 3 回目 (§4 の 3 回目・判断 4・5・14): おまかせボタンで遊んでいる途中に替えられるので let。決まる順番:
      *   ① URL の ?clickmove=0/1 (と、その写し)  ② 検証の印 (navigator.webdriver・?autoplay・?autodebug・?diag=1) ならおまかせ
-     *   ③ 保存した選択 (おまかせボタンが localStorage に書く)  ④ 既定
+     *   ③ 保存した選択 (おまかせボタンが localStorage に書く)  ④ 既定 = **クリック移動** (判断 5 あ・3 回目で既定に替えた)
      *   ⛔ 乱数を引かない。決め方は clickMoveDecideMode の 1 か所 (検証の道具が同じ関数で分岐を確かめる)。 */
     const CLICKMOVE_PREF_KEY = "dragonfighters.clickMovePref";   // おまかせボタンで選んだ方 ("1" = クリック移動 / "0" = おまかせ)
     function clickMoveDecideMode(o) {
@@ -4114,7 +4114,7 @@
       if (o.copy === "1" || o.copy === "0") return { on: o.copy === "1", why: "copy" };
       if (o.verify) return { on: false, why: "verify" };
       if (o.saved === "1" || o.saved === "0") return { on: o.saved === "1", why: "saved" };
-      return { on: false, why: "default" };
+      return { on: true, why: "default" };   // ★2026-12-30 判断 5 あ: 既定はクリック移動 (1・2 回目は false = おまかせだった)
     }
     const CLICKMOVE_START = (function () {
       let p = null; try { p = new URLSearchParams(window.location.search); } catch (e) {}
@@ -25093,7 +25093,7 @@
     }
 
     /* ══ ★2026-12-26 探索のクリック移動 1 回目「クリックで歩く芯」(設計書 dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目) ══
-     *   ?clickmove=1 (CLICKMOVE_ON) のときだけ動く。既定・?clickmove=0 は今の自動探索 (おまかせ) のまま。
+     *   CLICKMOVE_ON のときだけ動く。★2026-12-30 3 回目から既定はクリック移動 (検証の印があればおまかせ)。?clickmove=0・おまかせボタンで今の自動探索 (おまかせ)。
      *   作り: 床のクリック → 行き先を覚える (clickMoveDest) → heroAI の「行き先を決める」段で使う → 今の 1 マスの中身
      *         (heroSlideOneTileExplore) で歩く。1 マスの中身・敵の計算・乱数・sleepMs/await の回数には触れない。
      *   受けるクリック (判断 14・§2 の 5〜7):
