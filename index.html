@@ -2497,7 +2497,8 @@
     /* ★2026-12-30 クリック移動 3 回目: iPhone のダブルタップの拡大を止める (判断 13 あ)。クリック移動のときだけ (body.cm-on)。
      *   床を押すと当たるのは body そのもの (盤面の絵は pointer-events: none) なので body に付ける。主人公・仲間・#nodeLayer (敵・宝箱) にも付ける。
      *   manipulation = 指 1 本のスクロールとピンチの拡大は今のまま・ダブルタップの拡大だけを止める。おまかせ・酒場ほかの画面は変えない。 */
-    body.cm-on, body.cm-on #nodeLayer, body.cm-on #player, body.cm-on .ally, body.cm-on .allyLabel, body.cm-on .allyHpBar { touch-action: manipulation; }
+    /*   ⚠ スマホでは body の高さが 0 (中身がみな position: fixed) なので、床を押すと当たるのは html。html にも同じ目印 (cm-on) を付ける。 */
+    html.cm-on, body.cm-on, body.cm-on #nodeLayer, body.cm-on #player, body.cm-on .ally, body.cm-on .allyLabel, body.cm-on .allyHpBar { touch-action: manipulation; }
     /* ★2026-12-30 クリック移動 3 回目: 残りの敵／まだの部屋の方向の案内 (小さな点 17)。クリック移動で立ち止まって少し経ち、
      *   見えている敵がいないときだけ、主人公から少し離れた所に小さな矢印と一言を薄く出す。押せない (pointer-events: none)。
      *   z-index 9 = 押した床の光と同じ (暗幕の上・左右の札の下)。位置と向きは JS が毎コマ書く。 */
@@ -25467,8 +25468,9 @@
      *   ⛔ 乱数を引かない・sleepMs/await を足さない。替えるのは CLICKMOVE_ON と行き先・印の片付けだけ。 */
     let clickMovePendingOn = null;     // 戦闘中に押したときの替える先 (null = 替える予定なし)
     let clickMoveToggleEl = null;
-    // 判断 13 あ: クリック移動のときだけ body に cm-on を付ける (ダブルタップの拡大を止める CSS の目印)
+    // 判断 13 あ: クリック移動のときだけ html と body に cm-on を付ける (ダブルタップの拡大を止める CSS の目印)
     function clickMoveBodyClass() {
+      if (document.documentElement) document.documentElement.classList.toggle("cm-on", !!CLICKMOVE_ON);
       if (document.body) document.body.classList.toggle("cm-on", !!CLICKMOVE_ON);
     }
     if (CLICKMOVE_ON) clickMoveBodyClass();
@@ -25519,6 +25521,18 @@
       const show = gameStarted && !gameOver && !waves;
       const want = show ? "block" : "none";
       if (el.style.display !== want) el.style.display = want;
+      // 置き場所: ログ枠・下の HP 欄 (見えている方の上の辺) のすぐ上。パソコン幅のログ枠は --ui-log-h より 23px 高いので、CSS の値ではなく実際の位置で合わせる
+      if (show) {
+        let top = window.innerHeight;
+        for (const id of ["combatLog", "hpMiniBar"]) {
+          const x = document.getElementById(id);
+          if (!x || getComputedStyle(x).display === "none") continue;
+          const r = x.getBoundingClientRect();
+          if (r.height > 1 && r.top < top) top = r.top;
+        }
+        const b = Math.max(8, Math.round(window.innerHeight - top + 8)) + "px";
+        if (el.style.bottom !== b) el.style.bottom = b;
+      }
       if (clickMovePendingOn !== null && !(encounterActive || encounterRunning)) {
         const on = clickMovePendingOn;
         clickMovePendingOn = null;
