@@ -24461,6 +24461,11 @@
          *   ⚠ exploreAllyTurnRunning は確定+再生の両方を跨いで true のまま (grid_p5 の waitQuiet 不破壊)。*/
         const __simulOn = simulExploreEngaged();
         if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; visExpHoldBegin(aliveAllies); }   // [見た目の位置] 確定の途中は見た目に出さない
+        /* ★2026-12-29 クリック移動だけ (判断 G い「仲間は空いた床で待つ」): 光った床に着くまで戦わないので、追ってきた敵が隊列の
+         *   通り道に入り、回り道をした仲間とあとの仲間が同じ番で同じマスへ入って重なることがある (probe_combat_jitter --clickmove の (c2))。
+         *   この番で先に動いた仲間が入ったマスを控え、あとの仲間の行き先から外す (入れなければその場で待つ)。乱数は引かない。
+         *   おまかせ (CLICKMOVE_ON=false) では null = 今どおり (1 命令も変わらない)。 */
+        const __cmClaim = (CLICKMOVE_ON && clickMoveEngaged()) ? new Set() : null;
         try {
           for (let i = 0; i < aliveAllies.length; i++) {
             if (encounterActive || encounterRunning) break;
@@ -24480,8 +24485,11 @@
               const wy = targetTile.ty * TILE_SIZE + TILE_SIZE / 2;
               await allyAdvanceTowardPoint(ally, wx, wy, {
                 steps: 1, slideMs: 600, postSleep: 40, silent: true,   // ★探索は 1 タイル (P5)
+                extraAvoid: __cmClaim,   // ★2026-12-29 クリック移動だけ (判断 G い)。おまかせは null = 今どおり
               });
             }
+            // ★2026-12-29 判断 G い: この番で入ったマスを控える (あとの仲間はここへ入らず、空いたマスで待つ)
+            if (__cmClaim) __cmClaim.add(Math.floor((ally.x + ally.def.displaySize / 2) / TILE_SIZE) + "," + Math.floor((ally.y + ally.def.displaySize / 2) / TILE_SIZE));
             // ★#19 STEP5 道中詠唱。exploreAllyTurn の呼び口は 1 箇所 (heroAI の 1 タイル到達) だけ
             //   なので「たまに呼ばれない」経路は原理的に存在しない (依頼書 §2-7)。
             // 主人公はここに入れない。heroAI は 1 タイル前進の同期ループで、await を挟むと前進が止まる。
@@ -24588,6 +24596,7 @@
         // [simulExplore 判断3] 置き去り救済も同じ「確定 + 再生」で同時化する (exploreAllyTurn と同型)。
         const __simulOn = simulExploreEngaged();
         if (__simulOn) { window.__simulResolving = true; window.__simulTurns = []; window.__simulCurTurn = null; visExpHoldBegin(aliveAllies); }   // [見た目の位置] 同上 (置き去り救済)
+        const __cmClaim = (CLICKMOVE_ON && clickMoveEngaged()) ? new Set() : null;   // ★2026-12-29 判断 G い (exploreAllyTurn の注記)
         try {
           for (const ally of aliveAllies) {
             if (encounterActive || encounterRunning) break;
@@ -24599,7 +24608,9 @@
             }
             await allyAdvanceTowardPoint(ally, wx, wy, {
               steps: 1, slideMs: 600, postSleep: 30, silent: true,   // ★探索は 1 タイル (P5)
+              extraAvoid: __cmClaim,   // ★2026-12-29 クリック移動だけ (判断 G い)。おまかせは null = 今どおり
             });
+            if (__cmClaim) __cmClaim.add(Math.floor((ally.x + ally.def.displaySize / 2) / TILE_SIZE) + "," + Math.floor((ally.y + ally.def.displaySize / 2) / TILE_SIZE));
           }
         } finally {
           if (__simulOn) {
@@ -36072,7 +36083,15 @@
         const gTY = Math.floor(targetWY / TILE_SIZE);
         // 他ユニット (戦士・他仲間・敵) を避ける
         const avoidSet = getUnitOccupiedTiles(ally);
+        // ★2026-12-29 クリック移動だけ (判断 G い): 同じ番で先に動いた仲間が入ったマスも避ける。渡されないとき (おまかせ・戦闘) は今どおり
+        if (opts.extraAvoid) for (const k of opts.extraAvoid) avoidSet.add(k);
         const next = firstTileStep(aTX, aTY, gTX, gTY, avoidSet);
+        //   firstTileStep は避けて行けないとき、避けるマスを無視して押し込む (人のいるマスへも入る)。クリック移動では押し込まず、
+        //   その場で待つ (下の「経路なし」と同じ待ち方 = await の回数も同じ)
+        if (next && opts.extraAvoid && avoidSet.has(next.tx + "," + next.ty)) {
+          if (s === 0) await sleepMs(silent ? 100 : 600);
+          return;
+        }
         if (!next) {
           if (s === 0) {
             if (!silent) showRollAtAlly(ally, `<span class="label">CAN'T ADVANCE</span>経路なし`, "miss");
