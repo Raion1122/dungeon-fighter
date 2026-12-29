@@ -56,6 +56,7 @@
  *            node tools/measure_smooth_motion.js --followvis           （2026-12-25 仲間ごとの追い方 3 回目: ?followvis ON vs =0 で同じ判定）
  *            node tools/measure_smooth_motion.js --clickmove --baseindex <基準の index.html>
  *                                                  （2026-12-26 クリック移動 1 回目: 既定・?clickmove=0・基準の版の 3 つで e3a〜c が一致）
+ *                                                  （2026-12-30 3 回目: ?clickmove=1 → おまかせボタンでおまかせ の 4 本目を足した）
  *            node tools/measure_smooth_motion.js --negative visleak    （その負のコントロール）
  *   ⭐⭐⭐⭐⭐ 2026-12-24 止まらずに歩く 2 回目（設計書 §4-3・§6 の 2・§8）で **--glideexplore 腕**を追加:
  *       ?glideexplore（既定 ON）vs ?glideexplore=0 を同じ乱数・同じ L 字（10 マス）・1 マス・出来事のマス入りで比べる。
@@ -1102,13 +1103,16 @@ function visWalkStats(w) {
 }
 // [2026-12-25 仲間ごとの追い方 3 回目] sw = 'followvis' のときは ?followvis=0 を OFF にし、mode も followVisMode() を読む
 //   (見た目の位置は ON/OFF とも使う = 仲間の追い方だけを比べる)。
-async function measureVisArm(browser, off, sw) {
+// opt（2026-12-30 クリック移動 3 回目で足した）: { qs: 開くときのクエリ（off より優先）, after: async (page) => 開いて静まったあとに 1 回する操作 }
+async function measureVisArm(browser, off, sw, opt) {
   sw = sw || 'visexplore';
-  const qs = off ? (sw + '=0') : '';
+  opt = opt || {};
+  const qs = (opt.qs != null) ? opt.qs : (off ? (sw + '=0') : '');
   const r = { off: !!off };
   const page = await boot(browser, qs);
   await sleep(800);
   await settleExplore(page);
+  if (opt.after) r.after = await opt.after(page);
   try {
     r.mode = await page.evaluate((sw) => { try { const f = sw === 'followvis' ? (typeof followVisMode === 'function' ? followVisMode : null) : (typeof visExploreMode === 'function' ? visExploreMode : null); return f ? f() : null; } catch (e) { return null; } }, sw);
     r.seam = await page.evaluate(() => typeof window.__exploreVisualPos === 'function');
@@ -1119,6 +1123,7 @@ async function measureVisArm(browser, off, sw) {
   const pageL = await boot(browser, qs);
   await sleep(800);
   await settleExplore(pageL);
+  if (opt.after) r.afterL = await opt.after(pageL);
   try {
     const lg = await sampleExploreLogic(pageL);
     if (lg.err) throw new Error('explore logic failed: ' + lg.err);
@@ -1379,6 +1384,19 @@ function runGlideExpAsserts(on, off) {
       arms.def = await measureVisArm(browser, false, 'clickmove');
       console.log('[measure] clickmove: 新しい版の ?clickmove=0 を測定…');
       arms.off = await measureVisArm(browser, true, 'clickmove');
+      // [2026-12-30 クリック移動 3 回目] 4 本目: ?clickmove=1 で開き、おまかせボタンを本物のクリックで押しておまかせにした版
+      //   （設計書 §4 の (14)「おまかせボタンで今の自動探索に替わり、§e3a〜c が main と一致」）
+      console.log('[measure] clickmove: 新しい版の ?clickmove=1 → おまかせボタンでおまかせ を測定…');
+      const pressOmakase = async (page) => {
+        const b = await page.evaluate(() => { const el = document.getElementById('cmToggle'); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), CLICKMOVE_ON]; });
+        if (!b) throw new Error('おまかせボタン (#cmToggle) が無い');
+        await page.mouse.click(b[0], b[1]);
+        await sleep(300);
+        const after = await page.evaluate(() => ({ on: CLICKMOVE_ON, pref: localStorage.getItem('dragonfighters.clickMovePref') }));
+        if (!(b[2] === true && after.on === false && after.pref === '0')) throw new Error('ボタンでおまかせにならない: ' + JSON.stringify({ before: b[2], after }));
+        return { before: b[2], after };
+      };
+      arms.btn = await measureVisArm(browser, false, 'clickmove', { qs: 'clickmove=1', after: pressOmakase });
       console.log('[measure] clickmove: 基準の版（' + BASE_INDEX + '）を測定…');
       CUR_URL = 'http://localhost:' + (PORT + 1);
       arms.base = await measureVisArm(browser, false, 'clickmove');
@@ -1387,7 +1405,7 @@ function runGlideExpAsserts(on, off) {
       const posKinds = ['search', 'disarm', 'trap', 'ally-begin', 'ally-end', 'end'];
       const R = [];
       const add = (sec, name, pass, detail) => R.push({ sec, name, pass: !!pass, detail });
-      for (const [k, other] of [['clickmove=0', arms.off], ['基準 ' + path.basename(BASE_INDEX), arms.base]]) {
+      for (const [k, other] of [['clickmove=0', arms.off], ['ボタンでおまかせ', arms.btn], ['基準 ' + path.basename(BASE_INDEX), arms.base]]) {
         const a = arms.def.logic, b = other.logic;
         const aEq = logicKey(a, posKinds) === logicKey(b, posKinds);
         add('e3a', `★論理の記録（判定のときの主人公のマスと px・仲間の着地・各マスの終わり）が 既定=${k}`, aEq && a.log.length > 0,
@@ -1398,7 +1416,7 @@ function runGlideExpAsserts(on, off) {
         const cEq = JSON.stringify(a.cnt) === JSON.stringify(b.cnt);
         add('e3c', `sleepMs / waitSkillCheckIdle / 仲間・敵の手番の呼び出し回数が 既定=${k}`, cEq, `既定=${JSON.stringify(a.cnt)} 相手=${JSON.stringify(b.cnt)}`);
       }
-      console.log(JSON.stringify({ cnt: { def: arms.def.logic.cnt, off: arms.off.logic.cnt, base: arms.base.logic.cnt }, draws: { def: arms.def.logic.draws, off: arms.off.logic.draws, base: arms.base.logic.draws }, logN: arms.def.logic.log.length }));
+      console.log(JSON.stringify({ cnt: { def: arms.def.logic.cnt, off: arms.off.logic.cnt, btn: arms.btn.logic.cnt, base: arms.base.logic.cnt }, draws: { def: arms.def.logic.draws, off: arms.off.logic.draws, btn: arms.btn.logic.draws, base: arms.base.logic.draws }, logN: arms.def.logic.log.length, btnPress: [arms.btn.after, arms.btn.afterL] }));
       printAsserts(R);
       const ok = R.filter(r => r.pass).length;
       await browser.close(); srv.close();

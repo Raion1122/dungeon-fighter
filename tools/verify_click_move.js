@@ -4,6 +4,17 @@
  * ════════════════════════════════════════════════════════════════════════════════
  *   設計書: dev-meetings/2026-12-26_click-to-move.md §4 の 1 回目・2 回目（12/26 決定・判断 7 は う）。
  *
+ *   ── 3 回目（2026-12-30・既定をクリック移動に）で足した項目（--only r3）──
+ *   (13) 行き先の印が既定（クエリ無し）でも出て、着いたら消える（届かない所は × と歩く先の光）
+ *   (14) おまかせボタン（本物のクリック）で今の自動探索・もう一度でクリック移動・選んだ方を覚える・戦闘中は戦闘のあと・パソコン幅で重ならない
+ *        （§e3a〜c の一致は measure_smooth_motion --clickmove の「ボタンでおまかせ」の腕）
+ *   (15) 390×844・page.touchscreen.tap でタップ 1 回で歩く・ダブルタップで拡大しない（床の上が touch-action: manipulation）・ボタンが重ならない
+ *   (16) クエリ無しの素の index.html の分岐（webdriver の印を検証のページの中だけで false にして代用・起動の見張りには酒場から来た想定）
+ *   (17) 残りの敵の方向の案内（立ち止まって見えている敵がいないときだけ・歩くと消える）
+ *   負のコントロール: --negative nodefault（既定の切り替えを外す → (16) が赤）・--negative notouch（touch-action を外す → (15) が赤）
+ *   --shot3 <フォルダ>: スマホ幅・パソコン幅の画面の写し
+ *   ⚠ (0) の「?clickmove=0 の写し」は 3 回目から "0" で残す（既定がクリック移動になったので）。
+ *
  *   ── 2 回目（2026-12-27）で足した項目（--only core,r2,11,13 で選べる。--play <シナリオ> で (12)）──
  *   (7)   （12/29 書き直し・判断 8 の置き換え）押した床（光った床）へ歩く途中で敵が見えても止まらず、着くまで戦闘にならない
  *         （敵は殴り始めず・触れても当たらず・主人公も振らない・床は光ったまま）。着いたら戦闘・オートバトルは今のまま
@@ -63,11 +74,16 @@ const MUT = {
   anytarget: [['function clickMoveTargetAllowed(t) {\n      if (!t) return false;', 'function clickMoveTargetAllowed(t) {\n      return true;']],
   nowalkfirst: [['if (CLICKMOVE_ON && clickMoveWalkFirst()) return;', '/* nowalkfirst */']],
   blindswing: [['if (CLICKMOVE_ON && clickMoveEngaged() && clickMoveSkipBlindSwing()) return;', '/* blindswing */']],
+  // ★3 回目: 既定の切り替えを外す（既定をおまかせに戻す）→ (16) が赤
+  nodefault: [['return { on: true, why: "default" };', 'return { on: false, why: "default" };']],
+  // ★3 回目: ダブルタップの拡大止め (touch-action) を外す → (15) が赤
+  notouch: [['html.cm-on, body.cm-on, body.cm-on #nodeLayer, body.cm-on #player, body.cm-on .ally, body.cm-on .allyLabel, body.cm-on .allyHpBar { touch-action: manipulation; }', '/* notouch */']],
 };
-const NEG_EXPECT = { idleguard: ['5'], anytarget: ['4'], nowalkfirst: ['7'], blindswing: ["13'"] };
-// 流す項目: core = (0)〜(6)(P1)〜(P3) / r2 = (7)(8)(9)(9b)(10) / 11 / 13 = (13') / play = (12)（--play で 1 シナリオ）
+const NEG_EXPECT = { idleguard: ['5'], anytarget: ['4'], nowalkfirst: ['7'], blindswing: ["13'"], nodefault: ['16'], notouch: ['15'] };
+// 流す項目: core = (0)〜(6)(P1)〜(P3) / r2 = (7)(8)(9)(9b)(10) / 11 / 13 = (13') / r3 = (13)〜(17) / play = (12)（--play で 1 シナリオ）
 const PLAY = arg('play', null);
-const ONLY = new Set((arg('only', PLAY ? 'play' : 'core,r2,11,13')).split(','));
+const ONLY = new Set((arg('only', PLAY ? 'play' : 'core,r2,11,13,r3')).split(','));
+const SHOT3 = arg('shot3', null);   // ★3 回目: 画面の写しを置くフォルダ（付けたときだけ撮る）
 const want = (k) => ONLY.has(k);
 const NEG = arg('negative', null);
 if (NEG && !MUT[NEG]) { console.error('unknown negative: ' + NEG); process.exit(2); }
@@ -746,6 +762,321 @@ async function runRound2(browser, add) {
   }
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// ★2026-12-30 3 回目「見せ方と iPhone、既定の切り替え」(13)〜(17)（設計書 §4 の 3 回目・判断 4・5・13・14・小さな点 17）
+//   (13) 行き先の印（押した床が光る・届かない所は × と歩く先の光）が既定（クエリ無し）でも出て、着いたら消える
+//   (14) おまかせボタン（本物のクリック）で今の自動探索に替わり、もう一度でクリック移動。選んだ方を覚える・戦闘中は戦闘のあと・
+//        パソコン幅で他の UI に重ならない（§e3a〜c の一致は measure_smooth_motion --clickmove の「ボタンでおまかせ」の腕）
+//   (15) iPhone の大きさ（390×844・page.touchscreen.tap）でタップ 1 回で歩く・ダブルタップで拡大しない（床の上が touch-action: manipulation）・
+//        ボタンが下の HP 欄・撤退・⚙・☰ に重ならない・ボタンのタップでおまかせ（touch-action も元に戻る）
+//   (16) クエリ無しの素の index.html の分岐（webdriver の印を検証のページの中だけで false にして代用）:
+//        素の既定 = クリック移動 / webdriver・?autoplay・?diag=1 = おまかせ / 保存した選択 / URL が保存より先 / ボタンで URL の写しを消す
+//   (17) 方向の案内: 立ち止まって少し経ち、見えている敵がいないときだけ、残りの敵の方向に小さな矢印と「敵 あと N」。歩くと消える
+//   負のコントロール: --negative nodefault … 既定の切り替えを外す → (16) が赤 / --negative notouch … touch-action を外す → (15) が赤
+//   --shot3 <フォルダ> : スマホ幅とパソコン幅の画面の写しを撮る（クリック移動の既定・おまかせボタン・方向の案内・光った床）
+// ══════════════════════════════════════════════════════════════════════════════
+const PREF = 'dragonfighters.clickMovePref';
+async function newPagePlain(browser, opt) {
+  opt = opt || {};
+  const page = await browser.newPage();
+  await page.setViewport({ width: opt.w || 1280, height: opt.h || 800, deviceScaleFactor: opt.dsf || 1, isMobile: !!opt.mobile, hasTouch: !!opt.mobile });
+  page.on('pageerror', e => console.error('  PAGEERROR ' + e.message));
+  await page.evaluateOnNewDocument((spoof) => {
+    // 「webdriver 無しで開いた想定」= 検証のページの中だけで navigator.webdriver を false にする（設計書 (16) の代用）
+    try { if (spoof) Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => false }); } catch (e) {}
+    try {
+      if (!sessionStorage.getItem('__cmBooted')) {
+        [localStorage, sessionStorage].forEach(s => Object.keys(s).forEach(k => { if (k.indexOf('dragonfighters.') === 0 || k.indexOf('df.') === 0) s.removeItem(k); }));
+        sessionStorage.setItem('__cmBooted', '1');
+      }
+      sessionStorage.setItem('dragonfighters.currentScenario', 'goblin-mine');
+      sessionStorage.removeItem('dragonfighters.generatedScenario');
+      localStorage.setItem('dragonfighters.prologueSeen', '1');
+      localStorage.setItem('dragonfighters.xp', '45000');   // Lv10 → 仲間 3 人
+      // 起動の見張り (js/start-guard.js) は webdriver 無し・クエリ無しだとタイトルへ送る。酒場から来た想定 (同じサイトの referrer + 30 分以内) にする
+      localStorage.setItem('dfLastSeenAt', String(Date.now()));
+    } catch (e) {}
+  }, opt.spoof !== false);
+  return page;
+}
+async function loadPlain(page, qs) {
+  await page.goto(URL + '/index.html' + (qs ? '?' + qs : ''), { waitUntil: 'domcontentloaded', timeout: 60000, referer: URL + '/tavern.html' });
+  if (!/\/index\.html/.test(page.url())) throw new Error('index.html から別の画面へ送られた: ' + page.url());
+  await page.waitForFunction("typeof buildNode === 'function' && typeof clickMoveDecideMode === 'function' && document.getElementById('combatLog')", { timeout: 60000 });
+  return page.evaluate(() => ({ on: CLICKMOVE_ON, why: CLICKMOVE_START.why, seam: typeof window.__clickMoveState, btn: !!document.getElementById('cmToggle'),
+    wd: navigator.webdriver, pref: localStorage.getItem('dragonfighters.clickMovePref'), ss: sessionStorage.getItem('dragonfighters.clickMove') }));
+}
+async function bootPlain(page, qs) {
+  const st = await loadPlain(page, qs);
+  await page.evaluate(() => { try { if (typeof gameStarted === 'undefined' || !gameStarted) startGame(); } catch (e) {} });
+  await waitGameStarted(page);
+  return st;
+}
+const btnInfo = (page) => page.evaluate(() => {
+  const el = document.getElementById('cmToggle');
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const shown = (x) => {
+    for (let n = x; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false; }
+    const b = x.getBoundingClientRect(); return b.width > 1 && b.height > 1;
+  };
+  const hits = [];
+  for (const x of document.querySelectorAll('button, .hpChip, #phaseIndicator, #objectiveHud, #combatLog, #hpMiniBar, #info, #settingsBtn, #partyToggleBtn, #partyPanel, #skillCheckCard, #choiceDialog')) {
+    if (x === el || el.contains(x) || x.contains(el) || !shown(x)) continue;
+    const b = x.getBoundingClientRect();
+    if (!(b.right <= r.left || b.left >= r.right || b.bottom <= r.top || b.top >= r.bottom)) hits.push((x.id || x.className) + '@' + [b.left, b.top, b.width, b.height].map(Math.round).join(','));
+  }
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), rect: [r.left, r.top, r.width, r.height].map(Math.round), shown: shown(el),
+    inView: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, hits, text: el.textContent, pressed: el.getAttribute('aria-pressed') };
+});
+const cmState = (page) => page.evaluate(() => { const s = window.__clickMoveState ? window.__clickMoveState() : null;
+  return { on: CLICKMOVE_ON, pref: localStorage.getItem('dragonfighters.clickMovePref'), ss: sessionStorage.getItem('dragonfighters.clickMove'),
+    glow: s ? s.glow : false, cross: s ? s.cross : false, dest: s ? s.dest : null, hint: s ? s.hint : null, pending: s ? s.pending : null, idle: s ? s.idle : null,
+    t: [Math.floor((playerX + 48) / TILE_SIZE), Math.floor((playerY + 58) / TILE_SIZE)], ta: getComputedStyle(document.body).touchAction, hta: getComputedStyle(document.documentElement).touchAction, cmOn: document.body.classList.contains('cm-on') }; });
+// 押すと「歩く先が押した所と違う」床 (霧の中・壁) を画面の中から 1 つ選ぶ（UI の下は検証のページの中だけで素通しにする）
+async function pickOffFloor(page) {
+  return page.evaluate(() => {
+    const T = TILE_SIZE;
+    const s = [Math.floor((playerX + 48) / T), Math.floor((playerY + 58) / T)];
+    const scr = (tx, ty) => [((tx * T + T / 2) - camX) * camZ, ((ty * T + T / 2) - camY) * camZ];
+    const okEl = (el) => !!el && (el === document.body || el === document.documentElement || !!(el.closest && el.closest('#nodeLayer') && !el.closest('.exitArrow,.exitHint')));
+    let best = null, bestD = 0;
+    for (let ty = 0; ty < MAP_H; ty++) for (let tx = 0; tx < MAP_W; tx++) {
+      if (!(isTileWall(tx, ty) || !visitedTiles.has(ty * 100 + tx))) continue;
+      const [sx, sy] = scr(tx, ty);
+      if (sx < 60 || sy < 60 || sx > innerWidth - 60 || sy > innerHeight - 60) continue;
+      if (!okEl(document.elementFromPoint(sx, sy))) continue;
+      const d = Math.abs(tx - s[0]) + Math.abs(ty - s[1]);
+      if (d >= 3 && d <= 9 && d > bestD) { bestD = d; best = { tx, ty, sx: Math.round(sx), sy: Math.round(sy) }; }
+    }
+    return best;
+  });
+}
+async function waitHint(page, ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { const s = await cmState(page); if (s.hint) return s; await sleep(100); }
+  return cmState(page);
+}
+// 案内の矢印が「いちばん近い残りの敵」の向きを指しているか（テスト側で独立に求めて、内積で比べる）
+const hintAim = (page) => page.evaluate(() => {
+  const el = document.getElementById('cmHint');
+  if (!el || el.style.display !== 'block') return null;
+  const pCX = playerX + 48, pCY = playerY + 58;
+  let best = null, bestD = Infinity, n = 0;
+  for (const e of enemies) {
+    if (!e || !e.alive || e.inactive || e.passiveNpc || isEscortObjective(e)) continue;
+    n++; const s = e.def.displaySize, d = Math.hypot(e.x + s / 2 - pCX, e.y + s / 2 - pCY);
+    if (d < bestD) { bestD = d; best = [e.x + s / 2 - pCX, e.y + s / 2 - pCY]; }
+  }
+  const hx = parseFloat(el.style.left) - (pCX - camX) * camZ, hy = parseFloat(el.style.top) - (pCY - camY) * camZ;
+  const hl = Math.hypot(hx, hy), bl = best ? Math.hypot(best[0], best[1]) : 0;
+  return { n, dot: best ? (hx * best[0] + hy * best[1]) / (hl * bl) : null, r: Math.round(hl), text: el.lastChild.textContent };
+});
+async function shot3(page, name, label) {
+  if (!SHOT3) return;
+  if (!fs.existsSync(SHOT3)) fs.mkdirSync(SHOT3, { recursive: true });
+  const fp = path.join(SHOT3, name + '.png');
+  await page.screenshot({ path: fp });
+  console.log('  [shot3] ' + fp + ' — ' + label);
+}
+
+async function runRound3(browser, add) {
+  // ── (16) の素の既定 + (13)(17)(14) はこのページ（パソコン幅・クエリ無し・webdriver の印は false）──
+  const pg = await newPagePlain(browser);
+  const st0 = await bootPlain(pg, '');
+  await sleep(800);
+  await settle(pg, st0.seam !== 'function');   // おまかせで始まったときは歩き続けるので「歩いていない」を待たない
+  const r16 = { plain: st0 };
+  if (st0.seam !== 'function') {
+    for (const k of ['13', '17', '14']) add(k, '素の既定がクリック移動でないので確かめられない', false, '素の既定=' + JSON.stringify(st0));
+  }
+  if (st0.seam === 'function') {
+    await neutralize(pg);
+    await waitIdle(pg, 30000);
+    await settle(pg);
+    // ── (13) 行き先の印 ──
+    {
+      const c = await candidates(pg, { min: 4, max: 7 });
+      const t = c.list.sort((a, b) => b.d - a.d)[0];
+      if (!t) throw new Error('(13) の押す床が見つからない');
+      await pg.mouse.click(t.sx, t.sy);
+      await sleep(150);
+      const a = await cmState(pg);
+      if (SHOT3) { await sleep(250); await shot3(pg, 'pc_glow', 'パソコン幅・既定（クエリ無し）: 押した床が光って歩いていく・右下におまかせボタン'); }
+      const ok = await waitArrive(pg, t.tx, t.ty, 20000);
+      await sleep(200);
+      const b = await cmState(pg);
+      await pg.evaluate(() => { const st = document.createElement('style'); st.id = '__cmPassUi'; st.textContent = 'body > *:not(#nodeLayer), body > *:not(#nodeLayer) * { pointer-events: none !important; }'; document.head.appendChild(st); });
+      const off = await pickOffFloor(pg);
+      let x1 = null, ok2 = false, x2 = null;
+      if (off) {
+        await pg.mouse.click(off.sx, off.sy);
+        await sleep(150);
+        x1 = await cmState(pg);
+        ok2 = x1.dest ? await waitArrive(pg, x1.dest.tx, x1.dest.ty, 30000) : false;
+        await sleep(800);
+        x2 = await cmState(pg);
+      }
+      await pg.evaluate(() => { const st = document.getElementById('__cmPassUi'); if (st) st.remove(); });
+      const pass = a.glow && a.dest && a.dest.tx === t.tx && a.dest.ty === t.ty && ok && !b.glow && !b.dest &&
+        !!off && x1 && x1.cross && x1.glow && x1.dest && x1.dest.exact === false && ok2 && !x2.glow && !x2.cross;
+      add('13', '行き先の印: 既定（クエリ無し）でも押した床が光り、着いたら消える・届かない所は × と歩く先の光（着いたら両方消える）', pass,
+        `押した=${t.tx},${t.ty} 押した直後 光=${a.glow} 着いた=${ok} 着いたあと 光=${b.glow} 行き先=${JSON.stringify(b.dest)} / 霧・壁=${off ? off.tx + ',' + off.ty : '無し'} ×=${x1 && x1.cross} 光=${x1 && x1.glow} 歩く先=${x1 && x1.dest ? x1.dest.tx + ',' + x1.dest.ty + ' exact=' + x1.dest.exact : null} 着いた=${ok2} 着いたあと 光=${x2 && x2.glow} ×=${x2 && x2.cross}`);
+    }
+    await waitIdle(pg, 8000);
+    // ── (17) 方向の案内 ──
+    {
+      const h1 = await waitHint(pg, 6000);
+      const aim = await hintAim(pg);
+      if (SHOT3) await shot3(pg, 'pc_hint', 'パソコン幅・既定: 立ち止まると残りの敵の方向に小さな矢印と「敵 あと N」・右下におまかせボタン');
+      const c = await candidates(pg, { min: 3, max: 6 });
+      const t = c.list[0];
+      await pg.mouse.click(t.sx, t.sy);
+      await sleep(300);
+      const h2 = await cmState(pg);
+      await waitArrive(pg, t.tx, t.ty, 20000);
+      const h3 = await waitHint(pg, 6000);
+      const pass = !!h1.hint && h1.hint.kind === 'enemy' && aim && aim.n > 0 && aim.text === ('敵 あと ' + aim.n) && aim.dot > 0.95 && !h2.hint && !!h3.hint;
+      add('17', '方向の案内: 立ち止まって見えている敵がいないとき、残りの敵の方向に小さな矢印と「敵 あと N」・歩くと消え、止まるとまた出る', pass,
+        `案内=${JSON.stringify(h1.hint)} 残りの敵=${aim && aim.n} 向きの一致(内積)=${aim && aim.dot != null ? aim.dot.toFixed(3) : null} 主人公からの距離=${aim && aim.r}px 歩いている間=${JSON.stringify(h2.hint)} 着いて止まったあと=${JSON.stringify(h3.hint)}`);
+    }
+    // ── (14) おまかせボタン ──
+    {
+      const res = [];
+      const b0 = await btnInfo(pg);
+      res.push({ k: 'パソコン幅で見えていて他の UI に重ならない', pass: !!b0 && b0.shown && b0.inView && b0.hits.length === 0 && b0.pressed === 'false' && /おまかせ/.test(b0.text) && !/おまかせ中/.test(b0.text), why: JSON.stringify(b0) });
+      const m = await recMark(pg);
+      await pg.mouse.click(b0.x, b0.y);
+      await sleep(250);
+      const s1 = await cmState(pg);
+      const b1 = await btnInfo(pg);
+      res.push({ k: '押すとおまかせ・選んだ方を覚える', pass: s1.on === false && s1.pref === '0' && !s1.glow && !s1.hint && !s1.cmOn && b1.pressed === 'true' && /おまかせ中/.test(b1.text), why: JSON.stringify({ on: s1.on, pref: s1.pref, glow: s1.glow, hint: s1.hint, cmOn: s1.cmOn, text: b1.text }) });
+      let moved = 0;
+      for (let i = 0; i < 80 && moved < 2; i++) { moved = (await recMark(pg)) - m; await sleep(100); }
+      res.push({ k: 'おまかせで主人公が自分で歩き出す', pass: moved >= 2, why: '歩いたマス=' + moved });
+      const lg = await logLen(pg);
+      const c = await candidates(pg, { min: 3, max: 6 });
+      if (c.list[0]) await pg.mouse.click(c.list[0].sx, c.list[0].sy);
+      await sleep(300);
+      const sets = (await logSince(pg, lg)).filter(r => r.kind === 'set');
+      res.push({ k: 'おまかせの間は床を押しても行き先にならない', pass: sets.length === 0, why: 'set=' + sets.length });
+      await pg.mouse.click(b1.x, b1.y);
+      await sleep(250);
+      const s2 = await cmState(pg);
+      const idle2 = await waitIdle(pg, 15000);
+      res.push({ k: 'もう一度押すとクリック移動（止まってクリックを待つ）', pass: s2.on === true && s2.pref === '1' && s2.cmOn && idle2, why: JSON.stringify({ on: s2.on, pref: s2.pref, cmOn: s2.cmOn, idle: idle2 }) });
+      // 戦闘中に押したら戦闘のあとで替わる（検証のページの中だけで「戦闘中」の印を 1 秒立てる）
+      await pg.evaluate(() => { encounterRunning = true; });
+      await pg.mouse.click(b1.x, b1.y);
+      await sleep(300);
+      const s3 = await cmState(pg); const b3 = await btnInfo(pg);
+      await pg.evaluate(() => { encounterRunning = false; });
+      await sleep(700);
+      const s4 = await cmState(pg);
+      res.push({ k: '戦闘中に押すと戦闘のあとで替わる', pass: s3.on === true && s3.pending === false && /戦闘のあとで/.test(b3.text) && s4.on === false && s4.pending === null, why: JSON.stringify({ during: { on: s3.on, pending: s3.pending, text: b3.text }, after: { on: s4.on, pending: s4.pending } }) });
+      // 覚えた方が次に開いたとき (次のクエスト) も効く
+      const re0 = await loadPlain(pg, '');
+      const re0b = await btnInfo(pg);
+      await pg.evaluate(() => document.getElementById('cmToggle').click());   // 始まる前はボタンが隠れているので、ここだけ合成のクリック
+      const re1 = await loadPlain(pg, '');
+      res.push({ k: '覚えた方が次に開いたときも効く（おまかせ → クリック移動）', pass: re0.on === false && re0.why === 'saved' && /おまかせ中/.test(re0b.text) && re1.on === true && re1.why === 'saved', why: JSON.stringify({ re0, text: re0b.text, re1 }) });
+      add('14', 'おまかせボタンで今の自動探索に替わり、もう一度でクリック移動・選んだ方を覚える・戦闘中は戦闘のあと・重ならない', res.every(r => r.pass),
+        res.map(r => `${r.pass ? '○' : '×'}${r.k}[${r.why}]`).join(' '));
+    }
+  }
+  await pg.close();
+
+  // ── (16) 分岐 ──
+  {
+    const res = [];
+    res.push({ k: '素の既定（クエリ無し・webdriver 無しの想定）= クリック移動・ボタンあり', pass: st0.on === true && st0.why === 'default' && st0.btn && st0.seam === 'function' && st0.wd === false, why: JSON.stringify(st0) });
+    const p = await newPagePlain(browser);
+    await loadPlain(p, '');
+    const table = await p.evaluate(() => {
+      const f = clickMoveDecideMode;
+      const cases = [[{}, true, 'default'], [{ verify: true }, false, 'verify'], [{ verify: true, saved: '1' }, false, 'verify'], [{ saved: '0' }, false, 'saved'], [{ saved: '1' }, true, 'saved'],
+        [{ url: '0', saved: '1' }, false, 'url'], [{ url: '1', verify: true }, true, 'url'], [{ copy: '0', saved: '1' }, false, 'copy'], [{ copy: '1', verify: true }, true, 'copy'], [{ url: '1', copy: '0' }, true, 'url']];
+      return cases.map(([o, on, why]) => { const r = f(o); return { o, ok: r.on === on && r.why === why, got: r }; });
+    });
+    res.push({ k: '決める関数の 10 通り（URL > 写し > 検証の印 > 保存 > 既定）', pass: table.every(x => x.ok), why: table.filter(x => !x.ok).map(x => JSON.stringify(x)).join(' ') || '10/10' });
+    // 保存した選択 → URL が先 → 写し → ボタンで写しを消す
+    await p.evaluate(() => localStorage.setItem('dragonfighters.clickMovePref', '0'));
+    const a = await loadPlain(p, '');
+    await p.evaluate(() => localStorage.setItem('dragonfighters.clickMovePref', '1'));
+    const b = await loadPlain(p, 'clickmove=0');
+    const c2 = await loadPlain(p, '');
+    await p.evaluate(() => document.getElementById('cmToggle').click());
+    const d = await loadPlain(p, '');
+    res.push({ k: '保存「0」→ おまかせ・URL ?clickmove=0 が保存「1」より先・クエリ無しでも写し「0」・ボタンで写しを消すと覚えた方', pass:
+      a.on === false && a.why === 'saved' && a.btn && b.on === false && b.why === 'url' && c2.on === false && c2.why === 'copy' && c2.ss === '0' && d.on === true && d.why === 'saved' && d.ss === null && d.pref === '1',
+      why: JSON.stringify({ a, b, c2, d }) });
+    await p.close();
+    // 検証の印: ?autoplay=1・?diag=1（webdriver 無しの想定でも）・本物の webdriver
+    const p2 = await newPagePlain(browser);
+    await p2.evaluateOnNewDocument(() => { try { localStorage.setItem('dragonfighters.clickMovePref', '1'); } catch (e) {} });
+    const e1 = await loadPlain(p2, 'autoplay=1');
+    const e2 = await loadPlain(p2, 'diag=1');
+    await p2.close();
+    const p3 = await newPagePlain(browser, { spoof: false });
+    const e3 = await loadPlain(p3, '');
+    await p3.close();
+    res.push({ k: '検証の印 (?autoplay=1・?diag=1・webdriver) は保存「1」より先でおまかせ・ボタンも口も置かない', pass:
+      [e1, e2, e3].every(e => e.on === false && e.why === 'verify' && !e.btn && e.seam === 'undefined') && e3.wd === true && e1.pref === '1',
+      why: JSON.stringify({ e1, e2, e3 }) });
+    r16.res = res;
+    add('16', 'クエリ無しの素の index.html の分岐（既定 = クリック移動・検証の印はおまかせ・保存・URL の順）', res.every(r => r.pass),
+      res.map(r => `${r.pass ? '○' : '×'}${r.k}[${r.why}]`).join(' '));
+  }
+
+  // ── (15) iPhone の大きさ ──
+  {
+    const res = [];
+    const pm = await newPagePlain(browser, { w: 390, h: 844, mobile: true, dsf: 2 });
+    const s0 = await bootPlain(pm, '');
+    await sleep(800);
+    await settle(pm, s0.seam !== 'function');
+    if (s0.seam !== 'function') { res.push({ k: '素の既定でクリック移動', pass: false, why: JSON.stringify(s0) }); }
+    else {
+      await neutralize(pm);
+      await waitIdle(pm, 30000);
+      await settle(pm);
+      const b0 = await btnInfo(pm);
+      res.push({ k: '390×844 で見えていて下の HP 欄・撤退・⚙・☰・ログ枠に重ならない', pass: !!b0 && b0.shown && b0.inView && b0.hits.length === 0, why: JSON.stringify(b0) });
+      if (SHOT3) { await waitHint(pm, 6000); await shot3(pm, 'sp_hint', 'スマホ幅 390×844・既定: 方向の案内・右下（HP 欄のすぐ上）におまかせボタン'); }
+      const c = await candidates(pm, { min: 3, max: 6 });
+      const t = c.list.sort((x, y) => y.d - x.d)[0];
+      const lg = await logLen(pm);
+      await pm.touchscreen.tap(t.sx, t.sy);
+      if (SHOT3) { await sleep(350); await shot3(pm, 'sp_glow', 'スマホ幅 390×844・既定: タップした床が光って歩いていく'); }
+      const ok1 = await waitArrive(pm, t.tx, t.ty, 20000);
+      const sets1 = (await logSince(pm, lg)).filter(r => r.kind === 'set').length;
+      res.push({ k: 'タップ 1 回で歩く', pass: ok1 && sets1 === 1, why: `押した=${t.tx},${t.ty} 着いた=${ok1} 行き先を決めた回=${sets1}` });
+      await waitIdle(pm, 8000);
+      const c2 = await candidates(pm, { min: 3, max: 6 });
+      const t2 = c2.list.sort((x, y) => y.d - x.d)[0];
+      const ta = await pm.evaluate((x, y) => {
+        const el = document.elementFromPoint(x, y); const chain = [];
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) chain.push((n.id || n.tagName.toLowerCase()) + ':' + getComputedStyle(n).touchAction);
+        return { chain, ok: chain.some(s => /:(manipulation|none)$/.test(s)) };
+      }, t2.sx, t2.sy);
+      await pm.touchscreen.tap(t2.sx, t2.sy); await sleep(90); await pm.touchscreen.tap(t2.sx, t2.sy);
+      await sleep(700);
+      const sc = await pm.evaluate(() => (window.visualViewport ? visualViewport.scale : 1));
+      const ok2 = await waitArrive(pm, t2.tx, t2.ty, 20000);
+      res.push({ k: 'ダブルタップで拡大しない（床の上が touch-action: manipulation・拡大 1 のまま・その床へ歩く）', pass: ta.ok && sc === 1 && ok2, why: `床の上=${ta.chain.join(' < ')} 拡大=${sc} 着いた=${ok2}` });
+      await waitIdle(pm, 8000);
+      const bb = await btnInfo(pm);
+      await pm.touchscreen.tap(bb.x, bb.y);
+      await sleep(300);
+      const s1 = await cmState(pm);
+      res.push({ k: 'ボタンのタップでおまかせ・touch-action も元に戻る', pass: s1.on === false && s1.pref === '0' && !s1.cmOn && s1.ta === 'auto' && s1.hta === 'auto', why: JSON.stringify({ on: s1.on, pref: s1.pref, cmOn: s1.cmOn, ta: s1.ta, hta: s1.hta }) });
+    }
+    await pm.close();
+    add('15', 'iPhone の大きさ（390×844・タップ）: タップ 1 回で歩く・ダブルタップで拡大しない・ボタンが重ならない', res.length >= 4 && res.every(r => r.pass),
+      res.map(r => `${r.pass ? '○' : '×'}${r.k}[${r.why}]`).join(' '));
+  }
+}
+
 (async () => {
   const puppeteer = loadPuppeteer();
   const srv = await startServer(PORT);
@@ -769,8 +1100,11 @@ async function runRound2(browser, add) {
       await boot(p1, 'clickmove=0');
       const off2 = await p1.evaluate(() => ({ on: CLICKMOVE_ON, ss: sessionStorage.getItem('dragonfighters.clickMove') }));
       await p1.close();
-      add('0', 'スイッチ: 既定 OFF（口なし）・?clickmove=1 で ON・クエリ無しでも写しで ON・?clickmove=0 で OFF',
-        off.on === false && off.seam === 'undefined' && on1.on && on1.eng && on1.seam === 'function' && on2 === true && off2.on === false && off2.ss === null,
+      // ★2026-12-30 3 回目: ?clickmove=0 も写しに "0" で残す（既定がクリック移動になったので、酒場から入っても 0 が効くように・判断 15）。
+      //   2 回目までは「0 で写しを消す」（= 既定のおまかせに戻る）だったので、期待値を null → "0" に直した。
+      //   「既定 OFF」は検証の印 (?diag=1・webdriver) で開いたときの既定 = おまかせ（判断 14）。素の既定は (16) で見る。
+      add('0', 'スイッチ: 検証の既定 OFF（口なし）・?clickmove=1 で ON・クエリ無しでも写しで ON・?clickmove=0 で OFF（写しは "0"）',
+        off.on === false && off.seam === 'undefined' && on1.on && on1.eng && on1.seam === 'function' && on2 === true && off2.on === false && off2.ss === '0',
         `既定=${off.on}/${off.seam} =1→${on1.on}/${on1.eng} 写し→${on2} =0→${off2.on}/${off2.ss}`);
     }
 
@@ -1104,6 +1438,7 @@ async function runRound2(browser, add) {
     await page.close();
     } // ← if (want('core'))
     await runRound2(browser, add);
+    if (want('r3')) await runRound3(browser, add);
   } catch (e) {
     console.error('[click] 失敗: ' + (e && e.stack || e));
     code = 3;
