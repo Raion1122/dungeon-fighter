@@ -1327,6 +1327,35 @@
         box-shadow: 0 6px 20px rgba(0,0,0,0.7);
       }
     }
+    /* [2026-12-31] スマホ縦だけ: フェーズ表示を小さな札に (30px の帯は幅の 77% を覆い ☰・⚙ にもかぶっていた)。
+       色分け (緑・赤・青) とアイコンは残す。PC・スマホ横 (max-width 768 の横向き含む) には当たらない。
+       フェーズの切り替わりの時間・DM のひとことの表示時間は変えない (見た目だけ)。 */
+    @media (max-width: 560px) and (orientation: portrait) {
+      #phaseIndicator {
+        /* 上の真ん中は目標の札 (#objectiveHud) の場所。小さくした札はその下に置く */
+        top: calc(54px + env(safe-area-inset-top));
+        padding: 3px 12px;
+        border-width: 1px;
+        border-radius: 999px;
+        font-size: 13px;
+        letter-spacing: 1px;
+        line-height: 1.4;
+        max-width: calc(100vw - 140px);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        opacity: 0.92;
+      }
+      /* フェーズが変わったときの DM のひとことも、縦では文字と余白を控えめに */
+      #dmMessage {
+        min-width: 0;
+        width: max-content;
+        box-sizing: border-box;
+        max-width: 92vw;
+        padding: 7px 14px;
+        border-width: 2px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+    }
     /* スマホ(縦/横): DMナレ・フッターヒント・⚙ボタンを縦画面前提に整える。
        JS の compact 条件 (h<=480)||(w<=560) と語彙を一致させる。
        上部レイアウト = ☰(左) / フェーズ pill(中央) / ⚙(右) の3点に整理 */
