@@ -34035,7 +34035,9 @@
     async function runHaigane2Raid() {
       if (sceneFlags.h2_egg) {                       // 卵は塔を出たところで返す。残るのは勝ったときだけ (showResult)
         haiganeChoices.eggReturned = true;
-        currentScenario = Object.assign({}, currentScenario, { clearNarration: haigane2ClearText(true) });   // ⛔ SCENARIOS の表は書き換えない
+        const own = Object.assign({}, currentScenario);   // ⛔ SCENARIOS の表は書き換えない
+        own.clearNarration = haigane2ClearText(true);
+        currentScenario = own;
       }
       await haigane2Say("霧はさっきよりも濃くなっている。蛙の声が、ぴたりと止んでいた。灰色の法衣をまとった者たちが、静かに半円を描いて並ぶ。");
       await haigane2Say("先頭の男が手のひらを掲げた。閉じた目の刺青。「その舌を返せ。それは我らの主の声だ」");
