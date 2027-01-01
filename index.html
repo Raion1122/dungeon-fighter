@@ -2115,6 +2115,22 @@
       background-repeat: no-repeat;
     }
 
+    /* [fireballfx 2027-01-02] ファイアボール専用の実写寄りの炎 (Blender の流体計算を連番に焼いた絵)。
+       外枠は今までのクラスのまま = 位置合わせとズームの決まりを共有し、絵は内側の要素が持つ。 */
+    .fxFireballProjectile.realfx { background: none; box-shadow: none; animation: none; }
+    .fxFireballProjectile.realfx > i {
+      position: absolute; left: 50%; top: 50%;
+      width: 150px; height: 150px; margin: -75px 0 0 -109px;   /* 火の玉の芯 (絵の 73%) を弾の中心へ */
+      transform-origin: 73% 50%;
+      background: url("assets/fireball_fly.webp?v=1") 0 0 / 1200px 150px no-repeat;
+    }
+    .groundFx.fireball-scorch.realfx {
+      background: radial-gradient(ellipse at 50% 52%, rgba(14,9,6,.72) 0%, rgba(20,12,8,.5) 38%, rgba(70,24,6,.22) 58%, rgba(0,0,0,0) 72%);
+      box-shadow: none; border-radius: 0;
+      animation: scorchRealFade 1500ms ease-out forwards;
+    }
+    @keyframes scorchRealFade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+
     /* 着弾爆発リング (3 連) — フォールバック用に存置 */
     .fxFireballRing {
       position: absolute;
@@ -15630,9 +15646,9 @@
 
     // ── 地面の範囲魔法エフェクト管理 ──
     const groundFxElements = [];
-    function spawnGroundFx(originTX, originTY, sizeTilesX, sizeTilesY, kind, durationMs) {
+    function spawnGroundFx(originTX, originTY, sizeTilesX, sizeTilesY, kind, durationMs, extraClass = "") {
       const el = document.createElement("div");
-      el.className = "groundFx " + kind;
+      el.className = "groundFx " + kind + (extraClass ? " " + extraClass : "");
       el.style.width  = (sizeTilesX * TILE_SIZE) + "px";
       el.style.height = (sizeTilesY * TILE_SIZE) + "px";
       enemyLayer.appendChild(el);
@@ -15892,10 +15908,18 @@
     }
 
     // 飛翔火球: from → to を duration で移動、軌跡に光源と火粉
-    function spawnFireballProjectile(fromWX, fromWY, toWX, toWY, durationMs = 380) {
+    function spawnFireballProjectile(fromWX, fromWY, toWX, toWY, durationMs = 380, real = false) {
       return new Promise((resolve) => {
         const ball = document.createElement("div");
         ball.className = "fxFireballProjectile";
+        // [fireballfx] 進む向きへ回した炎の絵 (8 コマの繰り返し)。絵がまだ届いていなければ今までの光の玉のまま
+        let flame = null;
+        if (real && REAL_FIREBALL.ready()) {
+          ball.classList.add("realfx");
+          flame = document.createElement("i");
+          flame.style.transform = `rotate(${Math.atan2(toWY - fromWY, toWX - fromWX)}rad)`;
+          ball.appendChild(flame);
+        }
         vfxHost().appendChild(ball);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
         // 動的光源 (飛翔と一緒に移動)
         const light = addSpellLight({
@@ -15914,6 +15938,7 @@
           ball.style.left = SX(wx) + "px";
           ball.style.top  = SY(wy) + "px";
           light.worldX = wx; light.worldY = wy;
+          if (flame) flame.style.backgroundPosition = `${-150 * (Math.floor(Math.max(0, now - start) / 40) % 8)}px 0px`;
           if (_tracking) trackProjectileTo(wx, wy);   // [camera-focus-v7.4] 弾を追う
           // 火粉軌跡 (5 フレームに 1 回)
           if (Math.random() < 0.5) {
@@ -15953,6 +15978,53 @@
     EXPLOSION_SHEET.img.onload  = () => { EXPLOSION_SHEET.loaded = true; };
     EXPLOSION_SHEET.img.onerror = () => {};   // loaded=false のまま → フォールバック
     EXPLOSION_SHEET.img.src = EXPLOSION_SHEET.src;
+
+    // [fireballfx 2027-01-02] ファイアボールだけの実写寄りの爆発。既定 ON・?fireballfx=0 で今までの絵へ戻す。
+    //   絵は Blender の流体計算を 24 コマに焼いたもの (6 列 × 4 行・1 コマ 384px)。
+    //   ほかの炎の技 (ブレス・火の矢・反射) は explosion_anim.png のまま = ここを通らない。
+    //   絵が届いていなければ ready() が false → 今までの演出へ落ちる (演出は必ず出る)。
+    const REAL_FIREBALL = (() => {
+      let on = true;
+      try { on = new URLSearchParams(location.search).get("fireballfx") !== "0"; } catch {}
+      const load = (src) => { const im = new Image(); if (on) { im.src = src; if (im.decode) im.decode().catch(() => {}); } return im; };
+      const boom = load("assets/fireball_boom.webp?v=1"), fly = load("assets/fireball_fly.webp?v=1");
+      const ok = (im) => im.complete && im.naturalWidth > 0;
+      return { boom, fly, cols: 6, rows: 4, frames: 24, frameMs: 42, size: 500, ready: () => on && ok(boom) && ok(fly) };
+    })();
+
+    // 着弾 (ファイアボール専用)。spawnFireballExplosion と同じ引数・戻り値なし・待たない
+    function spawnRealFireballExplosion(centerWX, centerWY) {
+      const R = REAL_FIREBALL;
+      if (!R.ready()) { spawnFireballExplosion(centerWX, centerWY); return; }
+      window.__fxProbe = { lastExplosion: { wx: centerWX, wy: centerWY, t: performance.now(), real: true } };
+      addSpellLight({
+        worldX: centerWX, worldY: centerWY,
+        inner: 230, outer: 620,
+        strongAlpha: 1.0, midAlpha: 0.8,
+        rgb: "255,190,95",
+        duration: 1000, fadeMs: 900,
+      });
+      const S = R.size, cxW = centerWX - S * 0.025, cyW = centerWY + S * 0.03;   // 絵の重心 (右 2.5%・上 3%) を着弾点へ合わせる
+      const el = document.createElement("div");
+      el.className = "fxExplosionSprite realfx";
+      el.style.width = el.style.height = S + "px";
+      el.style.backgroundImage = `url("${R.boom.src}")`;
+      el.style.backgroundSize = `${S * R.cols}px ${S * R.rows}px`;
+      vfxHost().appendChild(el);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
+      const start = performance.now();
+      (function step(now) {
+        const f = Math.max(0, Math.floor((now - start) / R.frameMs));
+        if (f >= R.frames) { try { el.remove(); } catch {} return; }
+        el.style.backgroundPosition = `${-(f % R.cols) * S}px ${-Math.floor(f / R.cols) * S}px`;
+        el.style.left = SX(cxW) + "px";
+        el.style.top  = SY(cyW) + "px";
+        requestAnimationFrame(step);
+      })(start);
+      const flash = document.createElement("div");
+      flash.className = "fxScreenFlash";
+      vfxHost().appendChild(flash);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
+      setTimeout(() => { try { flash.remove(); } catch {} }, 350);
+    }
 
     // 爆発スプライト再生 (単発: 0→N フレームを 1 巡して消える / カメラ追従 / フォグ上)
     function spawnExplosionSprite(centerWX, centerWY, opts = {}) {
@@ -38111,12 +38183,14 @@
       const centerWX = best.tx * TILE_SIZE + 1.5 * TILE_SIZE;
       const centerWY = best.ty * TILE_SIZE + 1.5 * TILE_SIZE;
       const fromWX = aCX, fromWY = aCY - 8;
-      await spawnFireballProjectile(fromWX, fromWY, centerWX, centerWY, 380);
+      const realFx = REAL_FIREBALL.ready();   // [fireballfx]
+      await spawnFireballProjectile(fromWX, fromWY, centerWX, centerWY, 380, realFx);
 
       // 着弾: 爆発リング + 火柱 + 動的光源 + 衝撃光
-      spawnFireballExplosion(centerWX, centerWY);
+      if (realFx) { spawnRealFireballExplosion(centerWX, centerWY); triggerScreenShake(SHAKE_SPELL.mag, SHAKE_SPELL.dur); }
+      else spawnFireballExplosion(centerWX, centerWY);
       // 焼夷地面 (1.5 秒)
-      spawnGroundFx(best.tx, best.ty, 3, 3, "fireball-scorch", 1500);
+      spawnGroundFx(best.tx, best.ty, 3, 3, "fireball-scorch", 1500, realFx ? "realfx" : "");
       await sleepMs(250);
 
       // 全敵に DEX セーヴ + ダメージ
@@ -43308,9 +43382,10 @@
       // 飛翔 → 着弾 VFX
       const mouthWX = enemy.x + def.displaySize / 2, mouthWY = enemy.y + def.displaySize * 0.32;
       const cWX = (tx0 + blast / 2) * TILE_SIZE, cWY = (ty0 + blast / 2) * TILE_SIZE;
-      await spawnFireballProjectile(mouthWX, mouthWY, cWX, cWY, 380);
-      spawnFireballExplosion(cWX, cWY);
-      if (typeof spawnGroundFx === "function" && meta.el === "fire") spawnGroundFx(tx0, ty0, blast, blast, "fireball-scorch", 1400);
+      const realFx = spellId === "fireball" && REAL_FIREBALL.ready();   // [fireballfx] シャターなどは今までの絵
+      await spawnFireballProjectile(mouthWX, mouthWY, cWX, cWY, 380, realFx);
+      if (realFx) spawnRealFireballExplosion(cWX, cWY); else spawnFireballExplosion(cWX, cWY);
+      if (typeof spawnGroundFx === "function" && meta.el === "fire") spawnGroundFx(tx0, ty0, blast, blast, "fireball-scorch", 1400, realFx ? "realfx" : "");
       triggerScreenShake(SHAKE_SPELL.mag, SHAKE_SPELL.dur);
       await sleepMs(240);
 
