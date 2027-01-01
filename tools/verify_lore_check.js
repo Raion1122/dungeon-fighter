@@ -146,7 +146,11 @@ DRV_SKILL.shamblingMound = 'arcana';
    (goblin / orc と同じ人型の並び・脅威度を出す = 規則 ① bugbear の CR 1)。
    森狼 forestWolf = SRD wolf.md の creature_type: Beast ⇒ 伝承の対象外 (自然の獣 = winterWolf / chimera 等と同じ) ⇒ 下の DRV_NATURE。 */
 DRV_SKILL.bugbearGrash = 'history';
-const DRV_NATURE =['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf', 'forestWolf'];
+/* ★[2027-01-02] 灰鐘 第2話の 3 体 (SRD の creature_type から): ヴェラ・クロウ = thug.md Humanoid ⇒ 歴史 (bandit と同じ) /
+   灰色の手の教団員 = cultist.md Humanoid だが信仰の徒 ⇒ 宗教 (plaguePriest = cult-fanatic と同じ扱い) / 大蛙 = giant-frog.md Beast ⇒ 対象外 (plagueFrog と同じ)。 */
+DRV_SKILL.veraCrow = 'history';
+DRV_SKILL.grayHandCultist = 'religion';
+const DRV_NATURE =['rat', 'plagueFrog', 'ruinSpider', 'direBear', 'chimera', 'griffon', 'umber_hulk', 'minotaur', 'shadowBeast', 'mimic', 'caravanWagon', 'winterWolf', 'forestWolf', 'marshFrog'];
 const DRV_ELEMENT = { 'fire-bolt': 'fire', 'fireball': 'fire', 'burning-hands': 'fire', 'lightning-bolt': 'lightning',
   'lightning-arrow': 'lightning', 'cone-of-cold': 'cold', 'ice-storm': 'cold' };
 /* 習熟 (js/skill-check.js CLASS_PROFICIENCIES の書き写し。(1b) で「渡された全員が宗教を持つ」を独立に見る) */
@@ -171,6 +175,7 @@ const DRV_SLUG = {
   salamander: 'salamander',                 /* ★[2026-12-04] 規則 ① (salamander.md cr: 5.0・火口の社のボス = ボス補正 HP のみ) */
   grick: 'grick', roper: 'roper', shamblingMound: 'shambling-mound',   /* ★[2026-12-05] 規則 ① (grick.md cr: 2.0 / roper.md cr: 5.0 / shambling-mound.md cr: 5.0・地底の菌糸洞の 3 体。ローパー/マウンドはボス補正 HP のみ) */
   forestWolf: 'wolf', bugbearGrash: 'bugbear',   /* ★[2026-12-11] 規則 ① (wolf.md cr: 0.25 = CR 1/4 / bugbear.md cr: 1.0・灰鐘 第1話。グラッシュはボス補正 HP のみ) */
+  marshFrog: 'giant-frog', veraCrow: 'thug', grayHandCultist: 'cultist',   /* ★[2027-01-02] 規則 ① (giant-frog.md cr: 0.25 / thug.md cr: 0.5 / cultist.md cr: 0.125・灰鐘 第2話。HP・AC も元のまま) */
 };
 /* ★[#82 2026-10-03] 本数の期待値 = 着手時 (#76) の数 + 塔の母のワイバーン 2 キー。⛔ 緩めない (≥ にしない)。
    ★[#103 2026-10-28] + コボルドの族長 koboldChief 1 キー (技能あり = history / 脅威度は出さない = 規則 ③)。
@@ -198,8 +203,10 @@ const DRV_SLUG = {
    ★[2026-12-05] + 地底の菌糸洞の 3 体 grick / roper / shamblingMound (3 つとも技能あり = arcana / 脅威度を出す = 規則 ① grick CR2・roper CR5・shambling-mound CR5)。
    数え直し (2026-12-05 のページの ENEMY_TYPES) = 72 キー (技能あり 60 / 対象外 12・cr 50 / 出さない 22)。
    ★[2026-12-11] 灰鐘の修道院 第1話 + グラッシュ bugbearGrash (技能あり = history / 脅威度を出す = 規則 ① bugbear の CR 1) + 森狼 forestWolf (対象外 = beast / 脅威度を出す = 規則 ① wolf の CR 1/4) の 2 キー。
-   数え直し (2026-12-11 のページの ENEMY_TYPES = 74 キー) = 技能あり 61 / 対象外 13・cr 52 / 出さない 22。 */
-const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 3 + 2, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 2 + 3 + 1, N_NATURE = 11 + 1 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1 + 2 + 3 + 2, N_NOCR = 17 + 1 + 2 + 1 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) / ★[固有ボス 2026-11-30 その2] + 鉄面のガルド raiderCaptain (技能あり history・脅威度なし) / ★[候補① 2026-11-29 + 2026-12-04] + 砂塗れの墓守 tombWarden (宗教・CR 3) + サラマンダー salamander (魔法学・CR 5) / ★[2026-12-05] + 菌糸洞 grick/roper/shamblingMound 3 体 (技能あり arcana・脅威度 CR 2/5/5) ⇒ 72 キー / ★[2026-12-11] + 灰鐘 第1話 bugbearGrash (history・CR 1) + forestWolf (対象外 beast・CR 1/4) ⇒ 74 キー (技能あり 61 / 対象外 13・cr 52 / 出さない 22) */
+   数え直し (2026-12-11 のページの ENEMY_TYPES = 74 キー) = 技能あり 61 / 対象外 13・cr 52 / 出さない 22。
+   ★[2027-01-02] 灰鐘の修道院 第2話 + ヴェラ veraCrow (history・CR 1/2) + 教団員 grayHandCultist (religion・CR 1/8) + 大蛙 marshFrog (対象外・CR 1/4) の 3 キー。
+   数え直し (2027-01-02 のページの ENEMY_TYPES = 77 キー) = 技能あり 63 / 対象外 14・cr 55 / 出さない 22。 */
+const N_TYPES = 51 + 2 + 1 + 1 + 3 + 1 + 2 + 1 + 2 + 1 + 1 + 1 + 2 + 3 + 2 + 3, N_SKILL = 40 + 2 + 1 + 1 + 3 + 1 + 1 + 1 + 2 + 1 + 1 + 1 + 2 + 3 + 1 + 2, N_NATURE = 11 + 1 + 1 + 1, N_CRKEYS = 34 + 2 + 1 + 3 + 1 + 2 + 1 + 1 + 2 + 3 + 2 + 3, N_NOCR = 17 + 1 + 2 + 1 + 1;   /* ★[A 2026-11-28] + サハギン 2 種 / ★[候補② 2026-11-29] + 湖底館の亡霊 / ★[固有ボス 2026-11-30] + 秘術の守護者 (技能あり arcana・脅威度なし) / ★[固有ボス 2026-11-30 その2] + 鉄面のガルド raiderCaptain (技能あり history・脅威度なし) / ★[候補① 2026-11-29 + 2026-12-04] + 砂塗れの墓守 tombWarden (宗教・CR 3) + サラマンダー salamander (魔法学・CR 5) / ★[2026-12-05] + 菌糸洞 grick/roper/shamblingMound 3 体 (技能あり arcana・脅威度 CR 2/5/5) ⇒ 72 キー / ★[2026-12-11] + 灰鐘 第1話 bugbearGrash (history・CR 1) + forestWolf (対象外 beast・CR 1/4) ⇒ 74 キー (技能あり 61 / 対象外 13・cr 52 / 出さない 22) */
 /* 規則 ③ = 表に載せない (脅威度を出さない) 18 キー (★[#103] koboldChief = SRD に族長は無い) */
 const DRV_NO_CR = ['goblinShaman', 'goblinBrute', 'goblinKing', 'goblinChariot', 'orcShaman', 'orcBerserker', 'garrock', 'banditMage',
   'lizardPriest', 'swampNovice', 'lizardChieftain', 'stoneLegionary', 'sovereignEye', 'shadowBeast', 'direBear', 'umber_hulk', 'caravanWagon',

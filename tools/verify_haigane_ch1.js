@@ -344,16 +344,20 @@ async function runPass(puppeteer, browserPath) {
       const H = window.DFHandout;
       const cat = H ? H.catalog : null;
       const withArt = cat ? cat.filter(c => !!c.art).length : -1;
+      /* ★[2027-01-02] 第2話で 8 枚 (2・3・4・5・6・14・18・19) に絵が付いた。1 話の 9 枚はそれを除いて数える = 1 話の絵が欠けても、2 話の絵に紛れて緑にならない */
+      const CH2_ART = [2, 3, 4, 5, 6, 14, 18, 19];
+      const artCh1 = cat ? cat.filter(c => !!c.art && CH2_ART.indexOf(c.n) < 0).length : -1;
+      const artCh2 = cat ? cat.filter(c => !!c.art && CH2_ART.indexOf(c.n) >= 0).length : -1;
       const c23 = H ? H.get(23) : null;
       return {
         hasH: !!H, hasTV: !!window.__haiganeTV, enabled: H ? H.isEnabled() : null,
-        catN: cat ? cat.length : -1, withArt,
+        catN: cat ? cat.length : -1, withArt, artCh1, artCh2,
         say23: (c23 && Array.isArray(c23.say)) ? c23.say.length : -1,
         tvEnabled: window.__haiganeTV ? window.__haiganeTV.enabled() : null,
       };
     });
     check('(0a) DFHandout / __haiganeTV が露出・器が有効', g0.hasH && g0.hasTV && g0.enabled === true && g0.tvEnabled === true, JSON.stringify(g0));
-    check('(0c) カタログ 27 件 (本番の実体) / 絵つき 9 枚 / マレン (23) の噂 4 本', g0.catN === 27 && g0.withArt === 9 && g0.say23 === 4, 'catN=' + g0.catN + ' art=' + g0.withArt + ' say23=' + g0.say23);
+    check('(0c) カタログ 27 件 (本番の実体) / 絵つき = 1 話の 9 枚 + 2 話の 8 枚 / マレン (23) の噂 4 本', g0.catN === 27 && g0.artCh1 === 9 && g0.artCh2 === 8 && g0.withArt === 17 && g0.say23 === 4, 'catN=' + g0.catN + ' art=' + g0.withArt + ' (1話 ' + g0.artCh1 + '・2話 ' + g0.artCh2 + ') say23=' + g0.say23);
 
     // §1 カードの器: 裏→めくり→表 / 噂 N/4
     const c1 = await page.evaluate(async () => {

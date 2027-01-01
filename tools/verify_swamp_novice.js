@@ -759,6 +759,8 @@ async function runSuite(browser, port, label) {
     /* ★[灰鐘 第1話 2026-12-13] 長編「灰鐘の修道院」第1話の専用テーマ (着手前 cdaaf91 に無いキー = (4b2) は「差分あり」と数える)。
      *   全数走査 (329本・main 5a588b5) の素 (4b) で差分として出た = 沼の司祭チケットが触ったのではなく、灰鐘の追加が正当に足した絵。 */
     'haigane-ch1': '#灰鐘 第1話 (2026-12-11 4651985) 狼煙の村を新設 (n0big 燃える納屋 / n1big ゴブリンの巣 / n2big 頭目の間)',
+    /* ★[灰鐘 第2話 2027-01-02] 同じく新しいテーマ (着手前 cdaaf91 に無いキー = (4b2) は「差分あり」と数える)。 */
+    'haigane-ch2': '#灰鐘 第2話 (2027-01-02 25a24e6) 霧沼の見張り塔を新設 (a1big 霧沼と塔の前 / a2big 塔の中)',
   };
   const otherThemes = Object.keys(cat).filter(t => t !== 'lizard-swamp' && !THEME_EXCEPTIONS[t]);
   const themeDiff = baseCat ? otherThemes.filter(t => JSON.stringify(cat[t]) !== JSON.stringify(baseCat[t])) : null;

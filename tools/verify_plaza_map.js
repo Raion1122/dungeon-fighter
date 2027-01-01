@@ -832,6 +832,18 @@ async function mainFlow(browser, vpName) {
       for (const re of DROP101) { const m = s.match(re); if (m && m.length === 1) s = s.replace(re, ''); }
       return s;
     };
+    /* ★[2027-01-02 灰鐘 第2話] npc-crowd.js に粉ひきの息子トビーの配列 HAIGANE_TOBY (別の配列) と公開行の 1 語を**足した**。
+     *   基準 NPC_REV は動かさず、その 2 か所だけを取り除いた残りが基準とバイト一致 = ほかの住人は 1 バイトも動いていない、を見る。
+     *   ⚠ どちらも 0 回か 1 回だけ取り除く。2 回以上当たったら取り除かない (= 赤になる)。 */
+    const DROP_TOBY = [
+      /\n  \/\* ★\[2027-01-02 灰鐘 第2話\] 粉ひきの息子トビー[^\n]*\n   \*[^\n]*\n  var HAIGANE_TOBY = \[\n    \{ key: "toby",[^\n]*\n[^\n]*\n[^\n]*\n  \];\n/g,
+      / HAIGANE_TOBY: HAIGANE_TOBY,/g,
+    ];
+    const dropToby = (rel, s) => {
+      if (rel !== 'js/npc-crowd.js') return s;
+      for (const re of DROP_TOBY) { const m = s.match(re); if (m && m.length === 1) s = s.replace(re, ''); }
+      return s;
+    };
     const b5 = ['js/tavern-map.js', 'js/town-map.js', 'town.html', 'js/npc-crowd.js'].map((rel) => {
       const now = frozen(rel);
       if (rel === 'town.html' || rel === 'js/npc-crowd.js') {
@@ -839,12 +851,12 @@ async function mainFlow(browser, vpName) {
            (town.html = c310d8c 以降の UI 重厚感 Phase1-3 等 / npc-crowd.js = 灰鐘の御者・宿 v2 ブロックの追加・書き換え を、正当な差として拾わないため)。
            SHELL は既に #100 PLAZA / #101 / #102 / 灰鐘を含むので drop100 / drop101 / undo102 は当てない。
            残る闇市由来の JS 2 本 (tavern-map / town-map) は従来どおり c310d8c (BASE) とバイト一致 = 闇市側は無傷。 */
-        return { rel, same: lf(now) === lf(SHELL[rel]), raw: Buffer.compare(now, SHELL[rel]) === 0, bytes: now.length, base: SHELL_REVS[rel] };
+        return { rel, same: dropToby(rel, lf(now)) === lf(SHELL[rel]), raw: Buffer.compare(now, SHELL[rel]) === 0, bytes: now.length, base: SHELL_REVS[rel] };
       }
       const base = BASE[rel];
       return { rel, same: drop100(rel, lf(now)) === lf(base), raw: Buffer.compare(now, base) === 0, bytes: now.length, base: BASE_REV };
     });
-    check('(5b) js/tavern-map.js / js/town-map.js は ' + BASE_REV + ' (闇市側・バイト一致)・town.html は ' + SHELL_REV + '・js/npc-crowd.js は ' + NPC_REV + ' とバイト一致 (LF に揃えて)', b5.every((x) => x.same), b5);
+    check('(5b) js/tavern-map.js / js/town-map.js は ' + BASE_REV + ' (闇市側・バイト一致)・town.html は ' + SHELL_REV + '・js/npc-crowd.js は ' + NPC_REV + ' とバイト一致 (LF に揃えて・灰鐘 第2話のトビーを足した 2 か所だけ除く)', b5.every((x) => x.same), b5);
     const parts5c = [['const PLAZA_ITEMS_TV = {', '\n  };'], ['const PLAZA_ITEMS_COMMON_TV = {', '\n  };'], ['function refreshPlazaStock(', '\n  }\n']].map(([a, z]) => {
       const n = sliceTo(tvNow, a, z), bb = sliceTo(tvBase, a, z);
       return { from: a, len: n && n.length, same: !!n && n.length > 200 && n === bb };

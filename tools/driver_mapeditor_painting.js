@@ -536,9 +536,10 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
        *   灰鐘 haigane-ch1 がテーマへ加わった間に同期されず golden が 13 のまま腐っていた (4 件赤)。
        *   実態へ合わせて **18 テーマ**へ: + 霧の湖畔の廃屋敷 misty-manor 1 + 砂漠の墳墓 desert-tomb 1 +
        *   火口の社 crater-shrine 1 + 地底の菌糸洞 fungal-cave 1 + 灰鐘 第1話 haigane-ch1 1 = 18。
+       * ★[2027-01-02] + 灰鐘 第2話 haigane-ch2 1 = 19。
        *   ⭐ 本筋 6 は名前で数えず「中核 4 キーを持つテーマ」で数える (下の filter)。新テーマは全部 SIDE 扱い。 */
-      check('§1 1a ★paintingEntries() が本編カタログを 1 件も落としていない / 18 テーマ (本筋 6 + 本筋外 12: 塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・難破船・廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話)',
-        CAT_N > 0 && c1.n === CAT_N && c1.n >= 24 && c1.themes.length === 18 &&
+      check('§1 1a ★paintingEntries() が本編カタログを 1 件も落としていない / 19 テーマ (本筋 6 + 本筋外 13: 塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・難破船・廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話・第2話)',
+        CAT_N > 0 && c1.n === CAT_N && c1.n >= 24 && c1.themes.length === 19 &&
         c1.themes.filter(t => ['1', '2', 'n4', 'n7'].every(k => (c1.byTheme[t] || []).indexOf(k) >= 0)).length === 6,
         'n=' + c1.n + ' index.html の実数=' + CAT_N + ' themes=' + c1.themes.join(','));
       /* ⚠ 完全一致 (=== ['1','2','n4','n7']) だと**キーを 1 つ増やしただけで赤くなる**。
@@ -557,9 +558,12 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
        *   (desert-tomb は +n2big・haigane-ch1 は +a0big/a1big/n2big = **超集合**なので n0big/n1big 要求は満たす)。 */
       const SIDE_THEMES = ['tower-mother', 'kobold-warren', 'lost-cargo', 'silent-tomb', 'witch-hut', 'frost-hold', 'sea-wreck',
                            'misty-manor', 'desert-tomb', 'crater-shrine', 'fungal-cave', 'haigane-ch1'];
-      check('§1 1a2 ★本筋 6 テーマが 1 / 2 / n4 / n7 の 4 キーをそろえている (取りこぼしゼロ) / 本筋外 12 (塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・難破船・廃屋敷・墳墓・火口の社・菌糸洞・灰鐘) は n0big / n1big をそろえている',
-        c1.themes.filter(t => SIDE_THEMES.indexOf(t) < 0).length === 6 &&
-        c1.themes.filter(t => SIDE_THEMES.indexOf(t) < 0).every(t => ['1', '2', 'n4', 'n7']
+      /* ★[2027-01-02] 灰鐘 第2話は絵が 2 枚で、鍵の名前が a1big (霧沼と塔の前 = 行きと来襲の両方) / a2big (塔の中)。自分の 2 枚を要求する (⛔ 上の要求は緩めない) */
+      const isSide = (t) => SIDE_THEMES.indexOf(t) >= 0 || t === 'haigane-ch2';
+      check('§1 1a2 ★本筋 6 テーマが 1 / 2 / n4 / n7 の 4 キーをそろえている (取りこぼしゼロ) / 本筋外 12 (塔の母・巣穴・積み荷・墓所・魔女の小屋・霜の巨人の砦・難破船・廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話) は n0big / n1big・灰鐘 第2話は a1big / a2big をそろえている',
+        c1.themes.filter(t => !isSide(t)).length === 6 &&
+        ['a1big', 'a2big'].every(k => (c1.byTheme['haigane-ch2'] || []).indexOf(k) >= 0) &&
+        c1.themes.filter(t => !isSide(t)).every(t => ['1', '2', 'n4', 'n7']
           .every(k => (c1.byTheme[t] || []).indexOf(k) >= 0)) &&
         SIDE_THEMES.every(st => ['n0big', 'n1big'].every(k => (c1.byTheme[st] || []).indexOf(k) >= 0)), J(c1.byTheme));
       check('§1 1b 山場 (key=1) 6 件がすべて tw=20 / th=16',
@@ -673,8 +677,8 @@ const inRect = (s, rc) => (s.ty >= rc[0] && s.ty <= rc[2] && s.tx >= rc[1] && s.
       });
       /* ★P3: 在庫の総数を直書きしない。UI は「カタログ全件 + 『なし』1 件」であるべきなので、
        *   基準は上で index.html から数えた CAT_N (別経路なので両方が同じ誤りを共有しない)。 */
-      check('§3 3e ★paintSel = 「なし」+ カタログ全件 / optgroup 18 (テーマごと。本筋 6 + 本筋外 12・★[2026-12-13 項目3] 廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話を同期)',
-        ui.options === CAT_N + 1 && ui.groups.length === 18,
+      check('§3 3e ★paintSel = 「なし」+ カタログ全件 / optgroup 19 (テーマごと。本筋 6 + 本筋外 13・★[2026-12-13 項目3] 廃屋敷・墳墓・火口の社・菌糸洞・灰鐘 第1話を同期・★[2027-01-02] 灰鐘 第2話)',
+        ui.options === CAT_N + 1 && ui.groups.length === 19,
         'options=' + ui.options + ' 期待=' + (CAT_N + 1) + ' groups=' + J(ui.groups));
       check('§3 3f optgroup の label は M.THEMES の name (themeSel と同じ表記)',
         ui.groups.length > 0 && ui.groups.every(g => ui.themeNames.indexOf(g) >= 0), J(ui.groups));
