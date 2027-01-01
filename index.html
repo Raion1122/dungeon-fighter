@@ -16007,6 +16007,7 @@
       const S = R.size, cxW = centerWX - S * 0.025, cyW = centerWY + S * 0.03;   // 絵の重心 (右 2.5%・上 3%) を着弾点へ合わせる
       const el = document.createElement("div");
       el.className = "fxExplosionSprite realfx";
+      el.style.transformOrigin = "0 0";   // 引いた画面 (body.zoomed) の決まりは中心合わせを消すので、ここで両方をまとめて持つ
       el.style.width = el.style.height = S + "px";
       el.style.backgroundImage = `url("${R.boom.src}")`;
       el.style.backgroundSize = `${S * R.cols}px ${S * R.rows}px`;
@@ -16016,12 +16017,14 @@
         const f = Math.max(0, Math.floor((now - start) / R.frameMs));
         if (f >= R.frames) { try { el.remove(); } catch {} return; }
         el.style.backgroundPosition = `${-(f % R.cols) * S}px ${-Math.floor(f / R.cols) * S}px`;
+        el.style.transform = `scale(${camZ}) translate(-50%, -50%)`;
         el.style.left = SX(cxW) + "px";
         el.style.top  = SY(cyW) + "px";
         requestAnimationFrame(step);
       })(start);
       const flash = document.createElement("div");
       flash.className = "fxScreenFlash";
+      flash.style.transform = "none";   // 引いた画面でも全体を照らす
       vfxHost().appendChild(flash);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
       setTimeout(() => { try { flash.remove(); } catch {} }, 350);
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* shot_fireball.js — ファイアボールの演出を本番の allyFireball で撃ち、画面を録る (新旧の見比べ用)。
- *   node tools/shot_fireball.js --out <フォルダ> [--fx 0|1] [--by ally|enemy] [--port N] [--w 1280 --h 800] [--browser <path>]
+ *   node tools/shot_fireball.js --out <フォルダ> [--fx 0|1] [--by ally|enemy] [--port N] [--w 1280 --h 800] [--zoom 0.5] [--browser <path>]
  * 終了コード 0 = 撮れた + ページのエラー 0 + 演出の部品が残っていない + 新旧が指定どおり。 */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
@@ -25,7 +25,7 @@ const PARTY = [['warrior', true, 'front', null], ['mage', false, 'back', 'ミラ
     await pg.goto(`http://localhost:${PORT}/index.html?fireballfx=${FX}`, { waitUntil: 'domcontentloaded' });
     await pg.waitForFunction("typeof allies!=='undefined'&&allies.length>0&&typeof createEnemy==='function'&&!!mapData", { timeout: 45000 });
     await new Promise((r) => setTimeout(r, 2500));
-    const st = await pg.evaluate(() => {
+    const st = await pg.evaluate((zoom) => { if (zoom) setCamZoom(zoom);
       const css = document.createElement('style'); css.textContent = '#resultOverlay,#dmMessage,#dmNarration{display:none!important}'; document.head.appendChild(css);   // 録画の都合で戦闘を止めるので、負けの札を隠す
       gameOver = true; try { encounterActive = false; } catch (e) {} window.moveEnemies = function () {};
       const T = TILE_SIZE; let b = { n: -1 };   // 9×5 マスの中でいちばん床の多い所
@@ -38,8 +38,8 @@ const PARTY = [['warrior', true, 'front', null], ['mage', false, 'back', 'ミラ
       encounterEnemyIndices = made.slice(); window.__made = made;
       const z = (typeof camZ === 'number' && camZ) || 1, cx = (b.tx + 4.6) * T, cy = (b.ty + .9) * T;   // カメラを術者と着弾点のあいだに固定する
       window.computeCameraTarget = function () { camTargetX = cx - (innerWidth * .58) / z; camTargetY = cy - (innerHeight * .46) / z; }; snapCamera();
-      return { b, real: REAL_FIREBALL.ready() };
-    });
+      return { b, real: REAL_FIREBALL.ready(), z: camZ };
+    }, +arg('zoom', '0'));
     await new Promise((r) => setTimeout(r, 900));
     const cdp = await pg.createCDPSession(), shots = []; cdp.on('Page.screencastFrame', (f) => { shots.push([f.metadata.timestamp, f.data]); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
