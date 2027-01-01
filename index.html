@@ -538,6 +538,16 @@
       100% { transform: scale(2.6); opacity: 0; }
     }
 
+    /* [missilefx 2027-01-02] 実写寄りの魔力の矢 (Blender の絵)。外枠は今までの .fxMissile のまま = 中心とズームの決まりを共有し、絵は内側が持つ。 */
+    .fxMissile.realfx { background: none; box-shadow: none; }
+    .fxMissile.realfx > i {
+      position: absolute; left: 50%; top: 50%;
+      width: 208px; height: 104px; margin: -52px 0 0 -178px;   /* 結晶 (絵の 85.6%) を弾の中心へ */
+      transform-origin: 85.6% 50%;
+      background: url("assets/missile_fly.webp?v=1") 0 0 / 832px 208px no-repeat;
+    }
+    .fxMissileTrail { position: absolute; pointer-events: none; z-index: 6; transform-origin: 0 0; }
+
     /* ── エイムドショット: 緑の矢 + 赤い照準線 ── */
     .fxArrow {
       position: absolute;
@@ -15492,13 +15502,77 @@
     }
 
     // ── マジックミサイル: 1発の光弾を弧軌道で飛ばす ──
-    function spawnMagicMissile(fromX, fromY, toX, toY, durationMs = 600) {
+    // [missilefx 2027-01-02] マジックミサイルの新しい絵。既定 ON・?missilefx=0 で今までの光の玉へ戻す。
+    //   fly = 光の矢 8 コマ (4 列 × 2 行)・hit = 着弾 16 コマ (4 列 × 4 行)。絵が届いていなければ ready() が false → 今までの絵。
+    const REAL_MISSILE = (() => {
+      let on = true;
+      try { on = new URLSearchParams(location.search).get("missilefx") !== "0"; } catch {}
+      const load = (src) => { const im = new Image(); if (on) { im.src = src; if (im.decode) im.decode().catch(() => {}); } return im; };
+      const fly = load("assets/missile_fly.webp?v=1"), hit = load("assets/missile_hit.webp?v=1");
+      const ok = (im) => im.complete && im.naturalWidth > 0;
+      return { fly, hit, ready: () => on && ok(fly) && ok(hit) };
+    })();
+    // 着弾の光 (待たない・カメラとズームに付いていく)
+    function spawnRealMissileHit(wx, wy, S) {
+      const el = document.createElement("div"); el.className = "fxExplosionSprite realfx";
+      el.style.width = el.style.height = S + "px"; el.style.transformOrigin = "0 0";
+      el.style.backgroundImage = `url("${REAL_MISSILE.hit.src}")`; el.style.backgroundSize = `${S * 4}px ${S * 4}px`;
+      vfxHost().appendChild(el);
+      const start = performance.now();
+      (function step(now) {
+        const f = Math.max(0, Math.floor((now - start) / 32));
+        if (f >= 16) { el.remove(); return; }
+        el.style.backgroundPosition = `${-(f % 4) * S}px ${-Math.floor(f / 4) * S}px`;
+        el.style.transform = `scale(${camZ}) translate(-50%, -50%)`;
+        el.style.left = SX(wx) + "px"; el.style.top = SY(wy) + "px";
+        requestAnimationFrame(step);
+      })(start);
+    }
+    // 弾の通った跡に残る光の帯 (自分で消える)。pos(t) = 軌道の世界座標
+    function spawnRealMissileTrail(pos, durationMs) {
+      const N = 48, pts = Array.from({ length: N + 1 }, (_, i) => pos(i / N)), pad = 24, LIFE = 320;
+      const x0 = Math.min(...pts.map(p => p[0])) - pad, y0 = Math.min(...pts.map(p => p[1])) - pad;
+      const cv = document.createElement("canvas"); cv.className = "fxMissileTrail";
+      cv.width = Math.ceil(Math.max(...pts.map(p => p[0])) + pad - x0); cv.height = Math.ceil(Math.max(...pts.map(p => p[1])) + pad - y0);
+      const g = cv.getContext("2d"); if (!g) return;
+      enemyLayer.appendChild(cv);
+      const start = performance.now();
+      (function step(now) {
+        const el = Math.max(0, now - start);
+        if (el > durationMs + LIFE || !cv.parentNode) { cv.remove(); return; }
+        cv.style.left = SX(x0) + "px"; cv.style.top = SY(y0) + "px"; cv.style.transform = `scale(${camZ})`;
+        g.clearRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+        for (let i = 0; i < N; i++) {
+          const age = el - (i + 1) / N * durationMs;
+          if (age < 0 || age > LIFE) continue;
+          const k = 1 - age / LIFE;
+          for (const [w, c] of [[15, "60,70,255," + .13 * k], [7, "80,150,255," + .30 * k], [2.2, "210,240,255," + .8 * k * k]]) {
+            g.strokeStyle = `rgba(${c})`; g.lineWidth = w * (.35 + .65 * k);
+            g.beginPath(); g.moveTo(pts[i][0] - x0, pts[i][1] - y0); g.lineTo(pts[i + 1][0] - x0, pts[i + 1][1] - y0); g.stroke();
+          }
+        }
+        requestAnimationFrame(step);
+      })(start);
+    }
+
+    function spawnMagicMissile(fromX, fromY, toX, toY, durationMs = 600, shot = 0) {
       const el = document.createElement("div");
       el.className = "fxMissile";
       enemyLayer.appendChild(el);
       // 弧軌道のためのランダム化 (左右どちら/曲り具合)
-      const curveSign = (Math.random() < 0.5) ? 1 : -1;
-      const curveAmp  = 26 + Math.random() * 36;  // 26〜62px
+      let curveSign = (Math.random() < 0.5) ? 1 : -1;
+      let curveAmp  = 26 + Math.random() * 36;  // 26〜62px
+      // [missilefx] 新しい絵では 3 発が上・下・まん中寄りへ分かれて飛ぶ (かかる時間と着く所は同じ)
+      const real = REAL_MISSILE.ready();
+      let bolt = null;
+      if (real) {
+        curveSign = shot % 2 ? 1 : -1; curveAmp = shot % 3 === 2 ? 14 + curveAmp * .3 : 30 + curveAmp;
+        const gap = Math.hypot(toX - fromX, toY - fromY); curveAmp *= Math.min(1, gap / 300);   // 近い相手には大回りしない
+        el.classList.add("realfx"); bolt = document.createElement("i"); el.appendChild(bolt);
+        const L = gap || 1, nx = -(toY - fromY) / L, ny = (toX - fromX) / L;
+        spawnRealMissileTrail(t => { const o = Math.sin(t * Math.PI) * curveAmp * curveSign; return [fromX + (toX - fromX) * t + nx * o, fromY + (toY - fromY) * t + ny * o]; }, durationMs);
+        spawnRealMissileHit(fromX, fromY, 84);   // 杖の先の光
+      }
       const startTime = performance.now();
       const _tracking = beginProjectileTrack(fromX, fromY, toX, toY, durationMs);   // [camera-focus-v7.4] 弾追従をクレーム
       // Phase 2-I: 飛翔中の動的光源 (青紫の魔力光が暗闇を照らす)
@@ -15521,13 +15595,18 @@
           const cy = fromY + dy * t + py * offset;
           el.style.left = SX(cx) + "px";
           el.style.top  = SY(cy) + "px";
+          if (bolt) {   // 軌道の向きへ回す・コマを送る・出だしは小さく
+            const dv = Math.cos(t * Math.PI) * Math.PI * curveAmp * curveSign, f = Math.floor(Math.max(0, now - startTime) / 34) % 8;
+            bolt.style.transform = `rotate(${Math.atan2(dy + py * dv, dx + px * dv)}rad) scale(${Math.min(1, .35 + t * 3)})`;
+            bolt.style.backgroundPosition = `${-208 * (f % 4)}px ${-104 * (f >> 2)}px`;
+          }
           if (light) { light.worldX = cx; light.worldY = cy; }
           if (_tracking) trackProjectileTo(cx, cy);   // [camera-focus-v7.4] 弾を追う
           if (t < 1) requestAnimationFrame(step);
           else {
             if (_tracking) { trackProjectileTo(cx, cy); endProjectileTrack(); }   // [camera-focus-v7.4] 着弾点で保持→占有解放
-            el.classList.add("burst");
-            setTimeout(() => el.remove(), 280);
+            if (real) { el.remove(); spawnRealMissileHit(toX + [-10, 12, 0][shot % 3], toY + [-8, 6, 0][shot % 3], shot % 3 === 2 ? 290 : 210); }
+            else { el.classList.add("burst"); setTimeout(() => el.remove(), 280); }
             resolve();
           }
         }
@@ -15540,7 +15619,7 @@
       for (let i = 0; i < count; i++) {
         promises.push((async () => {
           await sleepMs(i * staggerMs);
-          await spawnMagicMissile(fromX, fromY, toX, toY);
+          await spawnMagicMissile(fromX, fromY, toX, toY, 600, i);
         })());
       }
       await Promise.all(promises);
