@@ -180,11 +180,10 @@
   var HAIGANE_INN = _innmapOff ? HAIGANE_INN_V1 : HAIGANE_INN_V2;
 
   /* ★[2027-01-02 灰鐘 第2話] 粉ひきの息子トビー。**別の配列** = 2 話を受けられるようになったときだけ tavern.html の haiganeInnCrowdToday が足す。
-   *   立ち位置 = 戸口 (7,8) の東の樽 (9,8) の手前 (新しい宿 15x10 の座標)。⚠ 絵は仮 (町の子供)。描き下ろしが届いたら sprite の行だけ差し替える
-   *   (歩き 6 コマ 1 段などで段数が変わるときは sheetRows も)。 */
+   *   立ち位置 = 戸口 (7,8) の東の樽 (9,8) の手前 (新しい宿 15x10 の座標)。絵は codex1 の描き下ろし (576x480 = sheetRows:5)。 */
   var HAIGANE_TOBY = [
     { key: "toby", kind: "stand", tile: [9, 8], dx: -40, dy: 0, face: "left",
-      sprite: "assets/villager_boy_walk.png", hold: 1,
+      sprite: "assets/toby_anim.png", sheetRows: 5, hold: 1,
       say: "沼には大きな蛙がいるんだって！ 食べられないでね！" }
   ];
 

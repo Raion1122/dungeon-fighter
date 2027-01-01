@@ -861,6 +861,29 @@ GRIDS = {
         #    この在庫へ落ちて graph-painting-aspect の warning を出し driver_graph_p6 (2c-haigane-ch1) が赤くなる)。
         #   ⭐ 39x23 は廃坑 goblin-mine n1 (N1=39x23) と同サイズだが、既存のどの行とも比が一致しないので新規。
     },
+    # ★[2027-01-02] 第2話「霧沼の見張り塔」の 2 枚。Codex ではなく **Blender で作った絵** (df-duet/blender-chapel)。
+    #   マス目の線を 1 本も描いていない絵をそのまま貼る ("lines": False)。線を探す 3 指標は測れないので、
+    #   代わりに「素材の寸法がマス数 x 64px とぴったり同じ」を条件にする。マス目はゲームの側が床の上に引く。
+    "haigane-marsh": {
+        "src": r"..\..\..\AppData\Local\df-duet\notes\2027-01-02_haigane-ch2-maps\haigane-ch2-marsh-nogrid.png",
+        "out": "room_haigane-ch2_a1_map",     # ★貼り先 = 第2話 n0「霧沼」と n2「塔の前・来襲」(a1big)
+        "desc": "霧沼と塔の前 (西の端から木道が row 10〜11 を東へ・北に島 2 つ・東に円い見張り塔・南向きの扉の前が来襲の空き地)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (33, 22),
+        "tile": 64,
+        "lines": False,
+    },
+    "haigane-tower": {
+        "src": r"..\..\..\AppData\Local\df-duet\notes\2027-01-02_haigane-ch2-maps\haigane-ch2-tower-nogrid.png",
+        "out": "room_haigane-ch2_a2_map",     # ★貼り先 = 第2話 n1「見張り塔」(a2big)
+        "desc": "塔の中 (左の円 = 1 階の野営地・中央の上 = 崩れた書庫・中央の下 = 屋上の刻文・右 = 水没した礼拝室。水は腰までなので歩ける)",
+        "phase": (0.00, 0.00),
+        "period": (64.000, 64.000),
+        "cells": (39, 23),
+        "tile": 64,
+        "lines": False,
+    },
     # ──────────────────────────────────────────────────────────────────────────────
     #   ★[2026-12-14 コボルドの巣穴マップ廃坑縮尺化] 旧 warren-hill / warren-altar (丘 23x15 / 祭壇 23x16) を
     #   道中 1 枚 (33x22) + 巣穴 1 枚 (39x23) へ畳む = 廃坑 goblin-mine・灰鐘 haigane-ch1 と同縮尺。
@@ -1311,7 +1334,12 @@ def bake(spec, tile, out_dir, quality, fmt):
     print(f"    倍率   = 横 x{sx:.4f} / 縦 x{sy:.4f}  → 非等方の歪み {abs(sx/sy-1)*100:.2f}%")
     print(f"    焼上り = {ow} x {oh}  (1 マス {tile}px)")
 
-    res = verify(baked, tile)
+    if spec.get("lines", True):
+        res = verify(baked, tile)
+    else:   # マス目の線が無い絵: 線の代わりに、素材がマス数ぴったりの寸法 (= 等倍・ずれなし) かを見る
+        exact = im.size == (ow, oh) and (left, top) == (0, 0)
+        print(f"    {'OK' if exact else 'NG'} 線の無い絵: 素材の寸法 = {cols}x{rows} マス x {tile}px ちょうど")
+        res = {"寸法": {"ok": exact}}
 
     ext = "jpg" if fmt == "jpeg" else "png"
     out = os.path.join(out_dir, f"{spec['out']}.{ext}")

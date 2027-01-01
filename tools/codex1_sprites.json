@@ -425,6 +425,30 @@
       "attack_dir": "haigane-coachman/haigane-coachman-walk-right-6-v1",
       "note": "長編「灰鐘の修道院」の辺境の御者 (2026-12-08 納品・2026-12-10 取り込み・依頼文 codex1/requests/2026-12-08_haigane-villagers.md)。⭐ 銀の鹿亭 (tavern) に立ち、廃坑クリア後だけ出て村へ連れていく NPC (REUNION 型の別配列・項目3)。maren と同じ作り (map-walk の crowd・walk 6 コマのみ・format:\"enemy\" で `coachman_anim.png` 出力・attack_dir=walk_dir で row 3=walk)。素材実測 = canvas 512x724・walk max_bbox 238x430 (aspect 0.55)。char_ratio 0.61 = 成人の町人と同格。判断2 は maren を参照。"
     },
+    {
+      "key": "veraCrow", "out": "assets/veraCrow_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.8, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "haigane-vera/haigane-vera-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "haigane-vera/haigane-vera-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "長編「灰鐘の修道院」第2話 (haigane-ch2) の盗賊の頭目ヴェラ・クロウ (2027-01-02 納品・採用・取り込み)。codex1 (dnd-monster-sprites) 描き下ろし・メイス。bugbearGrash と同じ作り (-aligned の walk/attack を glob で指す)"
+    },
+    {
+      "key": "grayHandCultist", "out": "assets/grayHandCultist_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.8, "scale_from": "walk", "center": "feet-fit",
+      "attack_scale": "auto",
+      "walk_dir": "haigane-cultist/haigane-cultist-walk-attack-right-6-aligned/*walk*frame-*.png",
+      "attack_dir": "haigane-cultist/haigane-cultist-walk-attack-right-6-aligned/*attack*frame-*.png",
+      "note": "長編「灰鐘の修道院」の灰色の手の教団員 (2027-01-02 納品・採用・取り込み)。灰色の法衣・シミター。第2話の来襲から出る。veraCrow と同じ作り"
+    },
+    {
+      "key": "toby", "out": "assets/toby_anim.png", "format": "enemy",
+      "cell": 96, "cols": 6, "char_ratio": 0.46, "scale_from": "walk", "center": "feet",
+      "attack_scale": 1.0,
+      "walk_dir": "haigane-toby/haigane-toby-walk-right-6-v1/*safe-frame-*.png",
+      "attack_dir": "haigane-toby/haigane-toby-walk-right-6-v1/*safe-frame-*.png",
+      "note": "長編「灰鐘の修道院」第2話から宿に立つ粉ひきの息子トビー (2027-01-02 納品・採用・取り込み)。maren と同じ作り (walk 6 コマのみ・row 3=walk)。⭐ 子供なので char_ratio は大人の宿の人 (0.61) の 3/4"
+    },
 
     {
       "key": "warrior", "out": "assets/warrior_walk.png", "attack_out": "assets/warrior_attack.png",
