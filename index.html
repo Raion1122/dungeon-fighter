@@ -1852,6 +1852,10 @@
       filter: drop-shadow(0 0 6px rgba(0,0,0,0.7));
     }
     .haigane2Npc.faceLeft { transform: scaleX(-1); }
+    @media (max-width: 560px), (max-height: 480px) {
+      html.haigane2Fit { overflow: hidden; }
+      html.haigane2Fit body { position: fixed; inset: 0; width: 100%; height: 100%; }
+    }
     /* ★[#83] 塔の母 — .sce1Captive の基底を写した別 class (⚠ .sce1Captive を付けない =
      *   driver_graph_sce1 / graph_reentry / sce1_events が querySelectorAll('.sce1Captive') で数える)。
      * ⚠ 老婆のシートは 3 段目 (右向き) にしか中身が無い (0〜2 段は透明)。背景の位置は JS が
@@ -15157,7 +15161,7 @@
        * ⚠ 経験値 600 は仮。巻物は haigane2OnClear が渡す。spawns は ?graph=0 の退避先。 */
       "haigane-ch2": {
         title: "霧沼の見張り塔",
-        flavor: "霧沼に沈む修道院の見張り塔へ向かい、灰色の手より先に、預けられた『鐘の舌』を見つけ出せ",
+        flavor: "灰色の手より先に、塔で『鐘の舌』を探せ",   // スマホ縦では 3 行目からフェーズの札に隠れるので、2 行に収まる長さにする
         perceptionDC: 12,
         trapCount: 0,
         hiddenChestCount: 0,
@@ -29638,7 +29642,7 @@
         sayLine("boss.appear", enemies[bossIdx], { eventKey: enemies[bossIdx].type });   // ★ speech: ボス本人が喋る
       } else {
         const fam = detectEnemyFamily(initialEngaged);
-        showDMMessage(ENEMY_FAMILY_MSG[fam] || ENEMY_FAMILY_MSG.generic, 2200);
+        showDMMessage(haigane2EncounterMsg(fam) || ENEMY_FAMILY_MSG[fam] || ENEMY_FAMILY_MSG.generic, 2200);
         // ★ speech v2: 敵が先に吠え、パーティがそれに応える (呼びかけ → 応答の 2 連発)。
         // 代表は雑魚を優先する (ボスの第一声は上の boss.appear が受け持つため)。
         const criers = initialEngaged.filter(i => enemies[i] && enemies[i].alive);
@@ -33802,6 +33806,8 @@
      *     goal  = おまかせのとき歩いて行く (haigane2GoalTick)・クリック移動では向きの案内 (clickMoveHintTarget)
      * ⚠ 道中の記録は sceneFlags.h2_*。⚠ ?graph=0 (RUN = null) では何も起きない (敵を倒すだけ)。 */
     const HAIGANE2_HERE = !!RUN && scenarioId === "haigane-ch2";
+    /* スマホ: 始まる瞬間 (引く前) の蛙が画面の右の外にあり、そのぶんページの幅が広がって PC の並びで始まってしまう。2 話だけ、はみ出しを数えない器にする */
+    if (HAIGANE2_HERE) document.documentElement.classList.add("haigane2Fit");
     const HAIGANE2_CAMP = ["bandit", "veraCrow"];   // 1 階の野営地の顔ぶれ (礼拝室の大蛙は含めない)
     function haigane2Alive(types) {
       return enemies.some(e => e && e.alive && !e.passiveNpc && (!types || types.indexOf(e.type) >= 0));
@@ -34028,6 +34034,11 @@
         if (hp <= 0 && !onHeadDowned("explore")) gameOver = true;
       } finally { RunChronicle.endTurn(out); }
     }
+    // 塔の中の盗賊だけ、出会いのひとことを屋内の文にする (共通の ENEMY_FAMILY_MSG は「茂みが揺れた」= 野外の文なので触らない)
+    function haigane2EncounterMsg(fam) {
+      return HAIGANE2_HERE && currentNodeId === "n1" && fam === "bandit"
+        ? "焚き火の影が一斉に動いた。盗賊どもだ。囲まれる前に迎え撃て。" : null;
+    }
     function haigane2ClearText(egg) {
       const base = SCENARIOS["haigane-ch2"].clearNarration;
       return !egg ? base : base.replace("君たちは銀の鐘舌を", "葦の陰から現れたシュッサに卵を返すと、狩人は深く頭を垂れ、小さな骨の笛を手渡した。君たちは銀の鐘舌を");
@@ -34056,7 +34067,8 @@
           ready: () => !haigane2Alive(), run: runHaigane2Shussa },
         { key: "h2_tower", node: "n0", at: spot("swamp", L.swamp.door), radius: 500,
           ready: () => !!sceneFlags.h2_shussa, run: runHaigane2Tower },
-        { key: "h2_vera", node: "n1", at: spot("tower", L.tower.parley), radius: 600, need: () => true, goal: true,
+        // 半径 330 = 焚き火の明かりの中、ヴェラの姿が見える所まで近づいてから話す。奥へ抜ける道はどれもこの輪を通る
+        { key: "h2_vera", node: "n1", at: spot("tower", L.tower.parley), radius: 330, need: () => true, goal: true,
           ready: () => !sceneFlags.h2_vera, run: runHaigane2Vera },
         { key: "h2_surrender", node: "n1", at: haigane2PartyTile, radius: 9999,
           ready: () => sceneFlags.h2_vera === "fight" && campDone(), run: runHaigane2Surrender },
@@ -51410,7 +51422,7 @@
       return {
         swamp: { offset: [20, 3], rect: [3, 20, 24, 52], start: [1, 11],
                  frogs: [[8, 8], [10, 16]], shussa: [15, 12], door: [26, 14] },
-        tower: { offset: [17, 2], rect: [2, 17, 24, 55], start: [2, 14], parley: [5, 13],
+        tower: { offset: [17, 2], rect: [2, 17, 24, 55], start: [2, 14], parley: [9, 12],
                  vera: [10, 12], bandits: [[8, 10], [6, 16], [10, 14]],
                  book: [17, 7], roof: [17, 18], chapelFrog: [30, 14], box: [30, 10], exit: [29, 18] },
         raid:  { offset: [20, 3], rect: [3, 20, 24, 52], start: [26, 15], shussa: [22, 13],
