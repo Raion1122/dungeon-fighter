@@ -99,7 +99,7 @@ async function openTavern(page, query) {
 }
 async function depart(page) {
   await page.evaluate(() => {
-    prepScenario = Object.assign({}, window.__haiganeTV.buildSynthetic(), { id: 'haigane-ch2', title: '霧沼の見張り塔' });   // 宿の受け口 (項目4) ができるまで
+    prepScenario = window.__haiganeTV.buildSynthetic('haigane-ch2');
     regeneratePartyMembers(); departToScenario();
   });
   await page.waitForFunction("typeof mapData !== 'undefined' && typeof heroAI === 'function' && typeof HAIGANE2_EVENTS !== 'undefined'", { timeout: 60000 });
@@ -272,9 +272,10 @@ const count = (t, n, type) => (t.log.nodes[n] || []).filter(x => x === type).len
         const errors = [];
         const page = await newPage(browser, seed, errors);
         await openTavern(page, query);
+        if (SHOTS) { await page.evaluate(() => window.__haiganeTV.openInn()); await sleep(900); await shot(page, 'inn_' + label.slice(0, 2).replace('⑥', '') ); }
         const r = await page.evaluate(async () => {
           window.__haiganeTV.openInn(); await new Promise(f => setTimeout(f, 500));
-          const keys = [...document.querySelectorAll('#haiganeInnViewport .npcUnit')].map(n => n.dataset.npc);
+          const keys = [...document.querySelectorAll('#haiganeInnViewport .mwNpc')].map(n => n.getAttribute('data-mw-npc'));
           window.__haiganeTV.onNpcTap('bram'); await new Promise(f => setTimeout(f, 400));
           const btns = [...document.querySelectorAll('.dfhoBackdrop button')].map(b => b.textContent);
           const open = window.__haiganeTV.nextChapterId ? window.__haiganeTV.nextChapterId() : null;

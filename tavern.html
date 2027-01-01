@@ -7290,11 +7290,41 @@
         unlockedBy: "goblin-mine",
         enemies: [ { name: "ゴブリン", boss: false }, { name: "バグベアの頭目グラッシュ", boss: true } ],
         innLine: "村長ブラムが奥の卓で待っておる。" },
-      { id: "haigane-ch2", n: 2, title: "霧沼の塔",         place: "霧沼",         recommendedLevel: 4, recruitCount: 4, unlockedBy: "haigane-ch1", locked: true },
+      { id: "haigane-ch2", n: 2, title: "霧沼の見張り塔",   place: "霧沼",         recommendedLevel: 4, recruitCount: 4, unlockedBy: "haigane-ch1",
+        enemies: [ { name: "大蛙", boss: false }, { name: "盗賊の頭目ヴェラ・クロウ", boss: false }, { name: "灰色の手の教団員", boss: true } ],
+        innLine: "村長ブラムが、手紙の封蝋をにらんでおる。",
+        /* 2 話を受けられる間だけの宿のセリフ (台本「村長と手紙」「第2話の始まり」から縮めたもの)。カードをタップすると 1 つずつ出る */
+        innSay: {
+          bram: ["「閉じた目を持つ手……こんな印は見たことがない。だが『霧沼の塔』なら知っとる」", "「修道院の坊さまたちが、沼の見張りに建てた塔じゃ。今はもう、誰も近寄らん」"],
+          ilza: ["「……鐘の舌は、霧の塔に預けられた。灰鐘が二度と鳴らぬように、と」", "「手紙の『鐘の舌』とは、きっとこれのことです。あの人たちより先に、見つけなくては」"]
+        } },
       { id: "haigane-ch3", n: 3, title: "聖オルヴァン修道院", place: "修道院の廃墟", recommendedLevel: 5, recruitCount: 4, unlockedBy: "haigane-ch2", locked: true },
       { id: "haigane-ch4", n: 4, title: "灰鐘の鳴る夜",     place: "鐘楼の頂",     recommendedLevel: 6, recruitCount: 4, unlockedBy: "haigane-ch3", locked: true }
     ]
   };
+  /* ★[2027-01-02] 第2話の撤退スイッチ ?haiganech2=0 (sessionStorage に写して遷移をまたぐ = haiganeEnabled と同じ型)。 */
+  var SS_HAIGANE_CH2 = "dragonfighters.haiganeCh2On";
+  function haiganeCh2Enabled() {
+    try {
+      var q = new URLSearchParams(location.search).get("haiganech2");
+      if (q === "0" || q === "1") sessionStorage.setItem(SS_HAIGANE_CH2, q);
+      return (q || sessionStorage.getItem(SS_HAIGANE_CH2)) !== "0";
+    } catch (e) { return true; }
+  }
+  /* 受けられる話の一覧。1 話は宿に来られた時点でいつでも / 2 話からは前の話をクリアした後。 */
+  function haiganeOpenChapters() {
+    return CAMPAIGN_HAIGANE.chapters.filter(function (ch) {
+      if (ch.locked) return false;
+      if (ch.n === 1) return true;
+      if (ch.id === "haigane-ch2" && !haiganeCh2Enabled()) return false;
+      try { return progress.cleared.has(ch.unlockedBy); } catch (e) { return false; }
+    });
+  }
+  /* 次に受ける話 = まだクリアしていない最初の話。全部済んでいれば最後の話。 */
+  function haiganeNextChapter() {
+    var open = haiganeOpenChapters();
+    return open.find(function (ch) { return !progress.cleared.has(ch.id); }) || open[open.length - 1];
+  }
   // 直前ダンジョンからのリザルト受け取り(index.html がクリア時に書き込む)
   (function consumeResult() {
     const resultRaw = sessionStorage.getItem("dragonfighters.lastResult");
@@ -13097,37 +13127,55 @@
     return { top: top, bottom: bottom };
   }
   var haiganeInnWalk = null, haiganeInnWired = false;
-  function cardOfVillager(key) { return ({ maren: 23, bram: 22, ilza: 17 })[key] || null; }
+  function cardOfVillager(key) { return ({ maren: 23, bram: 22, ilza: 17, toby: 24 })[key] || null; }
   function haiganeInnHeroSheet() {
     var k = "warrior"; try { k = getHeroClass(); } catch (e) {}
     if (ALL_CLASS_KEYS.indexOf(k) < 0) k = "warrior";   // 知らないキーは 404 で主人公が消える
     return "assets/" + k + "_walk.png";
   }
-  /* 第1話の合成シナリオ (罠L)。⚠ __generated を付けない = 手書きの SCENARIOS["haigane-ch1"] で組む (項目4)。 */
-  function buildHaiganeCh1Synthetic() {
-    var ch = CAMPAIGN_HAIGANE.chapters[0];
+  /* 話の合成シナリオ (罠L)。⚠ __generated を付けない = 手書きの SCENARIOS[話の id] で組む (項目4)。id を省くと 1 話。 */
+  function buildHaiganeSynthetic(id) {
+    var ch = CAMPAIGN_HAIGANE.chapters.find(function (c) { return c.id === id; }) || CAMPAIGN_HAIGANE.chapters[0];
     return { id: ch.id, place: ch.place, title: ch.title, source: "haigane",
              enemies: ch.enemies.map(function (e) { return { name: e.name, boss: e.boss }; }),
              target: "index.html", recommendedLevel: ch.recommendedLevel, recruit: ch.recruitCount,
              __campaign: "haigane" };
   }
-  function departHaiganeCh1() {
-    var synthetic = buildHaiganeCh1Synthetic();
+  function departHaigane(id) {
+    var synthetic = buildHaiganeSynthetic(id);
     closeHaiganeInn();
     openPrep(synthetic);   // 準備画面へ (出発は項目4 の本体ができてから = ここでは準備まで)
   }
   function haiganeInnOnNpcTap(key) {
     try { window.__haiganeTapCount = (window.__haiganeTapCount || 0) + 1; } catch (e) {}
     if (!window.DFHandout) return false;
+    var next = haiganeNextChapter();
+    var opts = {};
+    if (next.innSay && next.innSay[key]) opts.say = next.innSay[key];   /* ★[2027-01-02] 2 話からの宿のセリフ */
     if (key === "bram") {
-      return DFHandout.show(22, { accept: { label: "「狼煙の村」を受ける →", onClick: departHaiganeCh1 } });
+      opts.accept = { label: "「" + next.title + "」を受ける →", onClick: function () { departHaigane(next.id); } };
+      /* もう一度遊べる話 (クリア済み) の口も残す */
+      opts.more = haiganeOpenChapters().filter(function (ch) { return ch !== next; }).map(function (ch) {
+        return { label: "「" + ch.title + "」をもう一度 →", onClick: function () { departHaigane(ch.id); } };
+      });
+      return DFHandout.show(22, opts);
     }
     var cid = cardOfVillager(key);
     if (cid == null) return false;
-    return DFHandout.show(cid);   /* 真を返すと map-walk は吹き出しを出さない。?handout=0 では false = 吹き出しへ落ちる */
+    return DFHandout.show(cid, opts);   /* 真を返すと map-walk は吹き出しを出さない。?handout=0 では false = 吹き出しへ落ちる */
+  }
+  /* ★[2027-01-02] 今日の宿の顔ぶれ。2 話を受けられるようになったら、トビーが入口の近くに立ち、ブラムとイルザの吹き出しも 2 話の文になる。
+     ⚠ それまで (1 話クリア前 / ?haiganech2=0) は元の配列をそのまま返す。旧い宿の地図 (?innmap=0) は座標が違うのでトビーを出さない。 */
+  function haiganeInnCrowdToday() {
+    var base = (window.NPC_CROWD && window.NPC_CROWD.HAIGANE_INN) || null;
+    var ch2 = haiganeOpenChapters().find(function (ch) { return ch.id === "haigane-ch2"; });
+    if (!base || !ch2) return base;
+    var list = base.map(function (n) { return ch2.innSay[n.key] ? Object.assign({}, n, { say: ch2.innSay[n.key][0] }) : n; });
+    return list.concat((!HAIGANE_INN_MAP_OFF && window.NPC_CROWD.HAIGANE_TOBY) || []);
   }
   function buildHaiganeInnWalk() {
     var vp = document.getElementById("haiganeInnViewport");
+    var NPC_CROWD = Object.assign({}, window.NPC_CROWD, { HAIGANE_INN: haiganeInnCrowdToday() });   /* 下の crowd の行が読む (元の表は書き換えない) */
     var w = window.MAP_WALK.create({
       map: HAIGANE_INN_MAP, viewport: vp,
       image: HAIGANE_INN_MAP_OFF ? "assets/room_haigane-inn-v1_map.jpg" : "assets/room_haigane-inn_map.jpg",
@@ -13190,8 +13238,9 @@
         innOpen: function () { var el = document.getElementById("haiganeInnScreen"); return !!el && getComputedStyle(el).display !== "none"; },
         tapCoachman: onTapCoachman,
         onNpcTap: haiganeInnOnNpcTap,
-        buildSynthetic: buildHaiganeCh1Synthetic,
-        departCh1: departHaiganeCh1,
+        buildSynthetic: buildHaiganeSynthetic,   /* (話の id)。省くと 1 話 */
+        departCh1: function () { departHaigane("haigane-ch1"); },
+        nextChapterId: function () { return haiganeNextChapter().id; },
         campaign: CAMPAIGN_HAIGANE,
         loadCampaign: loadCampaignHaigane,
         saveCampaign: saveCampaignHaigane,

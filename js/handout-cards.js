@@ -242,6 +242,7 @@
     var c = resolve(id);
     record(id);                                       /* 絵を出すときも札帖へ入れる */
     if (!c) return false;
+    if (opts.say && opts.say.length) c = Object.assign({}, c, { say: opts.say });   /* ★[2027-01-02] その時だけのセリフ (タップで 1 つずつ)。カタログは書き換えない */
     var reduceMotion = false;
     try { reduceMotion = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
     var skipBack = reduceMotion || !!_flipped[c.n];   /* 2 回目 or reduced-motion → 表から */
@@ -256,6 +257,9 @@
     var accept = (opts && opts.accept && opts.accept.label) ? opts.accept : null;   /* ★[灰鐘] 追加の 1 ボタン */
     var hasAccept = !!accept;
     var acceptHtml = hasAccept ? '<button type="button" class="dfhoBtn dfhoAcceptBtn">' + esc(accept.label) + '</button>' : '';
+    /* ★[2027-01-02] opts.more = [{ label, onClick }] — accept に並べる控えめなボタン (村長ブラムの「もう一度遊ぶ」)。無ければ今までどおり */
+    var more = (opts.more || []).filter(function (m) { return m && m.label; });
+    acceptHtml += more.map(function (m, i) { return '<button type="button" class="dfhoBtn dfhoMoreBtn" data-i="' + i + '">' + esc(m.label) + '</button>'; }).join('');
     stage.innerHTML =
       '<div class="dfhoCard" role="dialog" aria-label="ハンドアウトカード">' +
         '<div class="dfhoFace dfhoBack">' + bellCrestSVG() + '</div>' +
@@ -291,6 +295,13 @@
         try { if (typeof fn === 'function') fn(); } catch (e) {}
       });
     }
+
+    Array.prototype.forEach.call(stage.querySelectorAll('.dfhoMoreBtn'), function (mb) {
+      mb.addEventListener('click', function () {
+        var fn = more[+mb.getAttribute('data-i')].onClick; _afterClose = null; destroy();
+        try { if (typeof fn === 'function') fn(); } catch (e) {}
+      });
+    });
 
     var state = { front: false, sayIdx: 0 };
     var sayTotal = hasSay ? c.say.length : 0;

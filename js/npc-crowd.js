@@ -179,6 +179,15 @@
   ];
   var HAIGANE_INN = _innmapOff ? HAIGANE_INN_V1 : HAIGANE_INN_V2;
 
+  /* ★[2027-01-02 灰鐘 第2話] 粉ひきの息子トビー。**別の配列** = 2 話を受けられるようになったときだけ tavern.html の haiganeInnCrowdToday が足す。
+   *   立ち位置 = 戸口 (7,8) の東の樽 (9,8) の手前 (新しい宿 15x10 の座標)。⚠ 絵は仮 (町の子供)。描き下ろしが届いたら sprite の行だけ差し替える
+   *   (歩き 6 コマ 1 段などで段数が変わるときは sheetRows も)。 */
+  var HAIGANE_TOBY = [
+    { key: "toby", kind: "stand", tile: [9, 8], dx: -40, dy: 0, face: "left",
+      sprite: "assets/villager_boy_walk.png", hold: 1,
+      say: "沼には大きな蛙がいるんだって！ 食べられないでね！" }
+  ];
+
   /* ★[灰鐘の修道院 第1話] 辺境の御者。REUNION と同じく **別の配列**。廃坑 (goblin-mine) をクリアした印が
    *   あるときだけ、tavern.html の initNpcCrowd が CROWD.TAVERN.concat(...) で銀の鹿亭に足す。
    *   押すと宿「眠れる猪亭」へ案内する (tavern.html の onTapCoachman)。⚠ 立ち絵は 576x480 なので sheetRows:5
@@ -254,7 +263,7 @@
   global.NPC_CROWD = {
     SPRITE: SPRITE, FOOT: FOOT,
     TAVERN: TAVERN, TOWN: TOWN, REUNION: REUNION, PLAZA: PLAZA,
-    HAIGANE_INN: HAIGANE_INN, HAIGANE_COACH: HAIGANE_COACH,
+    HAIGANE_INN: HAIGANE_INN, HAIGANE_TOBY: HAIGANE_TOBY, HAIGANE_COACH: HAIGANE_COACH,
     cellsOf: cellsOf, boxOf: boxOf, validate: validate
   };
 })(typeof window !== "undefined" ? window : this);
