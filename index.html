@@ -33826,6 +33826,21 @@
       const dm = document.getElementById("dmMessage");
       for (let i = 0; i < 80 && !window.__autoplay && !gameOver && dm && dm.classList.contains("show"); i++) await sleepMs(100);
     }
+    /* カードを出し、閉じるまで待つ (続けて 2 枚出すとき、後のカードが前のカードを消してしまうため)。
+     *   戦闘中・?autoplay・?handout=0 では haiganeShowCard が札帖への記録だけにするので、待たずに抜ける。 */
+    async function haigane2Card(id) {
+      haiganeShowCard(id);
+      await sleepMs(60);
+      while (!window.__autoplay && !gameOver && document.querySelector(".dfhoBackdrop")) await sleepMs(120);
+    }
+    async function haigane2Check(check, dc, classes, title, flavor) {
+      const party = buildPerceptionParty();
+      if (!party.length || !window.SkillCheck || !SkillCheck.resolveSkillCheck) return null;
+      try {
+        return await dfSkillCheck(check, dc, party,
+          { title: title, flavor: flavor, extraBonus: sceneClassBonus(classes), voiceIds: PERCEPTION_VOICE });
+      } catch (e) { return null; }
+    }
     // 場面の間は探索も出口も止める。⚠ showCharChoice は閉じるときに dialogPaused を下ろすので、選んだ後に立て直す
     async function haigane2Scene(fn) {
       skillCheckActive = true; dialogPaused = true;
@@ -33879,21 +33894,74 @@
       showBanner("🗡 盗賊団が襲いかかる", 1700);
       updateInfo("ヴェラと盗賊たちが武器を抜いた!");
     }
+    // 和解: 姿を消し、語りを読ませてから passiveNpc を立てる (③ の数はここで決める = 入ってから消さない)
+    async function haigane2CampDeal() {
+      sceneFlags.h2_vera = "deal";
+      haiganeChoices.veraDeal = true;
+      RUN.byId.n2.mapDef = haigane2RaidMap(true);
+      const camp = [];
+      for (let i = 0; i < enemies.length; i++) {
+        if (enemies[i] && enemies[i].alive && HAIGANE2_CAMP.indexOf(enemies[i].type) >= 0) camp.push(i);
+      }
+      await haigane2Say("ヴェラは武器を収め、にやりと笑った。「話が早くて助かるよ。鐘舌とやらは、あんたたちが地下で好きに探しな。坊主どもには『見つからなかった』と言っておく」");
+      for (const i of camp) {
+        if (enemyElements[i]) enemyElements[i].style.transition = "opacity 1.2s";
+        setEnemyVfx(i, undefined, "0");
+      }
+      await haigane2Say("「撤収だ、野郎ども。割に合わない仕事からは、さっさと降りるに限る」");
+      for (const i of camp) enemies[i].passiveNpc = true;
+    }
 
     /* ── 場面の中身 ── */
     async function runHaigane2Shussa() {
       haigane2NpcShow(haigane2Tile("swamp", haigane2Layout().swamp.shussa));
       await haigane2Say("葦の茂みが割れ、鱗に覆われた背の高い人影が現れた。蜥蜴の顔、黄色い縦長の瞳。「温かい血の者たち。お前たちも、塔の盗人の仲間か」");
-      await haigane2Say("「盗人どもが、我が一族の卵を一つ奪った。塔の中にある」——狩人シュッサはそう言い残し、霧の中へ消えた。");
-      sceneFlags.h2_shussa = "met";
+      await haigane2Card(18);
+      dialogPaused = true;
+      let c = null;
+      try {
+        c = await showCharChoice("「盗人どもが、我が一族の卵を一つ奪った。塔の中にある。取り返すと、誓うか」",
+          [{ label: "卵を取り返すと約束する" }, { label: "約束はできない" }], "黙って首を振る (Esc)");
+      } catch (e) { c = null; }
+      dialogPaused = true;
+      const promised = (c === 0);
+      sceneFlags.h2_shussa = promised ? "promised" : "declined";
+      haiganeChoices.eggPromised = promised;
+      await haigane2Say(promised
+        ? "狩人は槍を下ろし、深くうなずいた。「ならば、シュッサは待つ。塔の外で、待っている」"
+        : "黄色い瞳が細くなる。「……ならば、邪魔はするな」。狩人は背を向け、霧の中へ消えた。");
       haigane2NpcHide();
     }
     async function runHaigane2Tower() {
       await haigane2Say("霧が薄れ、小高い乾いた土地が現れた。その端に、苔むした円い石の塔が傾いて立っている。朽ちた扉の向こうで、焚き火の明かりが揺れていた。");
+      await haigane2Card(14);
       await haigane2Say("塔の崩れた窓から、見張りの男が身を乗り出した。「おい、誰か来るぞ！ 武器を取れ！」");
     }
     async function runHaigane2Vera() {
       await haigane2Say("焚き火の向こうで、頬に古い傷のある女が、武器に手を伸ばす男たちを片手で制した。「待ちな。斬り合う前に聞いておく。あんたたち、灰色の坊主どもの使いかい？」");
+      await haigane2Card(19);
+      dialogPaused = true;
+      let c = null;
+      try {
+        c = await showCharChoice("「違うなら、話をしようじゃないか。あいつらの払いは、どうも信用ならなくてね」",
+          [{ label: "話すことはない。戦う" }, { label: "手を引けと取引を持ちかける（説得）" }], "武器を構える (Esc)");
+      } catch (e) { c = null; }
+      dialogPaused = true;
+      if (c !== 1) {                                 // 候補 0 も Esc も戦う
+        await haigane2Say("「そうかい。なら、身ぐるみ置いていってもらうよ！」");
+        haigane2CampFight();
+        return;
+      }
+      const res = await haigane2Check("persuasion", 13, ["cleric"], "説得判定",
+        "灰色の坊主どもの払いはあてにならない。ここで手を引く方が得だと、女頭目に説く…");
+      dialogPaused = true;
+      if (res && (res.crit || res.success)) {
+        showBanner("🎲 判定成功", 1500);
+        await haigane2CampDeal();
+        return;
+      }
+      showBanner("… 判定失敗", 1200);
+      await haigane2Say("ヴェラは鼻で笑った。「口の回る客だね。けど、あたしは安売りはしないのさ。——やっちまいな！」");
       haigane2CampFight();
     }
     async function runHaigane2Surrender() {          // 戦って勝ったあと (倒れたのは気絶の扱い)
@@ -33902,23 +33970,78 @@
     }
     async function runHaigane2Book() {
       await haigane2Say("焼け焦げた本棚が倒れ、床には黒ずんだ頁が散らばっている。焦げた束の中に、修道院の印が押された記録簿があった。「鐘舌は水の守りのもとに沈む……」");
+      await haigane2Card(2);
       const egg = "隅の木箱の中、ぼろ布にくるまれて、緑がかった斑点のある大きな卵が一つ収まっていた。触れると、ほんのりと温かい。";
-      await haigane2Say(egg);
+      if (sceneFlags.h2_shussa === "promised") {
+        sceneFlags.h2_egg = true;
+        await haigane2Say(egg + "君たちは卵を布にくるみ、そっと背負い袋に収めた。");
+      } else {
+        await haigane2Say(egg + "君たちはぼろ布を掛け直し、そのままにしておいた。");
+      }
     }
     async function runHaigane2Roof() {
       await haigane2Say("鐘を吊るしていた木の枠だけが、空に突き出している。床の敷石には、七つの鐘を縦に並べた模様と文字が彫られていた。「上から七つ、守りの調べ」");
+      await haigane2Card(3);
     }
     async function runHaigane2Chapel() {
       await haigane2Say("礼拝室は腰の高さまで黒い水に満たされ、四本の石柱が突き出している。奥の祭壇の下に、錆びた鉄の箱。……水面に、小さな泡がぽこりと浮かんだ。");
     }
     async function runHaigane2Box() {
       await haigane2Say("鉄の箱の蓋には、縦に並んだ七つの鐘の浮き彫りがあった。どの鐘も、指で押せるようにわずかに浮き上がっている。鍵穴はどこにもない。");
+      await haigane2Card(4);
+      const res = await haigane2Check("investigation", 13, ["rogue"], "捜査判定",
+        "七つの鐘のすり減り方を見くらべ、押す順を見抜こうとする…");
+      dialogPaused = true;
+      if (res && !res.crit && !res.success) {        // 失敗: 冷気を受けて、箱は開く (判定が成り立たないときは罰なし)
+        showBanner("… 判定失敗", 1200);
+        haigane2ColdSplash();
+        await haigane2Say("蓋をこじ開けようとした瞬間、箱の隙間から氷のように冷たい水が噴き出した！ 骨まで凍みる冷たさが走る。");
+        if (gameOver) return;
+      } else if (res) showBanner("🎲 判定成功", 1500);
       sceneFlags.h2_box = true;
       await haigane2Say("七つ目の鐘を押し込むと、かちりと音がして蓋が持ち上がった。紫の布にくるまれた、腕ほどの長さの銀の棒が、淡く輝いている。");
+      await haigane2Card(5);
+    }
+    /* 箱の水しぶき: 全員に冷気 1d4。1 話の転び (applyA2StumbleDamage) と同じく HP の下限は付けない = 弱っていれば倒れうる。
+     *   下限を付けるときは HAIGANE2_COLD_FLOOR を 1 にするだけ。 */
+    const HAIGANE2_COLD_FLOOR = 0;
+    function haigane2ColdSplash() {
+      const out = RunChronicle.beginTurn("罠");       // 加害者は誰でもない (罠と同じ扱い)
+      try {
+        sfx("trap");
+        for (const a of allies) {
+          if (!a || !a.alive) continue;
+          const d = rollDiceDD(1, 4).total;
+          a.hp = Math.max(Math.min(a.hp, HAIGANE2_COLD_FLOOR), a.hp - d);
+          showDmgAt(a.x + a.def.displaySize / 2, a.y + 40, d, false);
+          if (a.hp <= 0) {
+            RunChronicle.fall(a, "罠");
+            a.alive = false;
+            updateInfo(`${a.npcName || a.def.name} は倒れた…`);
+            if (a.isHero) { gameOver = true; updateInfo(MSG_DEFEAT_YOU); }
+          }
+        }
+        const d = rollDiceDD(1, 4).total;
+        hp = Math.max(Math.min(hp, HAIGANE2_COLD_FLOOR), hp - d);
+        showDmgAt(playerX + 48, playerY + 48, d, false);
+        updateInfo(`凍てつく水しぶき! 全員が冷気 1d4 を受けた (${getLeaderName()} は ${d})`);
+        if (hp <= 0 && !onHeadDowned("explore")) gameOver = true;
+      } finally { RunChronicle.endTurn(out); }
+    }
+    function haigane2ClearText(egg) {
+      const base = SCENARIOS["haigane-ch2"].clearNarration;
+      return !egg ? base : base.replace("君たちは銀の鐘舌を", "葦の陰から現れたシュッサに卵を返すと、狩人は深く頭を垂れ、小さな骨の笛を手渡した。君たちは銀の鐘舌を");
     }
     async function runHaigane2Raid() {
+      if (sceneFlags.h2_egg) {                       // 卵は塔を出たところで返す。残るのは勝ったときだけ (showResult)
+        haiganeChoices.eggReturned = true;
+        currentScenario = Object.assign({}, currentScenario, { clearNarration: haigane2ClearText(true) });   // ⛔ SCENARIOS の表は書き換えない
+      }
       await haigane2Say("霧はさっきよりも濃くなっている。蛙の声が、ぴたりと止んでいた。灰色の法衣をまとった者たちが、静かに半円を描いて並ぶ。");
       await haigane2Say("先頭の男が手のひらを掲げた。閉じた目の刺青。「その舌を返せ。それは我らの主の声だ」");
+      if (sceneFlags.h2_vera === "deal") {
+        await haigane2Say("霧の中から弩の弦が鳴り、教団員の一人が肩を射抜かれて崩れ落ちた。「借りは返す主義でね！」——ヴェラの声だ。");
+      }
     }
 
     /* ── 出来事の表 (順番 = おまかせで回る順) ── */
@@ -33973,11 +34096,19 @@
     }
 
     /* ── 制覇 (checkDungeonClear は触らず、印が立ったのを見て 1 回だけ) ── */
-    let haigane2Rewarded = false;
+    let haigane2Rewarded = false, haigane2WhistleDone = false;
     function haigane2OnClear() {
-      if (!dungeonCleared || haigane2Rewarded) return;
-      haigane2Rewarded = true;
-      addScroll("scroll-burning-hands", { silent: true });   // 勝利画面の「入手」(clearReward) が名前を出す
+      if (!dungeonCleared) return;
+      if (!haigane2Rewarded) {
+        haigane2Rewarded = true;
+        addScroll("scroll-burning-hands", { silent: true });   // 勝利画面の「入手」(clearReward) が名前を出す
+      }
+      // 印は戦闘が畳まれる前に立つ。戦闘中の扱いだとカードが札帖への記録だけになるので、終わるのを待つ
+      if (haiganeChoices.eggReturned && !haigane2WhistleDone && !encounterActive && !encounterRunning) {
+        haigane2WhistleDone = true;
+        haigane2NpcShow(haigane2Tile("raid", haigane2Layout().raid.shussa));
+        haiganeShowCard(6);
+      }
     }
     if (HAIGANE2_HERE) { setInterval(haigane2GoalTick, 300); setInterval(haigane2OnClear, 100); }
 
