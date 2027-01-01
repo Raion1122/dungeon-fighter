@@ -1841,6 +1841,17 @@
       background-image: url("assets/servant_post.png");
       animation: sce1CaptiveIdle 1.8s steps(6) infinite;
     }
+    /* ★[2027-01-02] 灰鐘 第2話の狩人シュッサ (沼の戦士の絵の 3 段目 = 右向きの立ち姿)。位置は haigane2NpcPlace が書く */
+    .haigane2Npc {
+      width: 96px; height: 96px;
+      position: absolute;
+      z-index: 3;
+      background: url("assets/lizardWarrior_anim.png?v=3") 0 -288px / 576px 480px no-repeat;
+      image-rendering: pixelated;
+      pointer-events: none;
+      filter: drop-shadow(0 0 6px rgba(0,0,0,0.7));
+    }
+    .haigane2Npc.faceLeft { transform: scaleX(-1); }
     /* ★[#83] 塔の母 — .sce1Captive の基底を写した別 class (⚠ .sce1Captive を付けない =
      *   driver_graph_sce1 / graph_reentry / sce1_events が querySelectorAll('.sce1Captive') で数える)。
      * ⚠ 老婆のシートは 3 段目 (右向き) にしか中身が無い (0〜2 段は透明)。背景の位置は JS が
@@ -3492,6 +3503,7 @@
     body.zoomed .roomCage,
     body.zoomed .sce1Captive,
     body.zoomed .towerMother,
+    body.zoomed .haigane2Npc,
     body.zoomed .trap,
     body.zoomed .altarGlow,
     body.zoomed .coin,
@@ -3514,6 +3526,7 @@
       transform: scale(var(--camz, 1));
     }
     /* ★[#83] 塔の母の左向き (軸が左上なので、縮めた幅だけ右へ戻してから反転する) */
+    body.zoomed .haigane2Npc.faceLeft,
     body.zoomed .towerMother.faceLeft {
       transform: translateX(calc(96px * var(--camz, 1))) scale(calc(-1 * var(--camz, 1)), var(--camz, 1));
     }
@@ -4592,6 +4605,11 @@
                           wallFace: "wall_face_goblin-mine.png",
                           wallTop:  "wall_top_goblin-mine.png",
                           wallTint: { color: "210,150,90", a: 0.26 } },
+      // ★[2027-01-02] 灰鐘 第2話 (霧沼と見張り塔)。1 話と同じ岩の組を流用し、苔むした緑の色味だけを乗せる
+      "haigane-ch2":    { floor: "床1.png",        wall: "壁1.png",
+                          wallFace: "wall_face_goblin-mine.png",
+                          wallTop:  "wall_top_goblin-mine.png",
+                          wallTint: { color: "110,140,120", a: 0.26 } },
       // 隊商護衛 (7.9-3): 屋外の街道。専用テクスチャ = 踏み固めた土の道 + 街道脇の路肩(低い乾式石積み)。
       // ChatGPT 自動生成 (painterly・シームレス)。iOS の 96px/タイル制約に合わせ粒度は粗め。
       // ⚠️ [地平線ビュー STEP4] wall は**路肩専用の横長ストリップ 1024×96**。旧 caravan_road_wall.png は
@@ -8423,6 +8441,71 @@
                "#######################################",   // 22  外周
              ] },
       },
+      /* ══ ★[2027-01-02] 灰鐘の修道院 第2話「霧沼の見張り塔」(霧沼と塔の前 a1big 33×22 / 塔の中 a2big 39×23) ══
+       *   ⚠⚠ **絵も表も仮のもの** (src の名前に placeholder)。地図ができたら src・gates・blocked をここで差し替え、
+       *     敵・人・出来事の位置は haigane2Layout() を直す (位置はあちらが唯一の正)。写像は 1 話と同じ = a1big は +(20,3) / a2big は +(17,2)。
+       *   ⭐ a1big は n0 (行き) と n2 (来襲) の両方が使う。gates.right = 塔の扉 (行きの出口) / gates.left = 来襲で塔から出てきたときの目印
+       *     (扉の前 (26,15) に立たせるため、NODE_ENTRY_INSET=2 のぶん西の [24,15])。a2big の right = 礼拝室の南の踊り場の梯子 (外への出口)。 */
+      "haigane-ch2": {
+        a1big: { src: "assets/room_haigane-ch2_a1_placeholder.jpg",
+             tileBounds: [3, 20, 24, 52], node: true,      // 22 行 x 33 列。⚠ 行が先
+             sealRing: true,
+             outdoor: true,
+             gates: { right: [26, 14, "up"], left: [24, 15] },
+             blocked: [
+               "#################################",   //  0
+               "#################################",   //  1
+               "#####....########################",   //  2
+               "###........######..##############",   //  3
+               "##..........###......############",   //  4
+               "##..........##........###########",   //  5
+               "##..........##........###########",   //  6
+               "##..........##........###########",   //  7
+               "##..........#.........###########",   //  8
+               "......................###########",   //  9
+               "......................###########",   // 10
+               "......................###########",   // 11
+               "......................###########",   // 12
+               "#####.................###########",   // 13
+               "####..........................###",   // 14
+               "###............................##",   // 15
+               "###.............................#",   // 16
+               "####............................#",   // 17
+               "#####..........................##",   // 18
+               "######........#...............###",   // 19
+               "#################...........#####",   // 20
+               "#################################",   // 21
+             ] },
+        a2big: { src: "assets/room_haigane-ch2_a2_placeholder.jpg",
+             tileBounds: [2, 17, 24, 55], node: true,      // 23 行 x 39 列。⚠ 行が先
+             sealRing: true,
+             gates: { left: [0, 14], right: [29, 18, "down"] },
+             blocked: [
+               "#######################################",   //  0
+               "#######################################",   //  1
+               "#######################################",   //  2
+               "#################.#####################",   //  3
+               "###############.....###################",   //  4
+               "##############.......##################",   //  5
+               "#############.........#################",   //  6
+               "#############.........#################",   //  7
+               "######..####..........####..####..#####",   //  8
+               "####....................#....##....####",   //  9
+               "###................................####",   // 10
+               "##........................#.........###",   // 11
+               ".............###....#.....#......#..###",   // 12
+               "......##.....###....##..............###",   // 13
+               "......##.....###....####............###",   // 14
+               ".............###....####............###",   // 15
+               "##..........###.....####............###",   // 16
+               "###.........###......####..........####",   // 17
+               "####.......####......#####.#......#####",   // 18
+               "######..#######.....########....#######",   // 19
+               "################....###################",   // 20
+               "#######################################",   // 21
+               "#######################################",   // 22
+             ] },
+      },
       /* ══ ★[2026-12-11] 灰鐘の修道院 第1話「狼煙の村」— codex1 描き下ろしの卓上バトルマップ 3 枚 ══════════
        *   長編の第1話 (段3)。n0 = 燃える納屋 (道中) / n1 = ゴブリンの巣 (道中・狼) / n2 = 頭目の間 (ボス・グラッシュ)。
        *   ⭐ 絵は codex1 の dnd-map-maker へ発注済 (room_haigane-ch1_n0/n1/n2_map.jpg・項目1 で焼き付け済)。
@@ -10641,6 +10724,8 @@
          夜襲の火のゆらぎを少し効かせる)。⭐ MAP の床 (納屋の土/洞窟の石灰岩) に松明色の橙を軽く乗せて火と灯りの温度を出す。
          pulse で火のゆらぎ (base 0.18・pulse 0.08 で 0.166〜0.194)。塗るのは exploredTiles だけ (3 状態フォグの暗黒契約は不変)。 */
       "haigane-ch1": { rgb: "224,150,80", alpha: 0.18, pulse: 0.08 },
+      /* 灰鐘 第2話(haigane-ch2): 霧沼と水没した礼拝室の、冷たい青緑。明滅はごく弱く。 */
+      "haigane-ch2": { rgb: "120,165,160", alpha: 0.14, pulse: 0.04 },
     };
 
     function renderLighting() {
@@ -14074,6 +14159,58 @@
         deathLine: "ちっ……割に合わん……灰色の手め……話が……違う…",
         xp: 450,   // CR 1 のボス (ボス補正は HP だけ)
       },
+      /* ★[2027-01-02] 灰鐘 第2話の敵 3 種。数値は台本の敵データ (依頼書 4 章)。変えるときは依頼者に聞く。
+       *   ⚠ **絵は借り物**: 大蛙は plagueFrog の絵のまま (本決まり)。ヴェラと教団員は描き下ろしが届いたら sprite の 1 行を差し替える。 */
+      marshFrog: {              // 大蛙 — plagueFrog (AC13・HP5) とは別の型。丸呑みは入れない
+        name: "大蛙",
+        flavor: "霧沼の泥に潜む、荷車ほどもある大蛙。粘つく舌で獲物を引き寄せ、大きく裂けた口で食らいつく",
+        badge: "🐸",
+        sprite: "assets/plagueFrog_anim.png?v=1",
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 96,
+        hp: 18, speed: 1.0,
+        contactDamage: true,                     // 借りたシートに攻撃の段が無い (plagueFrog と同じ)
+        dex: 1, atkBonus: 3, ac: 11,
+        dmgDice: "1d6", dmgBonus: 1, critRange: 20, critMult: 2,
+        range: "melee",
+        xp: 100,   // CR 1/4 = 森狼と同格
+      },
+      veraCrow: {               // 盗賊の頭目ヴェラ・クロウ — 途中の場面の敵なので isBoss は付けない (ボスの演出・音楽を混ぜない)
+        name: "ヴェラ・クロウ",
+        flavor: "霧沼の盗賊団を率いる女頭目。頬に古い傷。金にならない仕事はしない主義",
+        badge: "🗡",
+        sprite: "assets/scar_anim.png?v=3",   // ★仮の絵 (描き下ろし待ち)
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 84,
+        hp: 32, speed: 0.95,
+        hasAttackAnim: true,
+        meleeRange: 150, hitRange: 220,
+        attackDuration: 24, attackHitFrame: 12, attackCooldown: 40,
+        str: 2, atkBonus: 4, ac: 11,
+        dmgDice: "1d6", dmgBonus: 2, critRange: 20, critMult: 2,   // メイス
+        attacksPerTurn: 2,
+        range: "melee",
+        xp: 200,   // CR 1/2
+      },
+      grayHandCultist: {        // 灰色の手の教団員 — 侍祭もこの型にまとめる。3 話・4 話でも使う
+        name: "灰色の手の教団員",
+        flavor: "灰色の法衣に身を包んだ、教団「灰色の手」の信徒。手のひらに閉じた目の刺青。死ぬまで戦う",
+        badge: "✋",
+        sprite: "assets/plaguePriest_anim.png?v=1",   // ★仮の絵 (描き下ろし待ち)
+        sheetW: 576, sheetH: 480,
+        frameW: 96, frameH: 96, cols: 6, rowOffset: 0,
+        displaySize: 78,
+        hp: 9, speed: 1.0,
+        hasAttackAnim: true,
+        meleeRange: 110, hitRange: 180,
+        attackDuration: 26, attackHitFrame: 11, attackCooldown: 36,
+        dex: 1, atkBonus: 3, ac: 12,
+        dmgDice: "1d6", dmgBonus: 1, critRange: 20, critMult: 2,   // シミター
+        range: "melee",
+        xp: 100,   // CR 1/8
+      },
       // ── Sce3 隠し要素: 沼の守護神・古代ハイドラ (swamp-hydra.md) ──
       // 多頭再生: 物理切断 → 頭が完全再生 (+1本・HP全回復) / 炎・酸切断 → 永続切除。
       // 祭壇接近3択 (立ち去る/破壊/供物強奪) で覚醒。封印中は inactive+passiveNpc でクリア非ブロック。
@@ -15013,6 +15150,25 @@
           // 頭目の間: ゴブリン 1 + バグベアの頭目グラッシュ
           ["goblin", 55, 14],
           ["bugbearGrash", 57, 13],
+        ],
+      },
+      /* ★[2027-01-02] 灰鐘の修道院 第2話「霧沼の見張り塔」(推奨 Lv4・4 人・1 話クリアで解放)。
+       * ⭐ 盤面 = buildHaiganeCh2Run / 筋書き = HAIGANE2_EVENTS。罠と宝箱は置かない (ROAD_CHEST_GOLD にも載せない = 報酬は金貨 80 ちょうど)。
+       * ⚠ 経験値 600 は仮。巻物は haigane2OnClear が渡す。spawns は ?graph=0 の退避先。 */
+      "haigane-ch2": {
+        title: "霧沼の見張り塔",
+        flavor: "霧沼に沈む修道院の見張り塔へ向かい、灰色の手より先に、預けられた『鐘の舌』を見つけ出せ",
+        perceptionDC: 12,
+        trapCount: 0,
+        hiddenChestCount: 0,
+        clearXp: 600,
+        clearGold: 80,
+        clearReward: "巻物・バーニングハンズ / 銀の鐘舌",
+        clearNarration: "最後の教団員が、霧の中へ崩れ落ちた。君たちは銀の鐘舌を布にくるみ、村へ戻る。礼拝堂の机に置かれたそれに、イルザは祈るように触れ、そして青ざめた。「封印の書は、修道院の地下墓所にあるはずです。あの人たちはもう、そちらへ向かっているかもしれません」",
+        spawns: [
+          ["marshFrog", 27, 13], ["marshFrog", 28, 14],
+          ["bandit", 39, 12], ["bandit", 39, 14], ["veraCrow", 40, 13],
+          ["grayHandCultist", 55, 12], ["grayHandCultist", 55, 14], ["grayHandCultist", 57, 13],
         ],
       },
     };
@@ -16719,6 +16875,10 @@
        *   ★#111: 鳴き声を足さないと speech_v2 (A1) の「cry 行の無い型」列挙に出るので必ず載せる)。 */
       "enemy.cry.forestWolf":     ["ガルルルッ…!", "ガウッ! ガウッ!", "ウゥゥゥ…ッ!"],
       "enemy.cry.bugbearGrash":   ["灰色の手の金は良い金だ!", "人間は脆いなあ!", "グオオオッ!"],
+      // ★[2027-01-02] 灰鐘 第2話の敵
+      "enemy.cry.marshFrog":      ["ゲロロォッ!", "ゲコォ…ゲコォッ!"],
+      "enemy.cry.veraCrow":       ["そっちだ、囲め!", "安く見るんじゃないよ!"],
+      "enemy.cry.grayHandCultist": ["その舌を返せ!", "主の声を、返せ…!"],
     };
     /* ★[#105] 墓所専用の動く鎧 / ガーゴイルの鳴き声は、元の行を**参照**する (⛔ 文言を新しく書かない・依頼書 §5-2b)。 */
     SPEECH_LINES["enemy.cry.tombArmor"]    = SPEECH_LINES["enemy.cry.animatedArmor"];
@@ -19201,6 +19361,8 @@
         else if (t === "mummy") fam = "undead";   // ★[#105] 墓所の主 (マミー)。既存のアンデッドの語りを引くだけ (⛔ 新しい台詞は足さない)
         else if (t === "winterWolf") fam = "beast";   // ★[#107] 冬狼。既存の獣の語りを引くだけ (⛔ 新しい台詞は足さない・巨人は generic のまま)
         else if (t.startsWith("lizard")) fam = "lizardman";   // Sce3 沼の敵 (Warrior/Hunter/Raider/Priest/Chieftain)。従来 generic に落ちていた
+        else if (t === "veraCrow") fam = "bandit";     // ★[2027-01-02] 灰鐘 第2話: 既存の語りを引くだけ (教団員は generic)
+        else if (t === "marshFrog") fam = "beast";
         else if (t === "hydra") fam = "hydra";   // Sce3 隠し要素: 沼の守護神 (専用エンカ気配)
         else if (t === "pharaxus") fam = "dragon"; // Sce6 最終ボス: レッドドラゴン・ファラクサス
         else if (t === "minotaur") fam = "orc";  // Sce6 中盤の雑魚 (ボスは pharaxus)
@@ -19620,6 +19782,13 @@
         "太陽が西の森に沈みかけ、街道に長い影が落ちる。……そのとき、前方から、異様な音が聞こえてきた。鐘の代わりに鍋を叩く音だ。",
         "村の門が見えたところで、納屋から黒い煙が上がっているのが見えた。小柄な影が、家畜を引いて走り回っている。黄色い目、尖った耳、緑がかった肌——ゴブリンだ。",
         "さあ、燃える納屋に群がる襲撃者を止め、さらわれた子らを取り戻せ。",
+      ],
+      /* ★[2027-01-02] 灰鐘 第2話。台本「村を発つ」「霧沼」から縮めた 4 行 (⛔ 創作しない)。 */
+      "haigane-ch2": [
+        "村の東の外れまで、トビーが走って見送りに来た。「沼には大きな蛙がいるんだって！ 食べられないでね！」",
+        "東へ一刻、乾いた道は唐突に終わり、足元はぬかるみに変わった。白い霧が膝の高さから立ちのぼり、やがて肩までを包み込む。",
+        "葦の擦れる音、どこかで水に何かが落ちる音。腐った木道が、霧の奥へと頼りなく続いている。水際の泥の塊が、ぎょろりと目を開いた。",
+        "さあ、霧沼の見張り塔へ向かい、灰色の手より先に『鐘の舌』を見つけ出せ。",
       ],
     };
     /* ★[#111] 卵の親が居る回だけ、巣穴の開幕の語りの 3 行目と 4 行目の間に 1 行 (EGG_PARENT_ON = 赤い卵の印・撤退 ?eggparent=0)。
@@ -21701,6 +21870,7 @@
           towerMotherEl.classList.toggle("faceLeft", towerMother.facing === "left");
         }
       }
+      if (haigane2NpcEl) haigane2NpcPlace();   // ★[2027-01-02] 灰鐘 第2話のシュッサ (カメラ追従)
       /* ★[P3] 出口の矢印 + 羊皮紙 (宝箱 / 檻 / 捕虜 に続く 4 ブロック目。式も同型)。
        * ⚠ 矢印の表示中は dialogPaused=true で moveEnemies が早期 return するため、
        *   **この関数は毎フレームは回らない**。位置は showExitArrows が表示直後に 1 回
@@ -25414,6 +25584,8 @@
       if (RUN && (heroForcedGoal || nodeBusy)) return null;
       if (typeof dungeonCleared !== "undefined" && dungeonCleared) return null;
       if (clickMoveSeenEnemyIds().length) return null;              // 見えている敵がいれば、その敵を押せばよい
+      const h2goal = haigane2NextGoal();                            // ★[2027-01-02] 灰鐘 第2話: 次の出来事の場所
+      if (h2goal) return { kind: "story", n: 0, x: h2goal.tx * TILE_SIZE + TILE_SIZE / 2, y: h2goal.ty * TILE_SIZE + TILE_SIZE / 2 };
       if (RUN && isNodeSettled()) return null;                      // 片付いた = 出口の矢印が出る
       const pCX = playerX + 48, pCY = playerY + 58;
       let best = null, bestD = Infinity, n = 0;
@@ -25456,7 +25628,7 @@
       clickMoveHintEl.style.top = Math.round(SY(pCY) + uy * CLICKMOVE_HINT_RADIUS) + "px";
       const arrow = clickMoveHintEl.firstChild, text = clickMoveHintEl.lastChild;
       arrow.style.transform = "rotate(" + Math.round(Math.atan2(uy, ux) * 180 / Math.PI) + "deg)";
-      const label = h.kind === "enemy" ? ("敵 あと " + h.n) : "まだの部屋";
+      const label = h.kind === "enemy" ? ("敵 あと " + h.n) : h.kind === "story" ? "話のつづき" : "まだの部屋";
       if (text.textContent !== label) text.textContent = label;
       clickMoveHintEl.dataset.kind = h.kind;
     }
@@ -33622,6 +33794,193 @@
       showDMMessage("「なら、その子と一緒に鍋で煮てやろうかね!」", 3200);
     }
 
+    /* ══ ★[2027-01-02] 灰鐘の修道院 第2話「霧沼の見張り塔」の筋書き ══════════════════════════════
+     * ⭐ 正 = 依頼書 2027-01-01_haigane-ch2.md / 台本の第2話 (文は台本を縮めたもの)。盤面は buildHaiganeCh2Run、
+     *   **位置は haigane2Layout() の 1 か所** (絵ローカルのマス)。地図を差し替えるときは、そこと ROOM_PAINTINGS_DEF["haigane-ch2"] だけを直す。
+     * ⭐ 出来事は HAIGANE2_EVENTS の 1 表。登録は registerNodeEvent (下のノードイベントの節) が行う。
+     *     need  = 済むまで出口を出さない (haigane2StoryPending → tickNodeChoice)
+     *     goal  = おまかせのとき歩いて行く (haigane2GoalTick)・クリック移動では向きの案内 (clickMoveHintTarget)
+     * ⚠ 道中の記録は sceneFlags.h2_*。⚠ ?graph=0 (RUN = null) では何も起きない (敵を倒すだけ)。 */
+    const HAIGANE2_HERE = !!RUN && scenarioId === "haigane-ch2";
+    const HAIGANE2_CAMP = ["bandit", "veraCrow"];   // 1 階の野営地の顔ぶれ (礼拝室の大蛙は含めない)
+    function haigane2Alive(types) {
+      return enemies.some(e => e && e.alive && !e.passiveNpc && (!types || types.indexOf(e.type) >= 0));
+    }
+    // 絵ローカルのマス → 盤面のマス
+    function haigane2Tile(area, p) {
+      const o = haigane2Layout()[area].offset;
+      return { tx: p[0] + o[0], ty: p[1] + o[1] };
+    }
+    function haigane2PartyTile() {
+      return { tx: Math.floor((playerX + 48) / TILE_SIZE), ty: Math.floor((playerY + 58) / TILE_SIZE) };
+    }
+
+    /* ── 語りと場面の枠 ── */
+    async function haigane2Say(text) {
+      const ms = Math.max(2600, Math.min(5800, String(text).length * 55 + 1200));   // 読めるテンポ (文字数ベース)
+      showDMMessage(text, ms);
+      await sleepMs(ms + 150);
+    }
+    // 先に出ている語り (到着文など) が消えるのを待つ
+    async function haigane2Quiet() {
+      const dm = document.getElementById("dmMessage");
+      for (let i = 0; i < 80 && !window.__autoplay && !gameOver && dm && dm.classList.contains("show"); i++) await sleepMs(100);
+    }
+    // 場面の間は探索も出口も止める。⚠ showCharChoice は閉じるときに dialogPaused を下ろすので、選んだ後に立て直す
+    async function haigane2Scene(fn) {
+      skillCheckActive = true; dialogPaused = true;
+      try { await haigane2Quiet(); await fn(); }
+      finally { skillCheckActive = false; dialogPaused = false; }
+      return true;                                   // ★NODE_EVENTS 契約: 発火済み (一度きり)
+    }
+
+    /* ── シュッサの立ち姿 (敵配列に入れない飾り。縛られた従者と同じノード寿命の DOM) ── */
+    let haigane2NpcEl = null, haigane2NpcTile = null;
+    function haigane2NpcShow(tile) {
+      haigane2NpcHide();
+      const el = document.createElement("div");
+      el.className = "haigane2Npc";
+      el.id = "haigane2Npc";
+      nodeLayer.appendChild(el);
+      haigane2NpcEl = el; haigane2NpcTile = snapToWalkable(tile);
+      haigane2NpcPlace();
+    }
+    function haigane2NpcHide() {
+      if (haigane2NpcEl && haigane2NpcEl.parentNode) haigane2NpcEl.parentNode.removeChild(haigane2NpcEl);
+      haigane2NpcEl = null; haigane2NpcTile = null;
+    }
+    function haigane2NpcPlace() {                    // updatePositions から毎フレーム
+      if (!haigane2NpcEl || !haigane2NpcEl.isConnected) return;
+      const cx = haigane2NpcTile.tx * TILE_SIZE + TILE_SIZE / 2, cy = haigane2NpcTile.ty * TILE_SIZE + TILE_SIZE / 2;
+      haigane2NpcEl.style.left = SX(cx - 48) + "px";
+      haigane2NpcEl.style.top  = SY(cy - 48) + "px";
+      haigane2NpcEl.classList.toggle("faceLeft", playerX + 48 < cx);   // 主人公の方を向く
+    }
+
+    /* ── ② 1 階の野営地: 話が決まるまで盗賊とヴェラは動かない ──
+     * ⚠ 未解決の間は inactive だけ (passiveNpc を付けると、その瞬間に片付いた扱いになる = 魔女の小屋と同じ理由)。
+     * ⚠ 礼拝室の大蛙には付けない。再入場は sceneFlags.h2_vera で復元する。Math.random は引かない。 */
+    function initHaigane2Camp() {
+      if (!HAIGANE2_HERE || currentNodeId !== "n1") return;
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e || !e.alive || HAIGANE2_CAMP.indexOf(e.type) < 0) continue;
+        if (sceneFlags.h2_vera === "fight") continue;
+        e.inactive = true;
+        if (sceneFlags.h2_vera === "deal") { e.passiveNpc = true; setEnemyVfx(i, undefined, "0"); }
+      }
+    }
+    function haigane2CampFight() {
+      sceneFlags.h2_vera = "fight";
+      for (const e of enemies) {
+        if (!e || !e.alive || HAIGANE2_CAMP.indexOf(e.type) < 0) continue;
+        e.inactive = false; e.passiveNpc = false; e.everSeen = true;
+      }
+      showBanner("🗡 盗賊団が襲いかかる", 1700);
+      updateInfo("ヴェラと盗賊たちが武器を抜いた!");
+    }
+
+    /* ── 場面の中身 ── */
+    async function runHaigane2Shussa() {
+      haigane2NpcShow(haigane2Tile("swamp", haigane2Layout().swamp.shussa));
+      await haigane2Say("葦の茂みが割れ、鱗に覆われた背の高い人影が現れた。蜥蜴の顔、黄色い縦長の瞳。「温かい血の者たち。お前たちも、塔の盗人の仲間か」");
+      await haigane2Say("「盗人どもが、我が一族の卵を一つ奪った。塔の中にある」——狩人シュッサはそう言い残し、霧の中へ消えた。");
+      sceneFlags.h2_shussa = "met";
+      haigane2NpcHide();
+    }
+    async function runHaigane2Tower() {
+      await haigane2Say("霧が薄れ、小高い乾いた土地が現れた。その端に、苔むした円い石の塔が傾いて立っている。朽ちた扉の向こうで、焚き火の明かりが揺れていた。");
+      await haigane2Say("塔の崩れた窓から、見張りの男が身を乗り出した。「おい、誰か来るぞ！ 武器を取れ！」");
+    }
+    async function runHaigane2Vera() {
+      await haigane2Say("焚き火の向こうで、頬に古い傷のある女が、武器に手を伸ばす男たちを片手で制した。「待ちな。斬り合う前に聞いておく。あんたたち、灰色の坊主どもの使いかい？」");
+      haigane2CampFight();
+    }
+    async function runHaigane2Surrender() {          // 戦って勝ったあと (倒れたのは気絶の扱い)
+      await haigane2Say("目を覚ましたヴェラは、舌打ちして武器を投げ捨てた。「わかった、わかった！ 降参だ。命あっての物種さ」");
+      await haigane2Say("「……ひとつ教えてやる。あの灰色の坊主どもは、鐘舌を見つけたら合図を寄こせと言ってた。あいつら、この近くにいるよ」");
+    }
+    async function runHaigane2Book() {
+      await haigane2Say("焼け焦げた本棚が倒れ、床には黒ずんだ頁が散らばっている。焦げた束の中に、修道院の印が押された記録簿があった。「鐘舌は水の守りのもとに沈む……」");
+      const egg = "隅の木箱の中、ぼろ布にくるまれて、緑がかった斑点のある大きな卵が一つ収まっていた。触れると、ほんのりと温かい。";
+      await haigane2Say(egg);
+    }
+    async function runHaigane2Roof() {
+      await haigane2Say("鐘を吊るしていた木の枠だけが、空に突き出している。床の敷石には、七つの鐘を縦に並べた模様と文字が彫られていた。「上から七つ、守りの調べ」");
+    }
+    async function runHaigane2Chapel() {
+      await haigane2Say("礼拝室は腰の高さまで黒い水に満たされ、四本の石柱が突き出している。奥の祭壇の下に、錆びた鉄の箱。……水面に、小さな泡がぽこりと浮かんだ。");
+    }
+    async function runHaigane2Box() {
+      await haigane2Say("鉄の箱の蓋には、縦に並んだ七つの鐘の浮き彫りがあった。どの鐘も、指で押せるようにわずかに浮き上がっている。鍵穴はどこにもない。");
+      sceneFlags.h2_box = true;
+      await haigane2Say("七つ目の鐘を押し込むと、かちりと音がして蓋が持ち上がった。紫の布にくるまれた、腕ほどの長さの銀の棒が、淡く輝いている。");
+    }
+    async function runHaigane2Raid() {
+      await haigane2Say("霧はさっきよりも濃くなっている。蛙の声が、ぴたりと止んでいた。灰色の法衣をまとった者たちが、静かに半円を描いて並ぶ。");
+      await haigane2Say("先頭の男が手のひらを掲げた。閉じた目の刺青。「その舌を返せ。それは我らの主の声だ」");
+    }
+
+    /* ── 出来事の表 (順番 = おまかせで回る順) ── */
+    const HAIGANE2_EVENTS = !HAIGANE2_HERE ? [] : (() => {
+      const L = haigane2Layout();
+      const campDone = () => !!sceneFlags.h2_vera && !haigane2Alive(HAIGANE2_CAMP);
+      const spot = (area, p) => () => haigane2Tile(area, p);
+      return [
+        { key: "h2_shussa", node: "n0", at: spot("swamp", L.swamp.shussa), radius: 240, need: () => true, goal: true,
+          ready: () => !haigane2Alive(), run: runHaigane2Shussa },
+        { key: "h2_tower", node: "n0", at: spot("swamp", L.swamp.door), radius: 500,
+          ready: () => !!sceneFlags.h2_shussa, run: runHaigane2Tower },
+        { key: "h2_vera", node: "n1", at: spot("tower", L.tower.parley), radius: 600, need: () => true, goal: true,
+          ready: () => !sceneFlags.h2_vera, run: runHaigane2Vera },
+        { key: "h2_surrender", node: "n1", at: haigane2PartyTile, radius: 9999,
+          ready: () => sceneFlags.h2_vera === "fight" && campDone(), run: runHaigane2Surrender },
+        { key: "h2_book", node: "n1", at: spot("tower", L.tower.book), radius: 200, goal: true,
+          need: () => sceneFlags.h2_shussa === "promised", ready: campDone, run: runHaigane2Book },
+        { key: "h2_roof", node: "n1", at: spot("tower", L.tower.roof), radius: 200, goal: true,
+          ready: campDone, run: runHaigane2Roof },
+        { key: "h2_chapel", node: "n1", at: spot("tower", L.tower.chapelFrog), radius: 900,
+          ready: () => campDone() && haigane2Alive(["marshFrog"]), run: runHaigane2Chapel },
+        { key: "h2_box", node: "n1", at: spot("tower", L.tower.box), radius: 170, need: () => true, goal: true,
+          ready: () => campDone() && !haigane2Alive(), run: runHaigane2Box },
+        { key: "h2_raid", node: "n2", at: haigane2PartyTile, radius: 9999, ready: () => true, run: runHaigane2Raid },
+      ];
+    })();
+    function haigane2Pending() {
+      return HAIGANE2_EVENTS.filter(ev => ev.node === currentNodeId && !nodeEventFired(ev.key));
+    }
+    // 済んでいない大事な出来事が残る間は出口を出さない (tickNodeChoice)
+    function haigane2StoryPending() {
+      return HAIGANE2_HERE && haigane2Pending().some(ev => ev.need && ev.need());
+    }
+    function haigane2NextGoal() {
+      if (!HAIGANE2_HERE) return null;
+      const ev = haigane2Pending().find(v => v.goal && v.ready());
+      return ev ? snapToWalkable(ev.at()) : null;
+    }
+    /* おまかせのとき、次の出来事まで歩かせる。⚠ 立てるのも下ろすのも自分の行き先だけ。出口を選んだ後 (nodePendingExit) は触らない。
+     *   敵と落とし物は heroAI が先に見る。クリック移動では立てない (プレイヤーが歩く)。 */
+    let haigane2Goal = null;
+    function haigane2GoalTick() {
+      const manual = CLICKMOVE_ON && clickMoveEngaged();
+      const ok = gameStarted && !gameOver && !dungeonCleared && !nodeBusy && !nodePendingExit && !manual;
+      const g = ok ? haigane2NextGoal() : null;
+      if (haigane2Goal && heroForcedGoal === haigane2Goal
+          && (!g || g.tx !== haigane2Goal.tx || g.ty !== haigane2Goal.ty)) {
+        heroForcedGoal = null; nodeGateReached = false; haigane2Goal = null;
+      }
+      if (g && !heroForcedGoal) { haigane2Goal = g; heroForcedGoal = g; }
+    }
+
+    /* ── 制覇 (checkDungeonClear は触らず、印が立ったのを見て 1 回だけ) ── */
+    let haigane2Rewarded = false;
+    function haigane2OnClear() {
+      if (!dungeonCleared || haigane2Rewarded) return;
+      haigane2Rewarded = true;
+      addScroll("scroll-burning-hands", { silent: true });   // 勝利画面の「入手」(clearReward) が名前を出す
+    }
+    if (HAIGANE2_HERE) { setInterval(haigane2GoalTick, 300); setInterval(haigane2OnClear, 100); }
+
     // ── Phase 2-B: 確率脱走 (檻近くで戦闘 → 5秒ごとに 20% で自動解放) ──
     // 戦闘開始から 5 秒経過したら、5 秒ごとに、戦闘地点 (player) と檻の距離が 800px 以内の
     // 閉じた檻について 20% で自動解放判定。発動したら openCage() を呼ぶ (咆哮 → ワープ → 第三勢力化)。
@@ -36650,6 +37009,7 @@
       // 歴史 (人型)
       goblin: "history", goblinArcher: "history", goblinShaman: "history", goblinBrute: "history",
       goblinRider: "history", goblinKing: "history", goblinChariot: "history", hobgoblin: "history",
+      veraCrow: "history", grayHandCultist: "religion",   // ★[2027-01-02] 灰鐘 第2話。人間の無法者 = 歴史 / 教団の信徒 = 宗教。大蛙は自然なので載せない
       bugbearGrash: "history",   // ★[2026-12-11] 灰鐘 第1話のボス。SRD の Bugbear = goblinoid humanoid ⇒ 歴史 (goblin / orc と同じ。LORE_CR にも載せる)
       // ★[2026-12-11] 森狼 (forestWolf) は beast = 自然。この game に「自然」の伝承技能は無い (LORE_SKILL_ORDER = history/religion/arcana)
       //   ので LORE_SKILL_OF には**載せない** (winterWolf と同じ扱い・LORE_CR には 1/4 を載せる)。
@@ -36719,6 +37079,7 @@
       manorWraith: 5,    // ★[候補② 2026-11-29] SRD raw/srd/monsters/wraith.md の CR 5 (湖底館の亡霊・ボス補正は HP だけ)
       salamander: 5,     // ★[2026-12-04] SRD raw/srd/monsters/salamander.md の Salamander = CR 5 (ボス補正は HP だけ)
       grick: 2, roper: 5, shamblingMound: 5,   // ★[2026-12-05] SRD raw/srd/monsters の grick(CR2) / roper(CR5) / shambling-mound(CR5)。ボス補正は HP だけ
+      marshFrog: 0.25, veraCrow: 0.5, grayHandCultist: 0.125,   // ★[2027-01-02] 灰鐘 第2話 (Giant Frog 1/4・Thug 1/2・Cultist 1/8)
       forestWolf: 0.25, bugbearGrash: 1,   // ★[2026-12-11] 灰鐘 第1話。SRD raw/srd/monsters/wolf.md = CR 1/4 / bugbear.md = CR 1 (ボス補正は HP だけ)。狼は自然ゆえ LORE_SKILL_OF には無いが CR は持つ (winterWolf と同じ)
       // ★[固有ボス 2026-11-30] arcaneGuardian (秘術の守護者) は LORE_CR に載せない = 脅威度は非表示。
       //   SRD に 1:1 の元が無い独自の術式構造体ゆえ (koboldChief / sahuaginChieftain と同じ扱い。伝承は分類/弱点のみ開示)。
@@ -45733,6 +46094,7 @@
                          //   ⛔ spawnDetourChests より後に置かない (あれは「必ず最後」)。
       initWitchHag();    // ★[#106] 魔女の小屋 n1: ハグと手下を inactive だけにする (⛔ passiveNpc は付けない・入場で 2 択)
                          //   ⚠ Math.random を 1 度も引かない。⛔ spawnDetourChests より後に置かない。
+      initHaigane2Camp();  // ★[2027-01-02] 灰鐘 第2話 n1: 話が決まるまで盗賊とヴェラを inactive にする (Math.random を引かない)
       spawnDragonHoard();  // 最終シナリオ 隠し要素: ボス部屋の財宝の山 (ダミー宝箱+ミミック1個) を擬態配置
       initSce1Captive();   // Sce1 EV-5: 縛られた従者を横穴に配置 (装飾 DOM。goblin-mine 以外では何もしない)
       spawnDetourChests();  // ★[P9] 寄り道スポットの宝箱。⚠ **必ず最後**に呼ぶ (下の注記)
@@ -46736,7 +47098,7 @@
       }
       const out = fresh;
       const parentId = RUN.parent[node.id];
-      if (parentId && nodeEnteredVia) {
+      if (parentId && nodeEnteredVia && !HAIGANE2_HERE) {   // ★[2027-01-02] 灰鐘 第2話は一本道 (塔から沼へは引き返せない)
         // 来た向きの**逆**が引き返す向き。gate は現在ノードの幾何から導く。
         const backDir = DIR_OPPOSITE[nodeEnteredVia] || "left";
         out.push({ to: parentId, dir: backDir, at: nodeGateTile(MAPDEF, backDir), back: true,
@@ -47757,7 +48119,9 @@
     /* 到着文の唯一の出所 (矢印/ダイアログと同じく「文言は 1 箇所」の方針)。
      * ⚠ kind:"rest" のノードでは呼ばれない (runNodeRest が休憩ナレを出すため)。行き止まりの
      *   rest が「行き止まりだ」と言わないのは意図的 = 休憩そのものが目的地なので外れではない。 */
+    const HAIGANE2_ARRIVAL = { n1: "朽ちた扉をくぐると、酒と煙の匂いが押し寄せた。", n2: "塔の外へ出ると、いつの間にか夕暮れだった。" };
     function nodeArrivalText(node) {
+      if (HAIGANE2_HERE && HAIGANE2_ARRIVAL[node.id]) return HAIGANE2_ARRIVAL[node.id];   // ★[2027-01-02] 灰鐘 第2話
       const dead = nodeDeadEndOutcome(node);
       if (dead) return NODE_DEADEND_TEXT[dead];
       return NODE_ARRIVAL_TEXT[node.kind] || NODE_ARRIVAL_TEXT.combat;
@@ -48040,6 +48404,7 @@
         return;
       }
       if (!isNodeSettled()) return;
+      if (haigane2StoryPending()) return;                 // ★[2027-01-02] 灰鐘 第2話: 済んでいない大事な出来事が残る間は出口を出さない
       // ② 出口を選ぶ
       const node = RUN.byId[currentNodeId];
       if (!node) return;
@@ -48604,6 +48969,12 @@
       }
     }
 
+    // ★[2027-01-02] 灰鐘 第2話の出来事 (表 = HAIGANE2_EVENTS)。まだ起きない出来事は spot が null を返す = 近づいても始まらない
+    for (const ev of HAIGANE2_EVENTS) {
+      registerNodeEvent({ key: ev.key, nodeId: ev.node, radius: ev.radius,
+                          spot: () => ev.ready() ? ev.at() : null, run: () => haigane2Scene(ev.run) });
+    }
+
     /* ══ ★[2026-12-16 項目1] 砂漠の墳墓: 新 2 ノードの地下 (a1big) で「さらに下る石段の手前」の情景文 ══
      *   旧 3 ノードでは n1→n2 の出口 hint だった文を、2 ノード化で n1 (地下) の石段の手前 (絵ローカル (21,11) =
      *   nodeEventSpot(21,0) = global (38,13)) に近づいたとき 1 回だけ showDMMessage で出す (判定なし・⛔ Math.random は引かない)。
@@ -48699,6 +49070,7 @@
       if (scenId === "desert-tomb") return buildDesertTombRun();   // ★[候補① 2026-11-29] 新しい行き先 (本筋外・謎解き 3 ノード)
       if (scenId === "crater-shrine") return buildCraterShrineRun();   // ★[2026-12-04] 新しい行き先 (本筋外・火山・2 ノード・サラマンダー)
       if (scenId === "fungal-cave") return buildFungalCaveRun();   // ★[2026-12-05] 新しい行き先 (本筋外・地底洞・2 ノード・ローパー/マウンド/グリック)
+      if (scenId === "haigane-ch2") return buildHaiganeCh2Run();   // ★[2027-01-02] 灰鐘 第2話 (霧沼 → 見張り塔 → 来襲)
       if (scenId === "haigane-ch1") return buildHaiganeCh1Run();   // ★[2026-12-11] 長編「灰鐘の修道院」第1話 (燃える納屋 → ゴブリンの巣 → 頭目の間・3 ノード)
       return null;                         // 生成クエスト / 未対応 ID は従来の単一マップ
     }
@@ -50892,6 +51264,61 @@
           { id: "n1", kind: "combat", mapDef: n1,
             exits: [{ to: "n2", dir: "right", at: [39, 13], hint: { text: "さらに下る石段の底から、乾いた砂のにおいと古代の気配が濃くなる。最奥の埋葬室が——墓守の眠る間が近い", always: true } }] },
           { id: "n2", kind: "boss", mapDef: n2, exits: [] },
+        ],
+      };
+    }
+
+    /* ══ ★[2027-01-02] 灰鐘の修道院 第2話「霧沼の見張り塔」(3 場面・絵は 2 枚) ══════════════════════
+     * n0 霧沼と塔の前 (a1big 33×22・屋外) → n1 塔の中 (a2big 39×23) → n2 塔の前で来襲 (n0 と同じ a1big)。
+     * ⭐⭐ **位置はこの haigane2Layout() が唯一の正** (絵ローカルの [列, 行])。地図を差し替えるときは、ここと
+     *   ROOM_PAINTINGS_DEF["haigane-ch2"] (絵・gates・blocked) の 2 か所だけを直す。offset は rect の左上で、1 話と同じ = カメラが飛ばない。
+     * ⚠ RUN が即時評価される時点で呼ばれるので、**関数宣言のまま**にする (const にすると TDZ で単一マップへ落ちる)。 */
+    function haigane2Layout() {
+      return {
+        swamp: { offset: [20, 3], rect: [3, 20, 24, 52], start: [1, 11],
+                 frogs: [[8, 8], [10, 16]], shussa: [15, 12], door: [26, 14] },
+        tower: { offset: [17, 2], rect: [2, 17, 24, 55], start: [2, 14], parley: [7, 14],
+                 vera: [10, 12], bandits: [[6, 10], [9, 17], [11, 15]],
+                 book: [17, 7], roof: [17, 18], chapelFrog: [30, 14], box: [30, 10], exit: [29, 18] },
+        raid:  { offset: [20, 3], rect: [3, 20, 24, 52], start: [26, 15], shussa: [22, 13],
+                 cultists: [[19, 15], [20, 18], [23, 19], [17, 12]] },   // 和解したときは最後の 1 体が抜ける
+      };
+    }
+    function haigane2Slot(area, p, type) {
+      const o = haigane2Layout()[area].offset;
+      return [p[0] + o[0], p[1] + o[1], type];
+    }
+    // ③ の盤面。数は**入る前に**決める (入ったあとに消すと、数の見え方が変わる)
+    function haigane2RaidMap(veraDeal) {
+      const L = haigane2Layout().raid;
+      const who = (veraDeal ? L.cultists.slice(0, -1) : L.cultists).map(p => haigane2Slot("raid", p, "grayHandCultist"));
+      return p6Node("haigane-ch2", "haigane-ch2", "n2", "塔の前・来襲", L.rect, {
+        paint: "a1big", density: 0, start: { tx: L.start[0] + L.offset[0], ty: L.start[1] + L.offset[1] },
+        slots: who.slice(1), boss: who[0],
+      });
+    }
+    function buildHaiganeCh2Run() {
+      const L = haigane2Layout();
+      const at = (area, p) => [p[0] + L[area].offset[0], p[1] + L[area].offset[1]];
+      const st = (area) => { const g = at(area, L[area].start); return { tx: g[0], ty: g[1] }; };
+      const n0 = p6Node("haigane-ch2", "haigane-ch2", "n0", "霧沼", L.swamp.rect, {
+        paint: "a1big", density: 0, start: st("swamp"),
+        slots: L.swamp.frogs.map(p => haigane2Slot("swamp", p, "marshFrog")),
+      });
+      const n1 = p6Node("haigane-ch2", "haigane-ch2", "n1", "見張り塔", L.tower.rect, {
+        paint: "a2big", density: 0, start: st("tower"),
+        slots: L.tower.bandits.map(p => haigane2Slot("tower", p, "bandit"))
+          .concat([haigane2Slot("tower", L.tower.vera, "veraCrow"), haigane2Slot("tower", L.tower.chapelFrog, "marshFrog")]),
+      });
+      return {
+        entry: "n0",
+        nodes: [
+          { id: "n0", kind: "start", mapDef: n0,
+            exits: [{ to: "n1", dir: "right", at: at("swamp", L.swamp.door), hint: { text: "霧の向こうに、苔むした円い石の塔。朽ちた扉の隙間から、焚き火の明かりと男たちの笑い声が漏れている", always: true } }] },
+          // ⭐ ② から ① へは戻れない (exitsWithReturn)。出口は礼拝室の南の踊り場の梯子
+          { id: "n1", kind: "combat", mapDef: n1,
+            exits: [{ to: "n2", dir: "right", at: at("tower", L.tower.exit), hint: { text: "南の踊り場の梯子を上れば、塔の外だ。銀の鐘舌を村へ持ち帰ろう", always: true } }] },
+          { id: "n2", kind: "boss", mapDef: haigane2RaidMap(false), exits: [] },
         ],
       };
     }
