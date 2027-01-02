@@ -61,7 +61,7 @@ const STAGE = 'goblin-mine';
  *   絶対タイルは rect と組み合わせてドライバ側で計算する (実装の写像は 1 行も借りない)。 */
 const N1_RECT = [2, 17, 24, 55];        // [r1,c1,r2,c2] = 39 列 x 23 行
 const N1_CELLS = [39, 23];              // 焼いたマス数 (tools/make_grid_map.py の台帳)
-const N1_SRC = 'assets/room_goblin-mine_n1.jpg';
+const N1_SRC = 'assets/room_goblin-mine_n1_bl.jpg';
 const N1_GATE_LOCAL = { left: [2, 9], up: [17, 1] };   // 絵ローカル [列, 行]
 const N1_MID = { up: [36, 2], down: [36, 24], left: [17, 13], right: [55, 13] };  // 辺の中点
 // ══════════════════════════════════════════════════════════════════════════════
@@ -93,8 +93,8 @@ const MUTATIONS = {
    *   ドライバが waitForFunction のタイムアウトで**落ちる** (2026-08-19 に実際に踏んだ)。
    *   負のコントロールは「1 つの欠陥だけを注入して他は動く」= 外科的でなければならない。 */
   n1aspect: [
-    ['        n1: { src: "assets/room_goblin-mine_n1.jpg", tileBounds: [2, 17, 24, 55], node: true,',
-     '        n1: { src: "assets/room_goblin-mine_n1.jpg", tileBounds: [2, 17, 24, 54], node: true, /* ★n1aspect */'],
+    ['        n1: { src: "assets/room_goblin-mine_n1_bl.jpg", tileBounds: [2, 17, 24, 55], node: true,',
+     '        n1: { src: "assets/room_goblin-mine_n1_bl.jpg", tileBounds: [2, 17, 24, 54], node: true, /* ★n1aspect */'],
   ],
 };
 const MUT_ORDER = ['n1updrift', 'n1ringonly', 'n1noblocked', 'n1aspect'];

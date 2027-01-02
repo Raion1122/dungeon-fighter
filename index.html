@@ -6417,7 +6417,7 @@
          *     焼き直す**。元の PNG をそのまま置くと周期が 45.7px のままなので二重線になる。
          *   ⚠ 33x22 は他ノード (7x6 / 9x6) より桁違いに広い。rooms[i].rect も同じ 33x22 に
          *     すること (paintingAspectFits は縦横比の完全一致を要求する)。 */
-        n0: { src: "assets/room_goblin-mine_n0.jpg", tileBounds: [3, 20, 24, 52], node: true,
+        n0: { src: "assets/room_goblin-mine_n0_bl.jpg", tileBounds: [3, 20, 24, 52], node: true,
              /* ★[廃坑の壁抜け 2026-08-20] 外周 1 タイルを通行不能にする (作法①の裏返し)。
               *   作法① は「外周にマスクの '#' を書かない」= **描画のフェザー帯を歩けるまま残す**
               *   という規則で、絵では岩・崖・樹林なのに素通りできる帯が n0=106 / n1=120 マス
@@ -6483,7 +6483,7 @@
          *     入るが、焚き火の石組みで目視して許容と判断済み (make_grid_map.py の台帳コメント)。
          *   ⚠⚠ rect [2,17,24,55] と tileBounds は**同じ 39x23** にすること (paintingAspectFits)。
          *     中心は他ノードと同じ col36 / row13 (midC=floor((17+55)/2)=36 / midR=floor((2+24)/2)=13)。 */
-        n1: { src: "assets/room_goblin-mine_n1.jpg", tileBounds: [2, 17, 24, 55], node: true,
+        n1: { src: "assets/room_goblin-mine_n1_bl.jpg", tileBounds: [2, 17, 24, 55], node: true,
              /* ★[廃坑の壁抜け 2026-08-20] 外周 1 タイルを塞ぐ。理由は n0 の同じ注記を参照。
               *   ⚠ この 1 行で n1 の到達性は壊れない (2026-08-20 に本番の aStar で全区間を実測):
               *     入場→玉座 40 / 入場→s1 20 / s2→s3 11 / s3→s4 41 / s4→奥へ進む 19 /
@@ -9085,6 +9085,15 @@
              ] },
       },
     };
+    /* ★[2027-01-02 廃坑の絵を Blender 版へ] n0 (坑道の外) / n1 (坑道の中) の絵だけを差し替えた。tileBounds・gates・blocked・
+     *   sealRing・敵の位置は 1 マスも変えていない (新しい絵のほうを表に合わせて作ってある)。格子線は絵に焼き込まず、ゲームが上に引く。
+     *   ?minemap=0 で前の絵に戻る (絵の src だけ。元の JPG は残してある)。dev チートではなく退避口なので __dfDevCheat では包まない。 */
+    try {
+      if (new URLSearchParams(window.location.search).get("minemap") === "0") {
+        ROOM_PAINTINGS_DEF["goblin-mine"].n0.src = "assets/room_goblin-mine_n0.jpg";
+        ROOM_PAINTINGS_DEF["goblin-mine"].n1.src = "assets/room_goblin-mine_n1.jpg";
+      }
+    } catch (e) {}
 
     const roomPaintings = [];        // { img, canvas, loaded, tx, ty, tw, th, px, py, pw, ph }
     let paintedTileMask = new Uint8Array(MAP_W * MAP_H);   // ★[P1] let 化 (loadRoomPaintings が再構築)

@@ -89,8 +89,8 @@ const MUTATIONS = {
    *   ⚠ 旧版はドライバ側に「ファイル名 → タイル数」の表を持っており、表に無いファイルを
    *     無条件 bad にしていた = **在庫が増えるたびに嘘の赤を出す**状態だった。 */
   n0aspect: [
-    '        n0: { src: "assets/room_goblin-mine_n0.jpg", tileBounds: [3, 20, 24, 52], node: true,',
-    '        n0: { src: "assets/room_goblin-mine_n0.jpg", tileBounds: [3, 20, 24, 50], node: true,  /* ★変異n0aspect */'],
+    '        n0: { src: "assets/room_goblin-mine_n0_bl.jpg", tileBounds: [3, 20, 24, 52], node: true,',
+    '        n0: { src: "assets/room_goblin-mine_n0_bl.jpg", tileBounds: [3, 20, 24, 50], node: true,  /* ★変異n0aspect */'],
 };
 const MUT_ORDER = ['nonodeskip', 'oldaspect', 'n0aspect'];
 const PORT_OF = {};
