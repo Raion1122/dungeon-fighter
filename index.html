@@ -6617,7 +6617,7 @@
          *     52x26 にしてある。rect も tileBounds と同じ値にすること
          *     (paintingAspectFits は完全一致を要求する)。
          *   写像: 絵ローカル → global = ローカル + (10, 1)。 */
-        n7big: { src: "assets/room_bandits-forest_n7_map.jpg",
+        n7big: { src: "assets/room_bandits-forest_n7_bl.jpg",
              tileBounds: [1, 10, 26, 61], node: true,
              /* 外周 1 タイルを通行不能にする (廃坑 n0/n1 と同じ理由 = 歩ける「壁抜けの帯」を作らない)。
               * ⚠ sealRing は blocked と独立に効き、外周も applyPaintingBlocking の同じ門番
@@ -6685,7 +6685,7 @@
          * ⭐ 座標の唯一の正は js/road-events.js の AMBUSH_FIELD。⚠ mapDef.rooms[0].rect と
          *   下の tileBounds は**同じ値**にすること (paintingAspectFits が縦横比の完全一致を要求)。 */
         road_ambush: {
-             src: "assets/room_caravan-road_ambush.jpg",
+             src: "assets/room_caravan-road_ambush_bl.jpg",
              tileBounds: [4, 21, 22, 49], node: true,      // 19 行 x 29 列。⚠ 行が先
              /* ⚠ この 2 行はコメントを**同じ行**に置いてある (逐語アンカーを一意にするため。
               *   sealRing: true, は index.html に 4 箇所あるので、行だけでは指せない)。 */
@@ -9104,6 +9104,7 @@
     const BL_MAP_PREV = {
       "kobold-warren": { a0big: "assets/room_kobold-warren_a0_map.jpg", a1big: "assets/room_kobold-warren_a1_map.jpg" },
       "haigane-ch1": { a0big: "assets/room_haigane-ch1_a0_map.jpg", a1big: "assets/room_haigane-ch1_a1_map.jpg" },
+      "bandits-forest": { n7big: "assets/room_bandits-forest_n7_map.jpg", road_ambush: "assets/room_caravan-road_ambush.jpg" },
     };
     try {
       if (new URLSearchParams(window.location.search).get("blmap") === "0") {

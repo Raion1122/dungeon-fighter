@@ -64,7 +64,7 @@ const SCEN = 'bandits-forest';
 const NODE = 'n7';
 const RECT = [1, 10, 26, 61];              // [r1,c1,r2,c2] = 26 行 x 52 列
 const PAINT_KEY = 'n7big';
-const PAINT_SRC = 'assets/room_bandits-forest_n7_map.jpg';
+const PAINT_SRC = 'assets/room_bandits-forest_n7_bl.jpg';
 const OLD_SRC = 'assets/room_bandits-forest_n7.jpg';
 const OLD_RECT = [11, 32, 16, 40];         // 旧 9x6 (?banditmap=0 の行き先)
 const COLS = RECT[3] - RECT[1] + 1;        // 52

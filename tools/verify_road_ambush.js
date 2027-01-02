@@ -591,7 +591,7 @@ const D20_LOSE = 0.0;     /* → d20 = 1  (ファンブル失敗) */
  *   ままでよく、「キーかマウスを押すとスタート」の前でも hp / currentScenario は読める。 */
 const PAGE_INDEX = '/index.html';
 /* ★[#52] 焼き上がりの配信先。⛔ make_grid_map.py の台帳を写経せず、**この 1 本**だけを持つ。 */
-const JPG_PATH = '/assets/room_caravan-road_ambush.jpg';
+const JPG_PATH = '/assets/room_caravan-road_ambush_bl.jpg';
 /* ★[#52 (9a)] 7.9-3「隊商護衛」の観測値。⭐⭐⭐ **#52 を 1 バイトも適用していない木**
    (c0a9134 = #53 起草のコミット / #52 の変更はまだ 1 つも入っていない) を実ブラウザで
    走らせて採った固定値。⛔ 実装後に採り直すと「自分と自分を比べる」形になり永久緑になる
