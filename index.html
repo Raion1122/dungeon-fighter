@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    /* ★[2027-01-02] スマホ: 画面の外に居る人や敵の絵 (.sce1Captive・大蛙など) のぶんページの幅が広がり、歯車や仲間の札が画面の外へ
+     *   出ていた。全クエストで、はみ出しを数えない器にする (html.mobileFit の 2 行・狭い画面だけ)。?mobilefit=0 で前の動き */
+    if (new URLSearchParams(location.search).get("mobilefit") !== "0") document.documentElement.classList.add("mobileFit");
+  </script>
   <title>ダンジョンファイターズ</title>
   <script src="js/start-guard.js"></script><!-- 起動直後の画面はフィールドマップ (2026-12-04)。tavern.html と共有。公開 URL のトップ (= ダンジョン) を直に開いても、まずタイトル → フィールドマップへ送る。酒場からの通常の出発 (referrer あり・時刻が新しい) はそのままダンジョン。撤退 ?startguard=0 / 検証 ?startguard=force -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1863,8 +1868,8 @@
     }
     .haigane2Npc.faceLeft { transform: scaleX(-1); }
     @media (max-width: 560px), (max-height: 480px) {
-      html.haigane2Fit { overflow: hidden; }
-      html.haigane2Fit body { position: fixed; inset: 0; width: 100%; height: 100%; }
+      html.mobileFit { overflow: hidden; }
+      html.mobileFit body { position: fixed; inset: 0; width: 100%; height: 100%; }
     }
     /* ★[#83] 塔の母 — .sce1Captive の基底を写した別 class (⚠ .sce1Captive を付けない =
      *   driver_graph_sce1 / graph_reentry / sce1_events が querySelectorAll('.sce1Captive') で数える)。
@@ -33969,8 +33974,6 @@
      *     goal  = おまかせのとき歩いて行く (haigane2GoalTick)・クリック移動では向きの案内 (clickMoveHintTarget)
      * ⚠ 道中の記録は sceneFlags.h2_*。⚠ ?graph=0 (RUN = null) では何も起きない (敵を倒すだけ)。 */
     const HAIGANE2_HERE = !!RUN && scenarioId === "haigane-ch2";
-    /* スマホ: 始まる瞬間 (引く前) の蛙が画面の右の外にあり、そのぶんページの幅が広がって PC の並びで始まってしまう。2 話だけ、はみ出しを数えない器にする */
-    if (HAIGANE2_HERE) document.documentElement.classList.add("haigane2Fit");
     const HAIGANE2_CAMP = ["bandit", "veraCrow"];   // 1 階の野営地の顔ぶれ (礼拝室の大蛙は含めない)
     function haigane2Alive(types) {
       return enemies.some(e => e && e.alive && !e.passiveNpc && (!types || types.indexOf(e.type) >= 0));
