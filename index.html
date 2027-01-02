@@ -538,6 +538,16 @@
       100% { transform: scale(2.6); opacity: 0; }
     }
 
+    /* [missilefx 2027-01-02] 実写寄りの魔力の矢 (Blender の絵)。外枠は今までの .fxMissile のまま = 中心とズームの決まりを共有し、絵は内側が持つ。 */
+    .fxMissile.realfx { background: none; box-shadow: none; }
+    .fxMissile.realfx > i {
+      position: absolute; left: 50%; top: 50%;
+      width: 208px; height: 104px; margin: -52px 0 0 -178px;   /* 結晶 (絵の 85.6%) を弾の中心へ */
+      transform-origin: 85.6% 50%;
+      background: url("assets/missile_fly.webp?v=1") 0 0 / 832px 208px no-repeat;
+    }
+    .fxMissileTrail { position: absolute; pointer-events: none; z-index: 6; transform-origin: 0 0; }
+
     /* ── エイムドショット: 緑の矢 + 赤い照準線 ── */
     .fxArrow {
       position: absolute;
@@ -2129,6 +2139,22 @@
       transform: translate(-50%, -50%);  /* centerWX/WY を要素中心に合わせる */
       background-repeat: no-repeat;
     }
+
+    /* [fireballfx 2027-01-02] ファイアボール専用の実写寄りの炎 (Blender の流体計算を連番に焼いた絵)。
+       外枠は今までのクラスのまま = 位置合わせとズームの決まりを共有し、絵は内側の要素が持つ。 */
+    .fxFireballProjectile.realfx { background: none; box-shadow: none; animation: none; }
+    .fxFireballProjectile.realfx > i {
+      position: absolute; left: 50%; top: 50%;
+      width: 150px; height: 150px; margin: -75px 0 0 -109px;   /* 火の玉の芯 (絵の 73%) を弾の中心へ */
+      transform-origin: 73% 50%;
+      background: url("assets/fireball_fly.webp?v=1") 0 0 / 1200px 150px no-repeat;
+    }
+    .groundFx.fireball-scorch.realfx {
+      background: radial-gradient(ellipse at 50% 52%, rgba(14,9,6,.72) 0%, rgba(20,12,8,.5) 38%, rgba(70,24,6,.22) 58%, rgba(0,0,0,0) 72%);
+      box-shadow: none; border-radius: 0;
+      animation: scorchRealFade 1500ms ease-out forwards;
+    }
+    @keyframes scorchRealFade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 
     /* 着弾爆発リング (3 連) — フォールバック用に存置 */
     .fxFireballRing {
@@ -15636,13 +15662,77 @@
     }
 
     // ── マジックミサイル: 1発の光弾を弧軌道で飛ばす ──
-    function spawnMagicMissile(fromX, fromY, toX, toY, durationMs = 600) {
+    // [missilefx 2027-01-02] マジックミサイルの新しい絵。既定 ON・?missilefx=0 で今までの光の玉へ戻す。
+    //   fly = 光の矢 8 コマ (4 列 × 2 行)・hit = 着弾 16 コマ (4 列 × 4 行)。絵が届いていなければ ready() が false → 今までの絵。
+    const REAL_MISSILE = (() => {
+      let on = true;
+      try { on = new URLSearchParams(location.search).get("missilefx") !== "0"; } catch {}
+      const load = (src) => { const im = new Image(); if (on) { im.src = src; if (im.decode) im.decode().catch(() => {}); } return im; };
+      const fly = load("assets/missile_fly.webp?v=1"), hit = load("assets/missile_hit.webp?v=1");
+      const ok = (im) => im.complete && im.naturalWidth > 0;
+      return { fly, hit, ready: () => on && ok(fly) && ok(hit) };
+    })();
+    // 着弾の光 (待たない・カメラとズームに付いていく)
+    function spawnRealMissileHit(wx, wy, S) {
+      const el = document.createElement("div"); el.className = "fxExplosionSprite realfx";
+      el.style.width = el.style.height = S + "px"; el.style.transformOrigin = "0 0";
+      el.style.backgroundImage = `url("${REAL_MISSILE.hit.src}")`; el.style.backgroundSize = `${S * 4}px ${S * 4}px`;
+      vfxHost().appendChild(el);
+      const start = performance.now();
+      (function step(now) {
+        const f = Math.max(0, Math.floor((now - start) / 32));
+        if (f >= 16) { el.remove(); return; }
+        el.style.backgroundPosition = `${-(f % 4) * S}px ${-Math.floor(f / 4) * S}px`;
+        el.style.transform = `scale(${camZ}) translate(-50%, -50%)`;
+        el.style.left = SX(wx) + "px"; el.style.top = SY(wy) + "px";
+        requestAnimationFrame(step);
+      })(start);
+    }
+    // 弾の通った跡に残る光の帯 (自分で消える)。pos(t) = 軌道の世界座標
+    function spawnRealMissileTrail(pos, durationMs) {
+      const N = 48, pts = Array.from({ length: N + 1 }, (_, i) => pos(i / N)), pad = 24, LIFE = 320;
+      const x0 = Math.min(...pts.map(p => p[0])) - pad, y0 = Math.min(...pts.map(p => p[1])) - pad;
+      const cv = document.createElement("canvas"); cv.className = "fxMissileTrail";
+      cv.width = Math.ceil(Math.max(...pts.map(p => p[0])) + pad - x0); cv.height = Math.ceil(Math.max(...pts.map(p => p[1])) + pad - y0);
+      const g = cv.getContext("2d"); if (!g) return;
+      enemyLayer.appendChild(cv);
+      const start = performance.now();
+      (function step(now) {
+        const el = Math.max(0, now - start);
+        if (el > durationMs + LIFE || !cv.parentNode) { cv.remove(); return; }
+        cv.style.left = SX(x0) + "px"; cv.style.top = SY(y0) + "px"; cv.style.transform = `scale(${camZ})`;
+        g.clearRect(0, 0, cv.width, cv.height); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+        for (let i = 0; i < N; i++) {
+          const age = el - (i + 1) / N * durationMs;
+          if (age < 0 || age > LIFE) continue;
+          const k = 1 - age / LIFE;
+          for (const [w, c] of [[15, "60,70,255," + .13 * k], [7, "80,150,255," + .30 * k], [2.2, "210,240,255," + .8 * k * k]]) {
+            g.strokeStyle = `rgba(${c})`; g.lineWidth = w * (.35 + .65 * k);
+            g.beginPath(); g.moveTo(pts[i][0] - x0, pts[i][1] - y0); g.lineTo(pts[i + 1][0] - x0, pts[i + 1][1] - y0); g.stroke();
+          }
+        }
+        requestAnimationFrame(step);
+      })(start);
+    }
+
+    function spawnMagicMissile(fromX, fromY, toX, toY, durationMs = 600, shot = 0) {
       const el = document.createElement("div");
       el.className = "fxMissile";
       enemyLayer.appendChild(el);
       // 弧軌道のためのランダム化 (左右どちら/曲り具合)
-      const curveSign = (Math.random() < 0.5) ? 1 : -1;
-      const curveAmp  = 26 + Math.random() * 36;  // 26〜62px
+      let curveSign = (Math.random() < 0.5) ? 1 : -1;
+      let curveAmp  = 26 + Math.random() * 36;  // 26〜62px
+      // [missilefx] 新しい絵では 3 発が上・下・まん中寄りへ分かれて飛ぶ (かかる時間と着く所は同じ)
+      const real = REAL_MISSILE.ready();
+      let bolt = null;
+      if (real) {
+        curveSign = shot % 2 ? 1 : -1; curveAmp = shot % 3 === 2 ? 14 + curveAmp * .3 : 30 + curveAmp;
+        const gap = Math.hypot(toX - fromX, toY - fromY); curveAmp *= Math.min(1, gap / 300);   // 近い相手には大回りしない
+        el.classList.add("realfx"); bolt = document.createElement("i"); el.appendChild(bolt);
+        const L = gap || 1, nx = -(toY - fromY) / L, ny = (toX - fromX) / L;
+        spawnRealMissileTrail(t => { const o = Math.sin(t * Math.PI) * curveAmp * curveSign; return [fromX + (toX - fromX) * t + nx * o, fromY + (toY - fromY) * t + ny * o]; }, durationMs);
+        spawnRealMissileHit(fromX, fromY, 84);   // 杖の先の光
+      }
       const startTime = performance.now();
       const _tracking = beginProjectileTrack(fromX, fromY, toX, toY, durationMs);   // [camera-focus-v7.4] 弾追従をクレーム
       // Phase 2-I: 飛翔中の動的光源 (青紫の魔力光が暗闇を照らす)
@@ -15665,13 +15755,18 @@
           const cy = fromY + dy * t + py * offset;
           el.style.left = SX(cx) + "px";
           el.style.top  = SY(cy) + "px";
+          if (bolt) {   // 軌道の向きへ回す・コマを送る・出だしは小さく
+            const dv = Math.cos(t * Math.PI) * Math.PI * curveAmp * curveSign, f = Math.floor(Math.max(0, now - startTime) / 34) % 8;
+            bolt.style.transform = `rotate(${Math.atan2(dy + py * dv, dx + px * dv)}rad) scale(${Math.min(1, .35 + t * 3)})`;
+            bolt.style.backgroundPosition = `${-208 * (f % 4)}px ${-104 * (f >> 2)}px`;
+          }
           if (light) { light.worldX = cx; light.worldY = cy; }
           if (_tracking) trackProjectileTo(cx, cy);   // [camera-focus-v7.4] 弾を追う
           if (t < 1) requestAnimationFrame(step);
           else {
             if (_tracking) { trackProjectileTo(cx, cy); endProjectileTrack(); }   // [camera-focus-v7.4] 着弾点で保持→占有解放
-            el.classList.add("burst");
-            setTimeout(() => el.remove(), 280);
+            if (real) { el.remove(); spawnRealMissileHit(toX + [-10, 12, 0][shot % 3], toY + [-8, 6, 0][shot % 3], shot % 3 === 2 ? 290 : 210); }
+            else { el.classList.add("burst"); setTimeout(() => el.remove(), 280); }
             resolve();
           }
         }
@@ -15684,7 +15779,7 @@
       for (let i = 0; i < count; i++) {
         promises.push((async () => {
           await sleepMs(i * staggerMs);
-          await spawnMagicMissile(fromX, fromY, toX, toY);
+          await spawnMagicMissile(fromX, fromY, toX, toY, 600, i);
         })());
       }
       await Promise.all(promises);
@@ -15790,9 +15885,9 @@
 
     // ── 地面の範囲魔法エフェクト管理 ──
     const groundFxElements = [];
-    function spawnGroundFx(originTX, originTY, sizeTilesX, sizeTilesY, kind, durationMs) {
+    function spawnGroundFx(originTX, originTY, sizeTilesX, sizeTilesY, kind, durationMs, extraClass = "") {
       const el = document.createElement("div");
-      el.className = "groundFx " + kind;
+      el.className = "groundFx " + kind + (extraClass ? " " + extraClass : "");
       el.style.width  = (sizeTilesX * TILE_SIZE) + "px";
       el.style.height = (sizeTilesY * TILE_SIZE) + "px";
       enemyLayer.appendChild(el);
@@ -16052,10 +16147,18 @@
     }
 
     // 飛翔火球: from → to を duration で移動、軌跡に光源と火粉
-    function spawnFireballProjectile(fromWX, fromWY, toWX, toWY, durationMs = 380) {
+    function spawnFireballProjectile(fromWX, fromWY, toWX, toWY, durationMs = 380, real = false) {
       return new Promise((resolve) => {
         const ball = document.createElement("div");
         ball.className = "fxFireballProjectile";
+        // [fireballfx] 進む向きへ回した炎の絵 (8 コマの繰り返し)。絵がまだ届いていなければ今までの光の玉のまま
+        let flame = null;
+        if (real && REAL_FIREBALL.ready()) {
+          ball.classList.add("realfx");
+          flame = document.createElement("i");
+          flame.style.transform = `rotate(${Math.atan2(toWY - fromWY, toWX - fromWX)}rad)`;
+          ball.appendChild(flame);
+        }
         vfxHost().appendChild(ball);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
         // 動的光源 (飛翔と一緒に移動)
         const light = addSpellLight({
@@ -16074,6 +16177,7 @@
           ball.style.left = SX(wx) + "px";
           ball.style.top  = SY(wy) + "px";
           light.worldX = wx; light.worldY = wy;
+          if (flame) flame.style.backgroundPosition = `${-150 * (Math.floor(Math.max(0, now - start) / 40) % 8)}px 0px`;
           if (_tracking) trackProjectileTo(wx, wy);   // [camera-focus-v7.4] 弾を追う
           // 火粉軌跡 (5 フレームに 1 回)
           if (Math.random() < 0.5) {
@@ -16113,6 +16217,56 @@
     EXPLOSION_SHEET.img.onload  = () => { EXPLOSION_SHEET.loaded = true; };
     EXPLOSION_SHEET.img.onerror = () => {};   // loaded=false のまま → フォールバック
     EXPLOSION_SHEET.img.src = EXPLOSION_SHEET.src;
+
+    // [fireballfx 2027-01-02] ファイアボールだけの実写寄りの爆発。既定 ON・?fireballfx=0 で今までの絵へ戻す。
+    //   絵は Blender の流体計算を 24 コマに焼いたもの (6 列 × 4 行・1 コマ 384px)。
+    //   ほかの炎の技 (ブレス・火の矢・反射) は explosion_anim.png のまま = ここを通らない。
+    //   絵が届いていなければ ready() が false → 今までの演出へ落ちる (演出は必ず出る)。
+    const REAL_FIREBALL = (() => {
+      let on = true;
+      try { on = new URLSearchParams(location.search).get("fireballfx") !== "0"; } catch {}
+      const load = (src) => { const im = new Image(); if (on) { im.src = src; if (im.decode) im.decode().catch(() => {}); } return im; };
+      const boom = load("assets/fireball_boom.webp?v=1"), fly = load("assets/fireball_fly.webp?v=1");
+      const ok = (im) => im.complete && im.naturalWidth > 0;
+      return { boom, fly, cols: 6, rows: 4, frames: 24, frameMs: 42, size: 500, ready: () => on && ok(boom) && ok(fly) };
+    })();
+
+    // 着弾 (ファイアボール専用)。spawnFireballExplosion と同じ引数・戻り値なし・待たない
+    function spawnRealFireballExplosion(centerWX, centerWY) {
+      const R = REAL_FIREBALL;
+      if (!R.ready()) { spawnFireballExplosion(centerWX, centerWY); return; }
+      window.__fxProbe = { lastExplosion: { wx: centerWX, wy: centerWY, t: performance.now(), real: true } };
+      addSpellLight({
+        worldX: centerWX, worldY: centerWY,
+        inner: 230, outer: 620,
+        strongAlpha: 1.0, midAlpha: 0.8,
+        rgb: "255,190,95",
+        duration: 1000, fadeMs: 900,
+      });
+      const S = R.size, cxW = centerWX - S * 0.025, cyW = centerWY + S * 0.03;   // 絵の重心 (右 2.5%・上 3%) を着弾点へ合わせる
+      const el = document.createElement("div");
+      el.className = "fxExplosionSprite realfx";
+      el.style.transformOrigin = "0 0";   // 引いた画面 (body.zoomed) の決まりは中心合わせを消すので、ここで両方をまとめて持つ
+      el.style.width = el.style.height = S + "px";
+      el.style.backgroundImage = `url("${R.boom.src}")`;
+      el.style.backgroundSize = `${S * R.cols}px ${S * R.rows}px`;
+      vfxHost().appendChild(el);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
+      const start = performance.now();
+      (function step(now) {
+        const f = Math.max(0, Math.floor((now - start) / R.frameMs));
+        if (f >= R.frames) { try { el.remove(); } catch {} return; }
+        el.style.backgroundPosition = `${-(f % R.cols) * S}px ${-Math.floor(f / R.cols) * S}px`;
+        el.style.transform = `scale(${camZ}) translate(-50%, -50%)`;
+        el.style.left = SX(cxW) + "px";
+        el.style.top  = SY(cyW) + "px";
+        requestAnimationFrame(step);
+      })(start);
+      const flash = document.createElement("div");
+      flash.className = "fxScreenFlash";
+      flash.style.transform = "none";   // 引いた画面でも全体を照らす
+      vfxHost().appendChild(flash);   // ★[P1] 一過性VFXは #vfxLayer へ (遷移時に一掃)
+      setTimeout(() => { try { flash.remove(); } catch {} }, 350);
+    }
 
     // 爆発スプライト再生 (単発: 0→N フレームを 1 巡して消える / カメラ追従 / フォグ上)
     function spawnExplosionSprite(centerWX, centerWY, opts = {}) {
@@ -38617,12 +38771,14 @@
       const centerWX = best.tx * TILE_SIZE + 1.5 * TILE_SIZE;
       const centerWY = best.ty * TILE_SIZE + 1.5 * TILE_SIZE;
       const fromWX = aCX, fromWY = aCY - 8;
-      await spawnFireballProjectile(fromWX, fromWY, centerWX, centerWY, 380);
+      const realFx = REAL_FIREBALL.ready();   // [fireballfx]
+      await spawnFireballProjectile(fromWX, fromWY, centerWX, centerWY, 380, realFx);
 
       // 着弾: 爆発リング + 火柱 + 動的光源 + 衝撃光
-      spawnFireballExplosion(centerWX, centerWY);
+      if (realFx) { spawnRealFireballExplosion(centerWX, centerWY); triggerScreenShake(SHAKE_SPELL.mag, SHAKE_SPELL.dur); }
+      else spawnFireballExplosion(centerWX, centerWY);
       // 焼夷地面 (1.5 秒)
-      spawnGroundFx(best.tx, best.ty, 3, 3, "fireball-scorch", 1500);
+      spawnGroundFx(best.tx, best.ty, 3, 3, "fireball-scorch", 1500, realFx ? "realfx" : "");
       await sleepMs(250);
 
       // 全敵に DEX セーヴ + ダメージ
@@ -43814,9 +43970,10 @@
       // 飛翔 → 着弾 VFX
       const mouthWX = enemy.x + def.displaySize / 2, mouthWY = enemy.y + def.displaySize * 0.32;
       const cWX = (tx0 + blast / 2) * TILE_SIZE, cWY = (ty0 + blast / 2) * TILE_SIZE;
-      await spawnFireballProjectile(mouthWX, mouthWY, cWX, cWY, 380);
-      spawnFireballExplosion(cWX, cWY);
-      if (typeof spawnGroundFx === "function" && meta.el === "fire") spawnGroundFx(tx0, ty0, blast, blast, "fireball-scorch", 1400);
+      const realFx = spellId === "fireball" && REAL_FIREBALL.ready();   // [fireballfx] シャターなどは今までの絵
+      await spawnFireballProjectile(mouthWX, mouthWY, cWX, cWY, 380, realFx);
+      if (realFx) spawnRealFireballExplosion(cWX, cWY); else spawnFireballExplosion(cWX, cWY);
+      if (typeof spawnGroundFx === "function" && meta.el === "fire") spawnGroundFx(tx0, ty0, blast, blast, "fireball-scorch", 1400, realFx ? "realfx" : "");
       triggerScreenShake(SHAKE_SPELL.mag, SHAKE_SPELL.dur);
       await sleepMs(240);
 
