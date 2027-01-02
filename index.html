@@ -7725,7 +7725,7 @@
          *   写像: 絵ローカル (col,row) → a0big は global = ローカル + (20,3) / a1big は + (17,2) (rect と tileBounds が同寸 = 恒等)。
          *   MASK は依頼書 §4 の下書き (walk.txt を 5 規則でゆるめ・4 近傍 BFS で孤立 0・全スポット到達を _cargo_mask_check.py で実測)。
          *   本番で塞ぐのは '#' だけ。桟橋の杭・海と光る汚水の水路・木箱・樽・麻袋・倉庫の壁・祭壇・燭台の柱は塞ぐ。 */
-        a0big: { src: "assets/room_lost-cargo_a0_map.jpg",
+        a0big: { src: "assets/room_lost-cargo_a0_bl.jpg",
              tileBounds: [3, 20, 24, 52], node: true,      // 22 行 x 33 列 (道中・夜の波止場)。⚠ 行が先 (廃坑 n0 と同寸)
              sealRing: true,   /* 外周 1 タイルを通行不能に (西の桟橋の付け根と東の床の穴だけが外周に開く)。⚠ outdoor は付けない (霧を効かせる) */
              /* ★right ゲート = 絵に描かれた東の床の穴 (絵ローカル (28,10) = 行 10 の床)。中心 (36,13) から |dx|=12 > |dy|=0
@@ -7758,7 +7758,7 @@
                ".###..##########################.",   // 20
                ".................................",   // 21  外周 (sealRing)
              ] },
-        a1big: { src: "assets/room_lost-cargo_a1_map.jpg",
+        a1big: { src: "assets/room_lost-cargo_a1_bl.jpg",
              tileBounds: [2, 17, 24, 55], node: true,      // 23 行 x 39 列 (祠・地下水道の祭壇)。⚠ 行が先 (廃坑 n1 と同寸)
              sealRing: true,   /* 外周 1 タイルを通行不能に (西の格子戸だけが外周に開く)。⚠ outdoor は付けない (地下 = 霧を効かせる) */
              /* ★left ゲート = 西の端の格子戸 (絵ローカル (0,11) = 外周に口・bandits n7big の left:[0,14] と同型)。
@@ -9105,6 +9105,7 @@
       "kobold-warren": { a0big: "assets/room_kobold-warren_a0_map.jpg", a1big: "assets/room_kobold-warren_a1_map.jpg" },
       "haigane-ch1": { a0big: "assets/room_haigane-ch1_a0_map.jpg", a1big: "assets/room_haigane-ch1_a1_map.jpg" },
       "bandits-forest": { n7big: "assets/room_bandits-forest_n7_map.jpg", road_ambush: "assets/room_caravan-road_ambush.jpg" },
+      "lost-cargo": { a0big: "assets/room_lost-cargo_a0_map.jpg", a1big: "assets/room_lost-cargo_a1_map.jpg" },
     };
     try {
       if (new URLSearchParams(window.location.search).get("blmap") === "0") {

@@ -550,6 +550,8 @@ function summarize(R, label) {
 function gridCheck(rel, tile) {
   const fp = path.join(ROOT, rel);
   if (!fs.existsSync(fp)) return { ok: false, why: '無い ' + rel };
+  /* ★[2027-01-02] Blender の絵 (_bl) は格子線を焼き込まない (ゲームが上に引く) ので、線の周期は測れない。1 マスの画素がぴったり 64 かだけを見る */
+  if (/_bl\.jpg$/.test(rel)) return { ok: tile === 64, code: 0, lines: ['格子線なしの絵・1 マス ' + tile + 'px'] };
   let out = '', code = -2;
   for (const py of ['py', 'python3']) {
     try { out = execFileSync(py, [path.join(ROOT, 'tools', 'make_grid_map.py'), '--check', fp, '--tile', String(tile)], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); code = 0; break; }
@@ -1401,7 +1403,7 @@ async function runSuite(browser, port, mutKey, label) {
     const lr0 = N0.largeRoom, lr1 = N1.largeRoom;
     R.check('(8a)', 'n0 の絵 = a0big (33×22) / n1 = a1big (39×23)・__largeRoomSize が両ノードで非 null・どちらも outdoor 無し',
       !!cd && cd.n === 2 && cd.nodes[0].paint === 'a0big' && cd.nodes[1].paint === 'a1big'
-        && /room_lost-cargo_a0_map/.test(p8_0.src || '') && /room_lost-cargo_a1_map/.test(p8_1.src || '')
+        && /room_lost-cargo_a0_bl/.test(p8_0.src || '') && /room_lost-cargo_a1_bl/.test(p8_1.src || '')
         && !!lr0 && lr0.w === 33 && lr0.h === 22 && !!lr1 && lr1.w === 39 && lr1.h === 23
         && !!N0.outdoor && N0.outdoor.rooms === 0 && !!N1.outdoor && N1.outdoor.rooms === 0,
       { paint: cd && cd.nodes.map((n) => n.paint), lr: [lr0, lr1], src: [p8_0.src, p8_1.src], outdoor: [N0.outdoor && N0.outdoor.rooms, N1.outdoor && N1.outdoor.rooms] });
