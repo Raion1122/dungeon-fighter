@@ -7592,7 +7592,7 @@
          *   写像: 絵ローカル (col,row) → a0big は global = ローカル + (20,3) / a1big は + (17,2) (rect と tileBounds が同寸 = 恒等)。
          *   MASK は依頼書 §4 の下書き (walk.txt を 5 規則でゆるめ・4 近傍 BFS で孤立 0・全スポット到達を _warren_mask_check.py で実測)。
          *   北回りの細い道は幅 1.4 マスのまま (依頼者の決定)。南西の羊の囲いと小川は塞ぐ。本番で塞ぐのは '#' だけ。 */
-        a0big: { src: "assets/room_kobold-warren_a0_map.jpg",
+        a0big: { src: "assets/room_kobold-warren_a0_bl.jpg",
              tileBounds: [3, 20, 24, 52], node: true,      // 22 行 x 33 列 (道中・村はずれの丘)。⚠ 行が先 (廃坑 n0 と同寸)
              sealRing: true,   /* 外周 1 タイルを通行不能に (西の入口と巣穴の口だけが外周に開く) */
              outdoor: true,    /* 空の下の丘 (廃坑 n0 と同じ・入った瞬間から全景が見える) */
@@ -7625,7 +7625,7 @@
                ".#######.######.################.",   // 20
                ".................................",   // 21  外周 (sealRing)
              ] },
-        a1big: { src: "assets/room_kobold-warren_a1_map.jpg",
+        a1big: { src: "assets/room_kobold-warren_a1_bl.jpg",
              tileBounds: [2, 17, 24, 55], node: true,      // 23 行 x 39 列 (赤い竜の祭壇の間)。⚠ 行が先 (廃坑 n1 と同寸)
              sealRing: true,   /* 外周 1 タイルを通行不能に (西の入口だけが外周に開く)。⚠ outdoor は付けない (地の底 = 霧を効かせる) */
              /* ★left ゲート = 西の入口 (絵ローカル (0,10) = 外周に口・bandits n7big の left:[0,14] と同型)。
@@ -9097,6 +9097,16 @@
       if (new URLSearchParams(window.location.search).get("minemap") === "0") {
         ROOM_PAINTINGS_DEF["goblin-mine"].n0.src = "assets/room_goblin-mine_n0.jpg";
         ROOM_PAINTINGS_DEF["goblin-mine"].n1.src = "assets/room_goblin-mine_n1.jpg";
+      }
+    } catch (e) {}
+    /* ★[2027-01-02] 2 つ目からは、この 1 表に「前の絵」を足していく。絵の src だけを替え、tileBounds・blocked・敵の位置は 1 マスも変えない。
+     *   ?blmap=0 で、この表の絵が全部前の絵に戻る (元の JPG は残してある)。 */
+    const BL_MAP_PREV = {
+      "kobold-warren": { a0big: "assets/room_kobold-warren_a0_map.jpg", a1big: "assets/room_kobold-warren_a1_map.jpg" },
+    };
+    try {
+      if (new URLSearchParams(window.location.search).get("blmap") === "0") {
+        for (const th in BL_MAP_PREV) for (const k in BL_MAP_PREV[th]) ROOM_PAINTINGS_DEF[th][k].src = BL_MAP_PREV[th][k];
       }
     } catch (e) {}
 

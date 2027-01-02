@@ -397,6 +397,8 @@ function summarize(R, label) {
 function gridCheck(rel, tile) {
   const fp = path.join(ROOT, rel);
   if (!fs.existsSync(fp)) return { ok: false, why: '無い ' + rel };
+  /* ★[2027-01-02] Blender の絵 (_bl) は格子線を焼き込まない (ゲームが上に引く) ので、線の周期は測れない。1 マスの画素がぴったり 64 かだけを見る */
+  if (/_bl\.jpg$/.test(rel)) return { ok: tile === 64, code: 0, lines: ['格子線なしの絵・1 マス ' + tile + 'px'] };
   let out = '', code = -2;
   for (const py of ['py', 'python3']) {
     try { out = execFileSync(py, [path.join(ROOT, 'tools', 'make_grid_map.py'), '--check', fp, '--tile', String(tile)], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); code = 0; break; }
@@ -904,7 +906,7 @@ async function runSuite(browser, port, mutKey, label) {
       MAP.err === null && MAP.paint0 === 'a0big' && MAP.paint1 === 'a1big'
         && MAP.d0.w === 33 && MAP.d0.h === 22 && MAP.d1.w === 39 && MAP.d1.h === 23
         && MAP.big0 === true && MAP.big1 === true
-        && /_a0_map/.test(paint0src) && /_a1_map/.test(paint1src)
+        && /_a0_bl/.test(paint0src) && /_a1_bl/.test(paint1src)
         && !!N0.largeRoom && N0.largeRoom.w === 33 && N0.largeRoom.h === 22
         && !!N1.largeRoom && N1.largeRoom.w === 39 && N1.largeRoom.h === 23,
       { map: { paint: [MAP.paint0, MAP.paint1], d0: MAP.d0, d1: MAP.d1, big: [MAP.big0, MAP.big1], err: MAP.err },
