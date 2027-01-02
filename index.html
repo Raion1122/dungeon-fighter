@@ -8617,7 +8617,7 @@
          *   写像: 絵ローカル (col,row) → a0big は global = ローカル + (20,3) / a1big は + (17,2) (rect と tileBounds が同寸 = 恒等)。
          *   MASK は依頼書 §14-3 の下書き (5 規則・4 近傍 BFS で孤立 0・§14-5 で全スポット到達を実測)。本番で塞ぐのは '#' だけ。
          *   脇道 (道中の森の草地) は保守的に閉じたまま = 村 → 門 → 丸太橋 → 洞窟の口 の道順は開いている (焼き上がりの上で確認)。 */
-        a0big: { src: "assets/room_haigane-ch1_a0_map.jpg",
+        a0big: { src: "assets/room_haigane-ch1_a0_bl.jpg",
              tileBounds: [3, 20, 24, 52], node: true,      // 22 行 x 33 列 (道中・森の道)。⚠ 行が先 (廃坑 n0 と同寸)
              sealRing: true,   /* 外周 1 タイルを通行不能に (村の西の道と洞窟の口だけが外周に開く) */
              outdoor: true,    /* 空の下の村と森の道 (廃坑 n0 と同じ・入った瞬間から全景が見える) */
@@ -8650,7 +8650,7 @@
                ".###############################.",   // 20
                ".................................",   // 21  外周 (sealRing)
              ] },
-        a1big: { src: "assets/room_haigane-ch1_a1_map.jpg",
+        a1big: { src: "assets/room_haigane-ch1_a1_bl.jpg",
              tileBounds: [2, 17, 24, 55], node: true,      // 23 行 x 39 列 (牙の洞窟)。⚠ 行が先 (廃坑 n1 と同寸)
              sealRing: true,   /* 外周 1 タイルを通行不能に (西の入口だけが外周に開く) */
              /* ★left ゲート = 西の入口 (絵ローカル (0,10) = 外周に口・bandits n7big の left:[0,14] と同型)。
@@ -9103,6 +9103,7 @@
      *   ?blmap=0 で、この表の絵が全部前の絵に戻る (元の JPG は残してある)。 */
     const BL_MAP_PREV = {
       "kobold-warren": { a0big: "assets/room_kobold-warren_a0_map.jpg", a1big: "assets/room_kobold-warren_a1_map.jpg" },
+      "haigane-ch1": { a0big: "assets/room_haigane-ch1_a0_map.jpg", a1big: "assets/room_haigane-ch1_a1_map.jpg" },
     };
     try {
       if (new URLSearchParams(window.location.search).get("blmap") === "0") {
